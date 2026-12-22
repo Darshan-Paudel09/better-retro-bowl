@@ -1,0 +1,56 @@
+# Better Retro Bowl
+
+Unofficial mod for Retro Bowl on the web. Not made or endorsed by the game's developers, and it includes none of the game's files.
+
+Every option is off until you turn it on in the game's options screen (the red BETTER RB button).
+
+## Editing
+
+1. Change a file in `src/`.
+2. Run `python build.py`.
+3. Refresh the game.
+
+Don't edit `menu.js`, `qb.js`, `field.js` or anything in `dist/`: the build overwrites them.
+
+| Where | What |
+| --- | --- |
+| `sites.txt` | Which sites the mod runs on |
+| `src/menu/` | Settings, the mod's screens, starting practice, pause menu |
+| `src/menu/40-site-fixes.js` | Anything that is only for one site |
+| `src/qb/` | Keyboard quarterback |
+| `src/field/20-plays.js` | Blocking, routes, throw power, 7 on 7 |
+| `src/field/22-one-tight-end.js` | Fix for a game bug: the same tight end lined up twice |
+| `src/field/25-playbook.js` | New plays: formations, routes and the play list |
+| `src/field/26-my-plays.js` | My plays: unlock rules, which routes each player can run, calling a play |
+| `src/menu/73-my-plays.js` | My plays: the create screens and the PLAY 1, 2, 3 buttons |
+| `src/field/21-game-functions.js` | Finds the game's functions the files below use |
+| `src/field/27-catching.js` | Contested catches and wet balls: one roll per throw |
+| `src/field/28-legend.js` | LEGEND, the level above Extreme, and its stars before a match (drawn in `16-legend-star.js`) |
+| `src/field/29-weather.js` | Weather: how often, and what rain, snow and wind do |
+| `src/field/33-cheats.js` | Cheats: credits, attributes, and the team as a file (export and import) |
+| `src/menu/85-crash-note.js` | A box with the error if the game itself stops |
+| `src/menu/71-cheats.js` | The cheat screens |
+| `src/field/31-six-stars.js` | The 6th star: ratings to 12, saving them, and losing them after 30 |
+| `src/field/32-badges.js` | Badges: the list and what each one does |
+| `src/menu/55-badge-art.js` | A picture for each badge, one letter per pixel |
+| `src/field/34-catch-poses.js` | The one-handed catch and the MOSS leap |
+| `src/field/37-clutch.js` | CLUTCH: late in close games the other team's drives leave the result up to you |
+| `38-receiver-rushing.js` | The RUSHING page for tight ends and receivers |
+| `src/field/36-bonus-credits.js` | BONUS CC: earned coaching credits count 2x on Extreme, 3x on LEGEND |
+| `src/menu/74-badges.js` | The badge screen and the weather sign |
+| `src/menu/76-popups.js` | Signs over players: badges and BROKEN UP |
+| `src/field/30-` to `40-` | Practice mode and the scout team |
+| `src/field/50-camera.js` | Long throw camera |
+| `src/field/51-stands.js` | More rows of crowd, fading to dark, when the camera pulls back past the stands |
+| `src/field/60-replays.js` | Instant replays |
+| `src/field/70-cleanup.js` | Fix for the game slowing down over time |
+| `dist/` | The single file to install or publish |
+| `tools/test-harness.js` | Console helpers for testing on the game page |
+
+Files in one `src/` folder are joined in name order into one script and share variables. The numbers set the order.
+
+## Adding a site
+
+1. Add the address of the game's own page to `sites.txt` (often a frame from another host) and build.
+2. Open the site and check the console for `[brb]` messages. The mod finds the game's functions by what they do, not by name, so most builds need nothing else. It says what it could not find.
+3. Put ad or layout fixes for that site in `src/menu/40-site-fixes.js`.

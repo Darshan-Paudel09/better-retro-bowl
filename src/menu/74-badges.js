@@ -1,0 +1,125 @@
+  // The BADGES screen, opened from a player's profile, and the weather sign before the snap.
+  // What each badge does is in src/field/32-badges.js.
+  const badgeOpen = surface(210, 38, 'cursor:pointer;');
+  const badgePage = surface(960, 540, 'cursor:pointer;');
+  const PICKS = [0, 1, 2].map((i) => [40 + i * 300, 128, 280, 300]);
+  const pickOf = ([x, y, w]) => [x + (w - 180) / 2, y + 232, 180, 54];
+  let badgesOpen = false;
+  const profileOf = () => (window.__brb.badges ? window.__brb.badges.profile() : null);
+  // The button on a player's page, with the badges he is wearing next to it.
+  let openShown = null;
+  function drawBadgeOpen(picked = []) {
+    if (openShown === picked.join()) return;
+    openShown = picked.join();
+    const g = badgeOpen.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    g.clearRect(0, 0, 210, 38);
+    button(g, [0, 0, 126, 38], RED, 'BADGES');
+    picked.forEach((id, i) => { if (BADGE_ART[id]) drawIcon(g, BADGE_ART[id], 136 + i * 38, 2, 2); });
+  }
+  drawBadgeOpen();
+  function wrap(line, width) {
+    const out = [''];
+    for (const word of line.split(' ')) {
+      if (measure(`${out[out.length - 1]} ${word}`, 1) > width) out.push(word); else out[out.length - 1] = `${out[out.length - 1]} ${word}`.trim();
+    }
+    return out;
+  }
+  function drawBadges() {
+    const g = badgePage.getContext('2d'), p = profileOf();
+    if (!p) { badgesOpen = false; return; }
+    g.imageSmoothingEnabled = false;
+    g.fillStyle = BLUE;
+    g.fillRect(0, 0, 960, 540);
+    text(g, p.name, 480, 19, 0.5, 2);
+    text(g, !p.slots ? 'BADGES OPEN AT 5 STARS.' : p.slots === 1 ? 'PICK 1. YOU CAN CHANGE IT ANY TIME.' : 'PICK 2. YOU CAN CHANGE THEM ANY TIME.', 480, 88, 0.5);
+    p.list.forEach(([id, name, about], i) => {
+      const [x, y, w, h] = PICKS[i], has = p.picked.includes(id);
+      box(g, x, y, w, h, has ? RED : NAVY);
+      if (BADGE_ART[id]) drawIcon(g, BADGE_ART[id], x + w / 2 - 32, y + 12, 4);
+      text(g, name, x + w / 2, y + 84, 0.5);
+      wrap(about, w - 30).forEach((line, n) => text(g, line, x + w / 2, y + 112 + n * 24, 0.5));
+      if (p.slots) button(g, pickOf(PICKS[i]), has ? NAVY : BLUE, has ? 'ON' : 'PICK');
+    });
+    if (p.slots === 1) text(g, 'A SECOND BADGE OPENS AT 6 STARS.', 480, 448, 0.5);
+    button(g, BACK, RED, '<');
+  }
+  badgeOpen.addEventListener('click', () => { badgesOpen = true; drawBadges(); });
+  badgePage.addEventListener('click', (e) => {
+    const r = badgePage.getBoundingClientRect(), px = (e.clientX - r.left) * 960 / r.width, py = (e.clientY - r.top) * 540 / r.height;
+    const hit = ([x, y, w, h]) => px >= x && px <= x + w && py >= y && py <= y + h, p = profileOf();
+    if (!p || hit(BACK)) { badgesOpen = false; return; }
+    const at = PICKS.findIndex((card) => hit(pickOf(card)));
+    if (at >= 0) window.__brb.badges.pick(p.list[at][0]);
+    drawBadges();
+  });
+
+  // RAIN, SNOW or WIND 7/10 with an arrow the way it blows, coloured by how strong it is. The game's wind stops at 9.
+  const windOf10 = (wind) => Math.round(wind * 10 / 9);
+  const WIND_COLORS = [WHITE, '#4be36a', '#ffe14d', '#ff3b30', '#8a0000', '#3a0000'];
+  const windColor = (n) => WIND_COLORS[n <= 2 ? 0 : n <= 4 ? 1 : n <= 6 ? 2 : n <= 8 ? 3 : n === 9 ? 4 : 5];
+  const skySign = surface(300, 30, 'pointer-events:none;');
+  let skyShown = '';
+  function drawSky(canvas, inMatch) {
+    const sky = inMatch && window.__brb.sky ? window.__brb.sky() : null;
+    if (sky) {
+      const label = [['', 'RAIN', 'SNOW'][sky.type], sky.wind > 0 ? `WIND ${windOf10(sky.wind)}/10` : ''].filter(Boolean).join('  ');
+      if (skyShown !== label + sky.dir) {
+        skyShown = label + sky.dir;
+        const g = skySign.getContext('2d');
+        g.imageSmoothingEnabled = false;
+        g.clearRect(0, 0, 300, 30);
+        g.fillStyle = 'rgba(0,0,0,.75)';                // it sits on the crowd
+        g.fillRect(0, 0, 14 + measure(label, 1) + (sky.wind > 0 ? 38 : 0), 30);
+        text(g, label, 7, 6);
+        if (sky.wind > 0) {
+          const a = sky.dir * Math.PI / 4, dx = Math.cos(a), dy = -Math.sin(a), x = measure(label, 1) + 31, y = 15;
+          const n = windOf10(sky.wind), arrow = (width, color) => {
+            pixelLine(g, x - dx * 11, y - dy * 11, x + dx * 11, y + dy * 11, width, color);
+            for (const turn of [2.5, -2.5]) pixelLine(g, x + dx * 11, y + dy * 11, x + dx * 11 + Math.cos(-a + turn) * 9, y + dy * 11 + Math.sin(-a + turn) * 9, width, color);
+          };
+          if (n > 8) arrow(8, WHITE);                      // the dark reds need an outline to show up
+          arrow(4, windColor(n));
+        }
+      }
+    }
+    place(skySign, canvas, 8, 22, 150, 15, !!sky);
+  }
+
+  // The red circle of the DIME badge, on the grass where the pass will come down.
+  const ring = surface(48, 28, 'pointer-events:none;');
+  // Zoomed out that far there is nothing above the crowd, so the mod draws more stands (src/field/51-stands.js). If it can't, the scoreboard reaches down to the crowd.
+  const HUD = 16.8, band = surface(4, 4, 'pointer-events:none;background:#000;');
+  (() => {
+    const g = ring.getContext('2d');
+    for (let y = 0; y < 14; y++) for (let x = 0; x < 24; x++) {
+      const far = Math.hypot((x - 11.5) / 11.5, (y - 6.5) / 6.5), dot = Math.hypot((x - 11.5) / 2.2, (y - 6.5) / 1.4) < 1;
+      if (dot || (far <= 1.02 && far > 0.78)) { g.fillStyle = RED; g.fillRect(x * 2, y * 2, 2, 2); }
+    }
+  })();
+  // While the camera is still on its way there: an arrow at the edge, so the circle is only ever shown where the ball lands.
+  const further = [1, -1].map((way) => {
+    const c = surface(20, 28, 'pointer-events:none;'), g = c.getContext('2d');
+    for (let y = 0; y < 14; y++) {
+      const n = Math.min(y, 13 - y) + 2;
+      g.fillStyle = RED;
+      g.fillRect(way > 0 ? 0 : 20 - n * 2, y * 2, n * 2, 2);
+    }
+    return c;
+  });
+  let aiming = false;                              // only a match has a ball to look at
+  function moveRing() {
+    const canvas = document.querySelector('canvas'), view = window.__brb.view, spot = aiming && !paused && view && window.__brb.dime ? window.__brb.dime() : null;
+    const k = view ? 480 / view.w : 1, w = 24 * k, h = 14 * k;
+    const x = spot ? (spot.x - view.x) * k : 0, y = spot ? (spot.y - view.y) * 270 / view.h : 0;
+    const seen = spot && x > w / 2 && x < 480 - w / 2;
+    if (canvas && seen) place(ring, canvas, x - w / 2, y - h / 2, w, h, true);
+    else if (ring.style.display !== 'none') ring.style.display = 'none';
+    further.forEach((arrow, left) => {
+      if (canvas && spot && !seen && (x < 240) === (left === 1)) place(arrow, canvas, left ? 4 : 466, y - 7, 10, 14, true);
+      else if (arrow.style.display !== 'none') arrow.style.display = 'none';
+    });
+    const gap = canvas && view && aiming && !paused ? -view.y * 270 / view.h : 0;
+    place(band, canvas, 0, HUD, 480, gap - HUD + 0.5, gap > HUD && !window.__brb.stands);
+    nextFrame(moveRing);
+  }

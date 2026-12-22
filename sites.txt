@@ -1,0 +1,13 @@
+# Sites the mod runs on, one address pattern per line. A line starting with # is off.
+# Many sites show the game in a frame from another host: list the address of the game's own page.
+# After changing this, run build.py. Site-only fixes (ads, layout) go in src/menu/40-site-fixes.js.
+
+https://retrobowl.org/*
+
+# Work with the older QB Scramble script, but not tried with this mod yet:
+# https://rbmod.tech/game/*
+# https://*.gdn.poki.com/*
+# https://retrobowlfree.io/game/*
+# https://*.retrobowl.me/g/*
+# https://g.w3technic.com/games/*
+# https://freegamesunblocked76.github.io/retro-bowl/*

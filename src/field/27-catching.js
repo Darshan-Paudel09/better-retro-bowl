@@ -1,0 +1,105 @@
+  // Catches: LEGEND's broken up passes, WEATHER's wet ball, and the badges that win or reach a ball. A breakup shows the
+  // defender going up and knocking it away. One roll per throw and receiver.
+  const CONTESTED = 18;                // px: a defender this close is on top of him
+  const AT_THE_BALL = 26;              // px: and this close to the ball he can get a hand on it
+  const KNOCKED_DOWN = 0.35;           // LEGEND: how many of the defense's interceptions become a broken up pass instead
+  const NORMAL_REACH = 19;             // px: about how far anyone catches from
+  const OVERHEAD = 30, HIGHEST = 90;   // px: a ball above this is too high for anyone, and above the second even with a badge
+  const MOSS_REACH = 25;               // px: he goes and gets it from the man on him from here
+  const LEAP = 10;                     // the game's number for jumping
+  function installCatching(N, inst, hooks, legend, badges, weather) {
+    const { catching, tipped, bump, drop, safe } = hooks;
+    if (!catching || !tipped) return;
+    let rolls = new Map();             // receiver -> his luck on this throw
+    const rollOf = (p) => { if (!rolls.has(p)) rolls.set(p, { luck: Math.random(), grip: Math.random(), last: Infinity, save: null }); return rolls.get(p); };
+    const markOn = (p) => {            // the defender who is on him and at the ball, or null
+      const foe = p[N.nearest_opp] > 0 ? inst(p[N.nearest_opp]) : null;
+      return foe && Math.hypot(foe.x - p.x, foe.y - p.y) < CONTESTED && foe[N.balldist] < AT_THE_BALL ? foe : null;
+    };
+    const leap = (p) => { if (CAN_MOVE.includes(p[N.anim])) window[hooks.setAnim](p, p, LEAP); };
+
+    const original = window[catching];
+    window[catching] = function (self) {
+      const plan = safe(() => {
+        const ball = hooks.ball();
+        if (ball[N.state] !== 3) { if (rolls.size) rolls = new Map(); return null; }
+        if (!hooks.mine(self) || hooks.match()[N.kicking]) return null;
+        const reach = badges.reach(self), far = self[N.balldist], roll = rollOf(self);
+        const leaving = far > roll.last;
+        roll.last = far;
+        roll.save = null;
+        // A badge's extra reach waits until the ball is going past him: one he would get anyway is a normal catch.
+        const high = ball[N.height];                                       // too wide, or going over his head
+        const stretch = reach > 1 && (far > NORMAL_REACH + 2 || high > OVERHEAD) && far < NORMAL_REACH * reach && (leaving || high < 6) && high < HIGHEST;
+        roll.stretch = stretch;
+        return { ball, stretch, roll };
+      }, null);
+      if (!plan) return original.apply(this, arguments);
+      const { ball, stretch } = plan, was = [self[N.balldist], ball[N.height]];
+      if (stretch) { self[N.balldist] = 8; ball[N.height] = 25; }          // inside his normal catch
+      let result;
+      try { result = original.apply(this, arguments); } finally { if (stretch) [self[N.balldist], ball[N.height]] = was; }
+      safe(() => { if (ball[N.holder] === self.id && ball[N.state] === BALL_CARRIED) badges.caught(self, stretch, plan.roll.save); });
+      return result;
+    };
+
+    // Which of his badges beats the man on him this time, if any.
+    function wins(p) {
+      const roll = rollOf(p);
+      const found = [['moss', 0.04]].find(([badge, fails]) => badges.has(p, badge) && roll.grip > fails);
+      if (found) [roll.won] = found;
+      return found ? found[0] : null;
+    }
+
+    // The defender goes up and knocks it on, the way he was running.
+    function knockAway(p, foe) {
+      const ball = hooks.ball();
+      window[bump](p, p);
+      window[drop](foe, foe, false);
+      ball[N.velocity] = 2.6 + Math.random();
+      leap(foe);
+      badges.say('BROKEN UP', 'them', foe);
+    }
+    const check = window[tipped];
+    window[tipped] = function (self, other) {
+      const verdict = safe(() => {
+        if (hooks.ball()[N.state] !== 3 || hooks.match()[N.kicking]) return null;
+        const harder = legend.active();
+        if (self[N.offense] === false) {                          // his check can run before the receiver's: a badge gets first go
+          for (const man of [...rolls.keys()]) {
+            if (hooks.mine(man) && man[N.balldist] < (badges.has(man, 'moss') ? MOSS_REACH : NORMAL_REACH) && Math.hypot(man.x - self.x, man.y - self.y) < AT_THE_BALL && wins(man)) return 'his';
+          }
+        }
+        if (self[N.offense] === false && harder) return rollOf(self).luck < KNOCKED_DOWN ? 'defended' : null;
+        if (!hooks.mine(self)) {                                  // a receiver who isn't on your roster can only drop a wet ball
+          if (self[N.offense] !== false) rollOf(self).slipped = weather.drops(1, rollOf(self).grip);
+          return self[N.offense] !== false && rollOf(self).slipped ? 'wet' : null;
+        }
+        const roll = rollOf(self), foe = markOn(self), skill = clamp(self[N.skill] || 1, 1, 12);
+        const lose = harder && foe ? clamp(0.6 - 0.05 * (skill - 5), 0.25, 0.75) : 0;      // 35% for a 10
+        const beaten = foe && (roll.luck < lose || foe[N.balldist] < self[N.balldist]);    // the game's own rule for a breakup
+        const badge = (beaten || roll.won) && wins(self);
+        if (badge) { roll.save = badge; return 'hold'; }
+        if (roll.luck < lose) return foe;
+        roll.slipped = weather.drops(skill, roll.grip);
+        return roll.slipped ? 'wet' : null;
+      }, null);
+      if (verdict === 'hold') return false;
+      if (verdict === 'his') { safe(() => leap(self)); return true; }       // the defender goes up and comes down with nothing
+      if (verdict === 'wet') {
+        window[bump](self, other);
+        window[drop](self, other, false);
+        badges.say(rollOf(self).slipped, 'them', self);
+        return true;
+      }
+      if (verdict) {
+        safe(() => { if (verdict === 'defended') knockAway(self, self); else knockAway(self, verdict); });
+        return true;
+      }
+      const lost = check.apply(this, arguments);
+      // The game's own breakups look like a drop. Show who did it.
+      if (lost) safe(() => { const foe = legend.active() && hooks.mine(self) && markOn(self); if (foe) knockAway(self, foe); });
+      return lost;
+    };
+  }
+

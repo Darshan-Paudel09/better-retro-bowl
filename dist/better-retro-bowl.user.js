@@ -1,0 +1,5334 @@
+// ==UserScript==
+// @name         Better Retro Bowl
+// @namespace    https://github.com/Darshan-Paudel09
+// @version      0.9.0
+// @description  Unofficial mod for Retro Bowl on the web: new plays, badges, weather, a harder difficulty, longer throws, replays and practice.
+// @author       Darshan Paudel
+// @match        https://retrobowl.org/*
+// @run-at       document-idle
+// @grant        none
+// ==/UserScript==
+
+(function () {
+  'use strict';
+  if (window.__brb) return;
+  const KEY = 'brb.settings';        // the mod's own storage; the game save is never touched
+  const FEATURES = [
+    ['qbMove', 'KEYS QB', 'MOVE YOUR QB WITH WASD OR THE ARROW KEYS. YOU CAN AIM WHILE MOVING. PAST THE LINE HE CAN NOT THROW.'],
+    ['pocket', 'POCKET', 'ON PASS PLAYS THE LINE AND BLOCKING TIGHT ENDS FORM A POCKET YOU CAN STEP UP INTO. EDGE RUSHERS GET PUSHED PAST THE QB. BLOCKERS STAY UP FOR 3.5 SECONDS.'],
+    ['runBlock', 'RUN BLOCK', 'AFTER A HANDOFF THE LINEMEN DRIVE DEFENDERS FORWARD AND AWAY FROM THE RUNNING BACK TO OPEN A LANE.'],
+    ['longThrow', 'LONG PASS', 'A FULL DRAG THROWS FARTHER, UP TO ABOUT 50 YARDS WITH A 10 ARM. WEAKER WHILE MOVING BACK OR SIDEWAYS. THE CAMERA SLIDES DOWNFIELD. RECEIVERS USE THE WHOLE END ZONE.'],
+    ['plays', 'NEW PLAYS', 'REAL FORMATIONS LIKE TRIPS, BUNCH, EMPTY AND I FORMATION, WITH NEW ROUTES. TIGHT ENDS AND RECEIVERS CAN LINE UP IN THE BACKFIELD. TAP ANYONE WITH A BLUE ROUTE TO HAND OFF.'],
+    ['myPlays', 'MY PLAYS', 'DRAW UP TO 3 PLAYS OF YOUR OWN IN THE PLAYBOOK AND CALL EACH ONE ONCE PER GAME, BEFORE THE SNAP. PLAY 1 NEEDS A 4 STAR OFFENSIVE COORDINATOR, PLAY 2 A 4 STAR QB, PLAY 3 BOTH AT 5 STARS.'],
+    ['legend', 'LEGEND', 'ADDS A LEVEL PAST EXTREME. TURN THIS ON, THEN PICK LEGEND ON THE DIFFICULTY BUTTON. A FASTER, TIGHTER DEFENSE THAT LEARNS: IT DOUBLES YOUR FAVORITE TARGET, JUMPS THE RUN IF YOU RUN A LOT AND CHASES A QB WHO LEAVES THE POCKET.'],
+    ['weather', 'ACCURATE\nWEATHER', 'MORE GAMES WITH WEATHER, BY CITY AND TIME OF YEAR. RAIN: SHORTER, WILDER THROWS AND MANY DROPS. SNOW: BOTH TEAMS SLOW DOWN AND TIRE FAST, SHORTER THROWS, SOME DROPS. WIND BENDS HIGH THROWS. HURTS THE OTHER OFFENSE TOO. STARTS NEXT GAME.'],
+    ['badges', 'BADGES', 'A 5 STAR PLAYER ON OFFENSE, OR A KICKER, WEARS 1 OF 3 BADGES, AND 2 AT 6 STARS. CHANGE THEM ANY TIME ON HIS PAGE. WITH A TALENT SPOTTER ON OFFENSE, 5 STAR POTENTIAL BECOMES 6 WHILE HE IS YOUR COACH, WITH RATINGS UP TO 12.'],
+    ['bonus', 'BONUS CC', 'HARDER GAMES PAY MORE. THE COACHING CREDITS YOU EARN COUNT DOUBLE ON EXTREME AND TRIPLE ON LEGEND.'],
+    ['clutch', 'CLUTCH', 'CLOSE GAMES COME DOWN TO YOU. LATE IN THE 4TH AND IN OVERTIME THE OTHER TEAM IS LESS LIKELY TO PUT IT OUT OF REACH OR RUN OUT THE CLOCK. IF YOU LEAD BY ONE SCORE THEY SCORE MORE, BUT LEAVE YOU TIME. PICK PLAYOFFS, SEASON OR BOTH.'],
+  ];
+  const REPLAYS = ['OFF', 'DYNAMIC', 'ALL'];
+  const REPLAY_INFO = 'WATCH THE PLAY AGAIN. DYNAMIC SHOWS TOUCHDOWNS, TURNOVERS, 2 POINT CONVERSIONS, BIG KICKS AND GAINS OVER 20 YARDS. CLICK TO SKIP. HOLD FOR SLOW MOTION. DRAG LEFT OR RIGHT TO REWIND OR SPEED UP.';
+  // Each career has its own options and drawn plays. KEY holds the ones a career starts from until you change something in it.
+  const SAVES_KEY = 'brb.saves';
+  const readStored = (key) => { try { const v = JSON.parse(localStorage.getItem(key)); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (e) { return {}; } };
+  let settings = readStored(KEY), career = null, asked = null;
+  // Called all the time with the career that is loaded, null for none. Switches once it has heard the same one twice.
+  function openCareer(id) {
+    if (id !== null && id === asked && id !== career) {
+      const own = readStored(SAVES_KEY)[id];
+      career = id;
+      settings = own && typeof own === 'object' ? own : readStored(KEY);
+    }
+    asked = id;
+  }
+  const practice = { active: false, started: false, playing: false, ready: false, mode: 'static', defense: 0, readout: true, thrown: null, blitzers: new Set(), fresh: true, spot: 25, down: 1, togo: 10, stats: null };
+  const CLUTCH = ['OFF', 'PLAYOFFS', 'SEASON', 'BOTH'];
+  const clutch = () => (CLUTCH[settings.clutch] ? settings.clutch : 0);
+  const replays = () => (REPLAYS[settings.replays] ? settings.replays : 0);
+  window.__brb = { on: (name) => settings[name] === true, replays, clutch, practice };
+  // Badges, by player. Kept apart from the game's save and from the settings above.
+  const CAREER_KEY = 'brb.badges';
+  let careers = {};
+  try { careers = JSON.parse(localStorage.getItem(CAREER_KEY)) || {}; } catch (e) { /* start clean */ }
+  const tidy = (c) => (c && typeof c === 'object' && Array.isArray(c.badges) ? { badges: c.badges.filter((b) => typeof b === 'string').map((b) => ({ sticky: 'moss', seal: 'wreck' }[b] || b)).slice(0, 2) } : null);
+  for (const id of Object.keys(careers)) { careers[id] = tidy(careers[id]); if (!careers[id]) delete careers[id]; }
+  window.__brb.careers = () => careers;
+  window.__brb.keepCareer = (id, career) => {
+    careers[id] = tidy(career);
+    try { localStorage.setItem(CAREER_KEY, JSON.stringify(careers)); } catch (err) { console.warn('[brb] could not save badges', err); }
+  };
+  // Ratings above 10, by player: a second copy, because the game cuts them to 10 when it runs without the mod.
+  const EXTRA_KEY = 'brb.extras';
+  let extras = {};
+  try { extras = JSON.parse(localStorage.getItem(EXTRA_KEY)) || {}; } catch (e) { /* start clean */ }
+  for (const id of Object.keys(extras)) {
+    const e = extras[id];
+    if (!e || typeof e !== 'object' || Object.entries(e).some(([key, v]) => !/^(max_)?(skill|speed|strength|stamina)$/.test(key) || ![11, 12].includes(v))) delete extras[id];
+  }
+  window.__brb.extras = () => extras;
+  window.__brb.keepExtras = (team) => {              // [[id, { rating: value }]], everyone on the team
+    const was = JSON.stringify(extras);
+    for (const [id, over] of team) if (Object.keys(over).length) extras[id] = over; else delete extras[id];
+    if (JSON.stringify(extras) !== was) try { localStorage.setItem(EXTRA_KEY, JSON.stringify(extras)); } catch (err) { console.warn('[brb] could not save ratings', err); }
+  };
+  // Careers with cheats switched on, and how many games each had played. Nothing ever takes one off this list.
+  const CHEAT_KEY = 'brb.cheats';
+  let cheaters = {};
+  try { cheaters = JSON.parse(localStorage.getItem(CHEAT_KEY)) || {}; } catch (e) { /* start clean */ }
+  for (const id of Object.keys(cheaters)) if (!Number.isFinite(cheaters[id])) delete cheaters[id];
+  window.__brb.cheaters = () => cheaters;
+  window.__brb.keepCheater = (id, games) => {
+    cheaters[id] = games;
+    try { localStorage.setItem(CHEAT_KEY, JSON.stringify(cheaters)); } catch (err) { console.warn('[brb] could not save cheats', err); }
+  };
+  // Careers playing on LEGEND, and how many games each had played.
+  const LEGEND_KEY = 'brb.legend';
+  let legends = {};
+  try { legends = JSON.parse(localStorage.getItem(LEGEND_KEY)) || {}; } catch (e) { /* start clean */ }
+  for (const id of Object.keys(legends)) if (!Number.isFinite(legends[id])) delete legends[id];
+  window.__brb.legends = () => legends;
+  window.__brb.keepLegend = (id, games) => {         // games: null takes it off the list
+    if (games === null) delete legends[id]; else legends[id] = games;
+    try { localStorage.setItem(LEGEND_KEY, JSON.stringify(legends)); } catch (err) { console.warn('[brb] could not save the difficulty', err); }
+  };
+  // The talent spotter's work, by player: lent: 6 star potential that goes when he does. raised: who each coach took up to 5.
+  const SPOTTER_KEY = 'brb.spotter';
+  const spotter = { lent: {}, raised: {}, ...readStored(SPOTTER_KEY) };
+  for (const part of ['lent', 'raised']) if (!spotter[part] || typeof spotter[part] !== 'object') spotter[part] = {};
+  for (const id of Object.keys(spotter.raised)) if (!Array.isArray(spotter.raised[id])) delete spotter.raised[id];
+  window.__brb.spotter = spotter;
+  window.__brb.keepSpotter = () => { try { localStorage.setItem(SPOTTER_KEY, JSON.stringify(spotter)); } catch (err) { console.warn('[brb] could not save the talent spotter', err); } };
+  // A copy of every career file, made before cheats change one: brb.backup.<the game's name for it>.
+  window.__brb.backUp = (first) => {                 // first: keep an older copy if there is one
+    try {
+      const files = Object.keys(localStorage).filter((name) => /^RetroBowl.*savedata/.test(name));
+      for (const name of files) if (!first || localStorage.getItem(`brb.backup.${name}`) === null) localStorage.setItem(`brb.backup.${name}`, localStorage.getItem(name));
+      return files.length > 0;
+    } catch (err) { console.warn('[brb] could not back up the career, so cheats stay off', err); return false; }
+  };
+  function save() {
+    try {
+      if (career === null) localStorage.setItem(KEY, JSON.stringify(settings));
+      else localStorage.setItem(SAVES_KEY, JSON.stringify({ ...readStored(SAVES_KEY), [career]: settings }));
+    } catch (err) { console.warn('[brb] could not save settings', err); }
+  }
+  // Nothing from a practice reaches the career. The game saves with localStorage[name] = text, so
+  // from the moment practice starts until the page reloads it gets a copy that drops its writes.
+  function lockSave() {
+    const real = window.localStorage, mine = (name) => /^RetroBowl/.test(String(name));
+    const locked = new Proxy(real, {
+      get(store, name) {
+        if (name === 'setItem') return (key, value) => { if (!mine(key)) store.setItem(key, value); };
+        if (name === 'removeItem') return (key) => { if (!mine(key)) store.removeItem(key); };
+        if (name === 'clear') return () => {};
+        const value = store[name];
+        return typeof value === 'function' ? value.bind(store) : value;
+      },
+      set(store, name, value) { if (!mine(name)) store.setItem(name, value); return true; },
+      deleteProperty(store, name) { if (!mine(name)) store.removeItem(name); return true; },
+      defineProperty() { return false; },
+    });
+    Object.defineProperty(window, 'localStorage', { configurable: true, get: () => locked });
+    return window.localStorage === locked;
+  }
+  // How the game draws sprites, for the parts of the mod that change how players look. null if not found.
+  let sprites = null, warnedSprites = false;
+  window.__brb.sprites = () => {
+    if (sprites) return sprites;
+    try {
+      const fns = [];
+      for (const k of Object.keys(window)) {
+        let fn;
+        try { fn = window[k]; } catch (e) { continue; }
+        if (typeof fn === 'function' && (fn.length === 10 || fn.length === 13)) fns.push([k, fn.length, Function.prototype.toString.call(fn)]);
+      }
+      // Ads and other scripts on the page can have a function that looks like one of these, so take the pair that fits.
+      let draw, part, partSource, table, find;
+      for (const [name, n, s] of fns) {
+        if (n !== 10 || !/min\(1(\.0)?,/.test(s) || !/~~\w+\.\w+/.test(s)) continue;
+        const m = /= (\w+)\.(\w+)\(\w+\)/.exec(s);
+        const other = m && window[m[1]] && typeof window[m[1]][m[2]] === 'function' && fns.find(([, k, t]) => k === 13 && t.includes(`${m[1]}.${m[2]}(`) && /~~\w+\.\w+/.test(t));
+        if (other) { draw = name; [, table, find] = m; [part, , partSource] = other; break; }
+      }
+      const [, inner, frames] = /(\w+)\(\s*\w+\.(\w+)\[/.exec(partSource);
+      const cut = Function.prototype.toString.call(window[inner]);
+      const image = /\.(\w+)\.complete/.exec(cut)[1];
+      const [offX, offY] = [...cut.matchAll(/< \w+\.(\w+)\)/g)].map((m) => m[1]);
+      const [w, h] = [...cut.matchAll(/> \w+\.(\w+) - /g)].map((m) => m[1]);
+      const get = (id) => window[table][find](id);
+      let origin = null, white = null;
+      const findOrigin = (s) => {
+        for (const k in s) {
+          const m = typeof s[k] === 'function' && new RegExp(`this\\.${frames}\\[\\w+\\],\\s*this\\.(\\w+),\\s*this\\.(\\w+),`).exec(Function.prototype.toString.call(s[k]));
+          if (m) return [m[1], m[2]];
+        }
+        return null;
+      };
+      const sheets = new Map();                      // art image -> a copy that is quick to read from
+      const frameOf = (id, n) => { const all = get(id)[frames]; return all[((Math.floor(n) % all.length) + all.length) % all.length]; };
+      sprites = {
+        draw,                                        // name of (self, sprite, frame, x, y, xscale, yscale, angle, colour, alpha)
+        pixels(id, n) {                              // one frame's pixels, and where they sit in the sprite
+          const f = frameOf(id, n), art = f[image];
+          if (!sheets.has(art)) {
+            if (art.complete === false) return { x: 0, y: 0, w: 0, h: 0, data: [] };   // still loading
+            const c = document.createElement('canvas');
+            c.width = art.naturalWidth || art.width;
+            c.height = art.naturalHeight || art.height;
+            const g = c.getContext('2d', { willReadFrequently: true });
+            g.drawImage(art, 0, 0);
+            sheets.set(art, g);
+          }
+          return { x: f[offX], y: f[offY], w: f[w], h: f[h], data: sheets.get(art).getImageData(f.x, f.y, f[w], f[h]).data };
+        },
+        height: (id) => get(id).height,
+        size: (id) => { const s = get(id); return [s.width, s.height]; },
+        count: (id) => get(id)[frames].length,
+        // A plain rectangle of one colour, made from a pixel of any sprite that has a white one.
+        fill(self, x, y, w, h, colour, alpha) {
+          if (!white) {
+            for (let id = 0; id < 400 && !white; id++) {
+              let p; try { p = get(id)[frames].length === 11 ? this.pixels(id, 10) : null; } catch (e) { continue; }
+              if (p) for (let i = 0; i < p.data.length && !white; i += 4) if (p.data[i] > 250 && p.data[i + 1] > 250 && p.data[i + 2] > 250 && p.data[i + 3] > 250) white = [id, 10, p.x + i / 4 % p.w, p.y + Math.floor(i / 4 / p.w)];
+            }
+            if (!white) return;
+          }
+          window[part](self, white[0], white[1], white[2], white[3], 1, 1, x, y, w, h, colour, alpha);
+        },
+        feet: (id) => { const s = get(id); if (!origin) origin = findOrigin(s); return s.height - s[origin[1]]; },   // rows from the point it is drawn at to its bottom
+        // One pixel of a sprite, stretched over a w by h block at x, y. It keeps the pixel's team colour.
+        block(self, id, n, left, top, x, y, w, h, alpha) {
+          window[part](self, id, Math.floor(n), left, top, 1, 1, x, y, w, h, 0xffffff, alpha);
+        },
+        // Draws part of a sprite where that part would be if the whole were drawn at x, y.
+        // grow: how much larger to draw it, as a share, around the same middle.
+        part(self, id, n, left, top, width, height, x, y, sx, sy, alpha, grow = 0) {
+          const s = get(id);
+          if (!origin) origin = findOrigin(s);
+          const wide = width === null ? s.width : width;
+          window[part](self, id, Math.floor(n), left, top, wide, height,
+            x + (left - s[origin[0]] - wide * grow / 2) * sx, y + (top - s[origin[1]] - height * grow / 2) * sy,
+            sx * (1 + grow), sy * (1 + grow), 0xffffff, alpha);
+        },
+      };
+    } catch (e) { if (!warnedSprites) console.warn('[brb] sprite drawing not found', e); warnedSprites = true; }
+    return sprites;
+  };
+  const yardLine = () => (practice.spot === 50 ? '50' : practice.spot < 50 ? `OWN ${practice.spot}` : `OPP ${100 - practice.spot}`);
+  // fresh: the next play starts from the chosen spot. Otherwise a dynamic drive carries on.
+  const loop = (n, max) => (n - 1 + max) % max + 1;      // 1 to max, wrapping around at both ends
+  const MODES = ['static', 'dynamic', 'kicking'];
+  const PLAYS = ['PLAYS', () => practice.mode.toUpperCase(), (d) => {
+    practice.mode = MODES[(MODES.indexOf(practice.mode) + d + 3) % 3];
+    if (practice.mode === 'kicking') practice.spot = Math.max(practice.spot, 45);   // nobody makes one from farther
+    practice.fresh = true;
+  }];
+  const DEFENSE = ['DEFENSE', () => ['NORMAL', 'NONE', '7 ON 7'][practice.defense], (d) => { practice.defense = (practice.defense + d + 3) % 3; }];
+  const YARDS = ['YARD LINE', yardLine, (d) => {
+    practice.spot = loop(practice.spot / 5 + d, 19) * 5;
+    practice.togo = Math.min(practice.togo, 100 - practice.spot);
+    practice.fresh = true;
+  }];
+  const READOUT = ['THROW YDS', () => (practice.readout ? 'ON' : 'OFF'), () => { practice.readout = !practice.readout; }];
+  const DOWN = ['DOWN', () => String(practice.down), (d) => { practice.down = loop(practice.down + d, 4); practice.fresh = true; }];
+  const TOGO = ['TO GO', () => String(practice.togo), (d) => { practice.togo = loop(practice.togo + d, 100 - practice.spot); practice.fresh = true; }];
+  // Kicks go from 19 yards out to 69. The game adds the end zone and the hold: 114 minus the yard line.
+  const KICK = ['DISTANCE', () => `${114 - practice.spot} YDS`, (d) => { practice.spot = 40 + loop((practice.spot - 40) / 5 - d, 11) * 5; practice.fresh = true; }];
+  const STEPS = { static: [PLAYS, DEFENSE, YARDS, READOUT], dynamic: [PLAYS, DEFENSE, YARDS, READOUT, DOWN, TOGO], kicking: [PLAYS, KICK] };
+  const steps = () => STEPS[practice.mode];
+
+  // Everything that is only for one site goes here.
+  const ON_RETROBOWL_ORG = /(^|\.)retrobowl\.org$/.test(location.hostname);
+  // retrobowl.org: pin the game to the top of the window, above the page's ad bars, so no scrolling.
+  if (ON_RETROBOWL_ORG) {
+    const style = document.createElement('style');
+    style.textContent = '#gm4html5_div_id{position:fixed!important;top:0!important;left:0!important;width:100vw!important;'
+      + 'height:100vh!important;margin:0!important;padding:0!important;background:#000;z-index:2147483000}'
+      + 'ins.adsbygoogle[data-anchor-status],ins.adsbygoogle[data-side-rail-status]{display:none!important}'
+      + 'html,body{overflow:hidden!important;padding:0!important;margin:0!important}';
+    document.head.append(style);
+    scrollTo(0, 0);
+  }
+  function hideAds() {
+    if (!ON_RETROBOWL_ORG) return;
+    document.querySelectorAll('ins.adsbygoogle[data-anchor-status],ins.adsbygoogle[data-side-rail-status]')
+      .forEach((ad) => ad.style.setProperty('display', 'none', 'important'));   // the ads' inline styles beat a stylesheet
+  }
+
+  // ----- pixel art: a 5x7 font, so the mod's screens look like the game's -------------
+  const GLYPHS = {
+    A: '0e11111f111111', B: '1e11111e11111e', C: '0e11101010110e', D: '1e11111111111e', E: '1f10101e10101f',
+    F: '1f10101e101010', G: '0e11101713110f', H: '1111111f111111', I: '0e04040404040e', J: '0702020202120c',
+    K: '11121418141211', L: '1010101010101f', M: '111b1515111111', N: '11191513111111', O: '0e11111111110e',
+    P: '1e11111e101010', Q: '0e11111115120d', R: '1e11111e141211', S: '0f10100e01011e', T: '1f040404040404',
+    U: '1111111111110e', V: '11111111110a04', W: '11111115151b11', X: '11110a040a1111', Y: '11110a04040404',
+    Z: '1f01020408101f', i: '04000c0404040e', ',': '00000000000408',
+    0: '0e11131519110e', 1: '040c040404040e', 2: '0e11010204081f', 3: '1f02040201110e', 4: '02060a121f0202',
+    5: '1f101e0101110e', 6: '0608101e11110e', 7: '1f010204080808', 8: '0e11110e11110e', 9: '0e11110f01020c',
+    '+': '0004041f040400', '<': '02040810080402', '>': '08040201020408', '*': '04041f0e0a1100', '.': '00000000000404', ':': '00040000000400', '-': '0000001f000000',
+  };
+  const BLUE = '#2c68ff', WHITE = '#fff', RED = '#d61f26', NAVY = '#26317a', SHADOW = '#2a2a3a';
+  const textWidth = (text, scale) => (text.length * 6 - 1) * scale;
+  function write(g, text, x, y, scale, color) {
+    g.fillStyle = color;
+    for (const ch of text) {
+      const rows = GLYPHS[ch];
+      if (rows) {
+        for (let r = 0; r < 7; r++) {
+          const bits = parseInt(rows.substr(r * 2, 2), 16);
+          for (let c = 0; c < 5; c++) if (bits & (16 >> c)) g.fillRect(x + c * scale, y + r * scale, scale, scale);
+        }
+      }
+      x += 6 * scale;
+    }
+  }
+  function box(g, x, y, w, h, fill, label) {
+    const shape = (color, dx, dy, i) => {             // a rectangle with its corner pixels cut off
+      g.fillStyle = color;
+      g.fillRect(x + dx + i + 1, y + dy + i, w - 2 * i - 2, h - 2 * i);
+      g.fillRect(x + dx + i, y + dy + i + 1, w - 2 * i, h - 2 * i - 2);
+    };
+    shape(SHADOW, -2, 2, 0);
+    shape(WHITE, 0, 0, 0);
+    shape(fill, 0, 0, 2);
+    if (label) write(g, label, Math.round(x + (w - textWidth(label, 1)) / 2), Math.round(y + (h - 7) / 2), 1, WHITE);
+  }
+  function surface(w, h, css) {
+    const c = document.createElement('canvas');
+    c.width = w;
+    c.height = h;
+    c.style.cssText = 'position:fixed;z-index:2147483647;display:none;image-rendering:pixelated;touch-action:none;' + css;
+    document.body.append(c);
+    return c;
+  }
+
+  // The game's font and star art, read at run time from the game this page already loaded.
+  // Nothing of the game's is shipped with the mod. Until it arrives, the mod's own font is used.
+  const art = { fonts: {}, stars: null };
+  async function loadArt(redraw) {
+    try {
+      const script = document.querySelector('script[src*="RetroBowl.js"]');
+      const src = await (await fetch(script.src)).text();
+      const entries = [...src.matchAll(/\{\s*x:\s*(\d+),\s*y:\s*(\d+),((?:\s*\w+:\s*\d+,){8})\s*\w+:\s*(\d+),?\s*\}/g)]
+        .map((m) => ({ x: +m[1], y: +m[2], size: m[3].match(/\d+(?=,)/g).map(Number), page: +m[4] }));
+      const names = JSON.parse(src.match(/\[\s*"RetroBowl_texture_0\.png"[^\]]*?"\s*(?=,?\s*\])/)[0] + ']');
+      const images = {};
+      const image = (n) => images[n] || (images[n] = new Promise((done, fail) => {
+        const img = new Image();
+        img.onload = () => done(img);
+        img.onerror = fail;
+        img.src = new URL(names[n], script.src).href;
+      }));
+      const glyph = /\w+:\s*(\d+),\s*\w+:\s*"(?:\\.|[^"\\])*",\s*x:\s*(\d+),\s*y:\s*(\d+),\s*\w+:\s*(\d+),\s*\w+:\s*(\d+),\s*shift:\s*(\d+),\s*offset:\s*(-?\d+)/g;
+      for (const name of ['fnt_tecmo', 'fnt_tecmo_small']) {
+        const from = src.indexOf(`"${name}"`), to = src.indexOf('"fnt_', from + name.length + 2);
+        const block = src.slice(from, to > 0 ? to : from + 60000);
+        const sheet = entries[+block.match(/(\d+),\s*scaleX/)[1]];
+        const font = { img: await image(sheet.page), sheet, glyphs: {}, top: 0 };
+        for (const m of block.matchAll(glyph)) {
+          font.glyphs[String.fromCharCode(+m[1])] = { x: +m[2], y: +m[3], w: +m[4], h: +m[5], shift: +m[6], offset: +m[7] };
+        }
+        // How far down its cell a capital starts, so text can be placed by the top of its letters.
+        const H = font.glyphs.H, c = surface(H.w, H.h, ''), g = c.getContext('2d');
+        g.drawImage(font.img, sheet.x + H.x, sheet.y + H.y, H.w, H.h, 0, 0, H.w, H.h);
+        const alpha = g.getImageData(0, 0, H.w, H.h).data;
+        font.top = Math.max(0, Math.floor(alpha.findIndex((v, i) => i % 4 === 3 && v > 0) / 4 / H.w));
+        c.remove();
+        art.fonts[name] = font;
+      }
+      const at = src.indexOf('"spr_star"');
+      const frame = entries[+src.slice(at, at + 600).match(/\[\s*(\d+)/)[1]];
+      art.stars = { img: await image(frame.page), frame };
+      redraw();
+    } catch (e) { console.warn('[brb] could not read the game art, using the plain font', e); }
+  }
+
+  const scratch = document.createElement('canvas');
+  function tinted(img, sx, sy, w, h, color) {
+    scratch.width = w;
+    scratch.height = h;
+    const g = scratch.getContext('2d');
+    g.drawImage(img, sx, sy, w, h, 0, 0, w, h);
+    g.globalCompositeOperation = 'source-in';
+    g.fillStyle = color;
+    g.fillRect(0, 0, w, h);
+    return scratch;
+  }
+  // Like the game: titles in one font, everything smaller in its little brother, both with doubled pixels.
+  const fontFor = (scale) => (scale === 1 ? [art.fonts.fnt_tecmo_small, 2] : [art.fonts.fnt_tecmo, scale]);
+  const measure = (str, scale) => {
+    const [font, size] = fontFor(scale);
+    return font ? size * [...str].reduce((n, ch) => n + (font.glyphs[ch] ? font.glyphs[ch].shift : 0), 0) : textWidth(str, 2 * scale);
+  };
+  // Draw text with the top of its capitals at y. align: 0 from x, 0.5 centred on x, 1 ending at x.
+  function text(g, str, x, y, align = 0, scale = 1, color = WHITE) {
+    let pen = Math.round(x - measure(str, scale) * align);
+    const [font, size] = fontFor(scale);
+    if (!font) return write(g, str, pen, y, 2 * scale, color);
+    for (const ch of str) {
+      const c = font.glyphs[ch];
+      if (!c) continue;
+      const [img, sx, sy] = color === WHITE ? [font.img, font.sheet.x + c.x, font.sheet.y + c.y]
+        : [tinted(font.img, font.sheet.x + c.x, font.sheet.y + c.y, c.w, c.h, color), 0, 0];
+      g.imageSmoothingEnabled = false;
+      if (ch !== ' ') g.drawImage(img, sx, sy, c.w, c.h,
+        pen + c.offset * size, y - font.top * size, c.w * size, c.h * size);
+      pen += c.shift * size;
+    }
+  }
+  // The game's button, to the pixel (one of its pixels is 2 here): a white outline with stepped corners, and the same
+  // shape in dark gray behind it, a little down and to the left. Its usual size is 148 by 68.
+  function stepped(g, color, x, y, w, h, cut) {          // cut: how much is off each corner
+    g.fillStyle = color;
+    for (let i = 0; i <= cut; i += 2) g.fillRect(x + cut - i, y + i, w - 2 * (cut - i), h - 2 * i);
+  }
+  function button(g, [x, y, w, h], fill, label) {
+    stepped(g, '#363636', x, y + 6, w - 2, h - 6, 4);
+    stepped(g, WHITE, x + 4, y, w - 4, h - 4, 4);
+    stepped(g, fill, x + 8, y + 4, w - 12, h - 12, 2);
+    if (label) text(g, label, x + w / 2 + 2, y + 2 * Math.ceil((h - 18) / 4), 0.5);
+  }
+  // The game's little i. It has no shadow.
+  function infoButton(g, [x, y]) {
+    stepped(g, WHITE, x, y, 32, 32, 4);
+    stepped(g, BLUE, x + 4, y + 4, 24, 24, 2);
+    g.fillStyle = WHITE;
+    for (const [dx, dy, w, h] of [[14, 8, 4, 4], [12, 14, 6, 2], [14, 16, 4, 8]]) g.fillRect(x + dx, y + dy, w, h);
+  }
+
+  // Small pictures drawn by hand, one letter per pixel: one for each badge, and the star of a LEGEND team.
+  const PAINT = {
+    W: '#ffffff', K: '#14141c', R: '#d61f26', D: '#8f1218', Y: '#ffe14d', O: '#f58a1f', B: '#a0561f', b: '#6b3512', S: '#e3a878', s: '#b87a4c',
+    G: '#4be36a', L: '#a8e4ff', l: '#4fa8e8', N: '#1d2f7a', C: '#c3c8d4', c: '#767d8c',
+  };
+  const BADGE_ART = {
+    run: [                      // a shoe with a wing
+      '................', '..KKK...........', '.KWWWKKK........', '..KKWWWWKK......', '.KWWKKWWWKKKK...', '..KKWWKWWKRRKK..', '...KKKKKKRRRRK..', '.....KRRRRRWRK..',
+      'l.l..KRRRRWRRRKK', '.....KRRRWRRRRRK', 'l..l.KRRRRRRRRRK', '.....KDDDDDDDDDK', 'l.l..KWWWWWWWWWK', '......KKKKKKKKK.', '................', '................'],
+    dime: [                     // a bullseye with a ball in it
+      '.....KKKKKK.....', '...KKRRRRRRKK...', '..KRRRRRRRRRRK..', '.KRRRWWWWWWRRRK.', '.KRRWWWWWWWWRRK.', 'KRRWWWRRRRWWWRRK', 'KRRWWRRRRKKKKRRK', 'KRRWWRRRKBBBBKRK',
+      'KRRWWRRKBBWWBKRK', 'KRRWWRKBWWBBBKRK', 'KRRWWWKBBBBBKRRK', '.KRRWWWKKKKKRRK.', '.KRRRWWWWWWRRRK.', '..KRRRRRRRRRRK..', '...KKRRRRRRKK...', '.....KKKKKK.....'],
+    escape: [                   // a ghost: nothing to grab
+      '................', '.....KKKKKK.....', '...KKWWWWWWKK...', '..KWWWWWWWWWWK..', '..KWWWWWWWWWWK..', '.KWWKKWWWWKKWWK.', '.KWWKKWWWWKKWWK.', '.KWWKKWWWWKKWWK.',
+      '.KWWWWWWWWWWWWK.', '.KWWWWWKKWWWWWK.', '.KWWWWWKKWWWWCK.', '.KWWWWWWWWWWWCK.', '.KWWWWWWWWWWCCK.', '.KWWKCWWKCWWCCK.', '.KWK.KCK.KCK.KK.', '..K...K...K.....'],
+    truck: [                    // a truck coming at you
+      '................', '...KKKKKKKKKK...', '..KRRRRRRRRRRK..', '..KRLLLLLLLLRK..', '..KRLWLLLLLLRK..', '..KRLLWLLLLLRK..', '.KKRRRRRRRRRRKK.', 'KRRRRRRRRRRRRRRK',
+      'KRYYRKKKKKKRYYRK', 'KRYYRKCCCCKRYYRK', 'KRRRRKKKKKKRRRRK', 'KDDDDKCCCCKDDDDK', 'KCCCCCCCCCCCCCCK', 'KKKKKKKKKKKKKKKK', '.KccK......KccK.', '.KKKK......KKKK.'],
+    burst: [                    // lightning
+      '.........KKKKK..', '........KYYYK...', '.......KYYYK....', '......KYYYK.....', '.....KYYYK......', '....KYYYKKKKK...', '...KYYYYYYYYK...', '...KKKKKYYYK....',
+      '......KYYYK.....', '.....KYYYK......', '.....KYYK.......', '....KOYK........', '....KOK.........', '...KOK..........', '...KK...........', '................'],
+    grip: [                     // a ball under lock
+      '.....KKKKKK.....', '....KCCCCCCK....', '...KCCKKKKCCK...', '...KCK....KCK...', '...KCK....KCK...', '...KCK....KCK...', '.KKKKKKKKKKKKKK.', '.KBBBBBBBBBBBBK.',
+      '.KBWBBBBBBBBWBK.', '.KBWBBKKKKBBWBK.', '.KBWBBKYYKBBWBK.', '.KBWBBBKKBBBWBK.', '.KBWBBBKKBBBWBK.', '.KbbbbbbbbbbbbK.', '.KKKKKKKKKKKKKK.', '................'],
+    deep: [                     // a rocket
+      '..........KKKKK.', '........KKWWWRK.', '.......KWWWWRRK.', '......KWWWWWWK..', '.....KWWKKWWWK..', '...KKWWKLLKWWK..', '..KRKWWKLLKWK...', '.KRRKWWWKKWWK...',
+      '.KRRKWWWWWWK....', '.KKKKKWWWWK.....', '...KOYKKKKRK....', '..KOYYOKKRRK....', '.KOYYOK.KRRK....', '.KOYOK..KKK.....', '.KOKK...........', '.KK.............'],
+    wreck: [                    // a wrecking ball and the bricks it hit
+      '............KcK.', '...........KcK..', '..........KcK...', '.........KcK....', '....KKKKKKK.....', '..KKccccccKK....', '.KccWWccccccK...', '.KcWWcccccccK.R.',
+      'KccWccccccccCKRR', 'KcccccccccccCKDR', 'KccccccccccCCKR.', 'KccccccccccCCK..', '.KccccccccCCK.RD', '.KCccccccCCCKRRR', '..KKCCCCCCKK.DR.', '....KKKKKK......'],
+    onehand: [                  // one glove around the ball
+      '....KK.KK.KK....', '...KRRKRRKRRK...', '...KRRKRRKRRKK..', '...KRRKRRKRRKRK.', '...KRRKRRKRRKRK.', '.KKKKKKKKKKKKRK.', 'KBBBBWBBWBBBBKK.', 'KBBWWWWWWWWBBBK.',
+      'KBBBBWBBWBBBBK..', '.KKKKKKKKKKKKK..', 'KRRKRRRRRRRRRK..', '.KRRRRRRRRRRRK..', '..KKRRRRRRRRK...', '....KRRRRRRK....', '....KWWWWWWK....', '....KKKKKKKK....'],
+    moss: [                     // the ball taken off the top of a helmet
+      '.....KKKKKK.....', '...KKBBWBBBKK...', '..KBBWWWWWWBBK..', '...KKBBWBBBKK...', '.KK..KKKKKK..KK.', 'KRRK........KRRK', 'KRRRK.KKKK.KRRRK', '.KRRKKCCCCKKRRK.',
+      '..KKKCCCCCCKKK..', '...KCCCCCCCCK...', '...KCCCWCCCKKKK.', '...KCCCCCCK...K.', '...KccCCCCKKKKK.', '....KcccCCK...K.', '.....KKKKKKKKK..', '................'],
+    wall: [                     // bricks
+      '................', 'KKKKKKKKKKKKKKKK', 'KRRRRKRRRRRRKRRK', 'KRRRDKRRRRRDKRDK', 'KDDDDKDDDDDDKDDK', 'KKKKKKKKKKKKKKKK', 'KRRKRRRRRRKRRRRK', 'KRDKRRRRRDKRRRDK',
+      'KDDKDDDDDDKDDDDK', 'KKKKKKKKKKKKKKKK', 'KRRRRKRRRRRRKRRK', 'KRRRDKRRRRRDKRDK', 'KDDDDKDDDDDDKDDK', 'KKKKKKKKKKKKKKKK', '................', '................'],
+    grader: [                   // a bulldozer
+      '................', '.....KKKKKK.....', '.....KYYYYK.....', '.....KLLLYK.....', '.....KLLLYK..KK.', '..KKKKLLLYKKKCK.', '.KYYYYYYYYYYKCCK', '.KYYYYYYYYYYKKCK',
+      '.KOOOOOOOOOOKKCK', '.KKKKKKKKKKKKKCK', 'KcCKcCKcCKcCKKCK', 'KcKcKKcKcKKcKKCK', 'KcCKcCKcCKcCKCCK', '.KKKKKKKKKKKKKK.', '.B.BB.B..B.BB.B.', '................'],
+    pancake: [                  // a stack with butter
+      '................', '......KKKK......', '...KKKYYYYKKK...', '..KOOOYYYYOOOK..', '.KOOOOOYYOOOOOK.', '.KbOOOOOOOOObbK.', '.KKbbbbbbbbbKKK.', '.KOKKKKKKKKKOOK.',
+      '.KbOOOOOOOOObbK.', '.KKbbbbbbbbbKKK.', '.KOKKKKKKKKKOOK.', '.KbOOOOOOOOObbK.', 'KKKbbbbbbbbbKKKK', 'KWWKKKKKKKKKWWWK', '.KCCCCCCCCCCCCK.', '..KKKKKKKKKKKK..'],
+    bigleg: [                   // a boot and the ball it hit
+      '..KKKK..........', '.KWWWWK.........', '.KWRRWK.........', '.KWWWWK.........', '.KWRRWK.........', '.KWWWWK...KKKK..', '.KKKKKK..KBBBBK.', '.KNNNNKKKKBWWBBK',
+      '.KNNNNNNNKBBWWBK', '.KNNNWNWNNKBBBBK', '.KNNNNNNNNNKKKK.', '.KKKKKKKKKKK....', '.K.KK.K.KK.K..Y.', '............Y...', '..............Y.', '................'],
+    onside: [                   // a ball taking a big hop
+      '...........KKK..', '.........KKBBBK.', '........KBWBBBK.', '.......KBBWWBBK.', '.....W.KBBBWWK..', '....W..KBBBBK...', '........KKKK....', '...W............',
+      '..............W.', '..W.............', '.......W........', '.W...W...W......', '....W.....W.....', 'WW.W.......W....', 'GGGGGGGGGGGGGGGG', 'GGGGGGGGGGGGGGGG'],
+    ice: [                      // a snowflake
+      '.......LL.......', '....L..LL..L....', '.....L.LL.L.....', '..L...LLLL...L..', '..LL...LL...LL..', '...LLL.LL.LLL...', '.LL..LLLLLL..LL.', '...LLLLWWLLLL...',
+      '...LLLLWWLLLL...', '.LL..LLLLLL..LL.', '...LLL.LL.LLL...', '..LL...LL...LL..', '..L...LLLL...L..', '.....L.LL.L.....', '....L..LL..L....', '.......LL.......'],
+  };
+  function drawIcon(g, rows, x, y, size) {
+    rows.forEach((row, r) => {
+      for (let c = 0; c < row.length; c++) if (PAINT[row[c]]) { g.fillStyle = PAINT[row[c]]; g.fillRect(x + c * size, y + r * size, size, size); }
+    });
+  }
+  // The same pictures for the game to draw: runs of one colour, [x, y, length, colour as blue, green, red].
+  const artRuns = {};
+  window.__brb.badgeArt = (id) => {
+    if (!artRuns[id]) artRuns[id] = (BADGE_ART[id] || []).flatMap((row, y) => [...row.matchAll(/([^.])\1*/g)].map((m) => {
+      const [r, g, b] = [1, 3, 5].map((i) => parseInt(PAINT[m[1]].slice(i, i + 2), 16));
+      return [m.index, y, m[0].length, b * 65536 + g * 256 + r];
+    }));
+    return artRuns[id];
+  };
+  // The options screen's grid, in the game's 960x540 pixels.
+  const open = surface(290, 68, 'cursor:pointer;');
+  function drawOpen() {
+    const g = open.getContext('2d');
+    g.clearRect(0, 0, 290, 68);
+    text(g, 'BETTER RB', 138, 26, 1);
+    button(g, [142, 0, 148, 68], RED, 'MENU');
+  }
+
+  // The title screen reads BETTER BOWL: the game's "RETRO BOWL" is covered and redrawn, in its font.
+  const title = surface(340, 34, 'pointer-events:none;');
+  let backdrop = '#000';         // what is behind it: black on the title screen, blue on the home screen
+  function drawTitle() {
+    const g = title.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    g.fillStyle = backdrop;
+    g.fillRect(0, 0, 340, 34);
+    if (!art.fonts.fnt_tecmo) return;
+    text(g, 'BETTER', 5, 4, 0, 2, RED);
+    text(g, 'BOWL', 215, 4, 0, 2);
+  }
+
+  const page = surface(960, 540, 'cursor:pointer;');
+  const BACK = [16, 464, 68, 68];
+  const rowOf = (i) => [166 + (i % 3) * 315, 100 + Math.floor(i / 3) * 71, 148, 68];
+  // One group to a column, so three to a row. REPLAYS_AT and PLAYBOOK_AT stand for the buttons that aren't on or off.
+  const REPLAYS_AT = FEATURES.length, PLAYBOOK_AT = FEATURES.length + 1;
+  const CHEATS = [590, 464, 168, 68];                 // next to PRACTICE
+  const at = (name) => FEATURES.findIndex(([key]) => key === name);
+  const GROUPS = [
+    ['OFFENSE', [at('qbMove'), at('longThrow'), at('pocket'), at('runBlock')]],
+    ['PLAYS', [at('plays'), at('myPlays'), PLAYBOOK_AT, REPLAYS_AT]],
+    ['CAREER', [at('legend'), at('weather'), at('badges'), at('bonus'), at('clutch')]],
+  ];
+  const GRID = [0, 1, 2, 3, 4].flatMap((row) => GROUPS.map(([, list]) => list[row]));   // undefined where a group is shorter
+  const spotOf = (i) => rowOf(GRID.indexOf(i));
+  const infoOf = (i) => { const [x, y] = spotOf(i); return [x - 40, y + 32, 32, 32]; };
+  const OK = [406, 388, 148, 68];
+  let info = -1;                                      // which option's explanation is showing
+  function drawInfo(g) {
+    g.fillStyle = 'rgba(0,0,0,.6)';
+    g.fillRect(0, 0, 960, 540);
+    button(g, [120, 80, 720, 392], BLUE);
+    const [, name, detail] = FEATURES[info] || ['', 'REPLAYS', REPLAY_INFO], title = name.replace('\n', ' ');
+    text(g, title, 480, 110, 0.5, 2);
+    detail.match(/.{1,42}(\s|$)/g).forEach((line, n) => text(g, line.trim(), 480, 168 + n * 30, 0.5));
+    button(g, OK, BLUE, 'OK');
+  }
+  function star(g, x, y, color) {
+    if (!art.stars) return write(g, '*', x, y, 4, color);
+    const { img, frame } = art.stars, [w, h] = frame.size;
+    g.drawImage(tinted(img, frame.x, frame.y, w, h, color), 0, 0, w, h, x, y, w * 4, h * 4);
+  }
+  // The practice setup screen, opened from the mod page.
+  const PRACTICE = [773, 464, 168, 68];
+  let onPractice = false;
+  const PANEL = '#1f50d0';
+  function panel(g, [x, y, w, h]) {
+    g.fillStyle = PANEL;
+    g.fillRect(x + 3, y, w - 6, h);
+    g.fillRect(x, y + 3, w, h - 6);
+  }
+  // One card per setting, two to a row.
+  const cardOf = (i) => [i % 2 ? 490 : 90, 78 + (6 - steps().length) * 26 + Math.floor(i / 2) * 106, 380, 94];
+  const less = (i) => { const [x, y] = cardOf(i); return [x + 12, y + 36, 64, 50]; };
+  const more = (i) => { const [x, y, w] = cardOf(i); return [x + w - 79, y + 36, 64, 50]; };
+  const START = [376, 396, 204, 68];
+  function drawPractice(g) {
+    g.fillStyle = BLUE;
+    g.fillRect(0, 0, 960, 540);
+    text(g, 'PRACTICE', 480, 19, 0.5, 2);
+    steps().forEach(([label, value], i) => {
+      const [x, y, w] = cardOf(i);
+      panel(g, cardOf(i));
+      text(g, label, x + w / 2, y + 11, 0.5);
+      button(g, less(i), RED, '<');
+      text(g, value(), x + w / 2, y + 52, 0.5);
+      button(g, more(i), RED, '>');
+    });
+    button(g, START, RED, 'START');
+    const notes = !practice.ready ? ['PRACTICE IS NOT AVAILABLE HERE.']
+      : [{ static: 'EVERY PLAY STARTS AT THE SAME SPOT.', dynamic: 'A REAL DRIVE. IT STARTS OVER WHEN IT ENDS.', kicking: 'ONE FIELD GOAL AFTER ANOTHER.' }[practice.mode], practiceNote || 'NOTHING IN PRACTICE IS SAVED.'];
+    notes.forEach((note, i) => text(g, note, 480, 476 + i * 28, 0.5));
+    button(g, BACK, RED, '<');
+  }
+  // The CHEATS screens, opened from the mod page. What they change is in src/field/33-cheats.js.
+  let onCheats = null, person = 0;                 // null, 'ask', 'menu', 'players' or 'coaches'
+  const cheats = () => window.__brb.cheats || null;
+  const cheatsOn = () => !!cheats() && cheats().on();
+  const TURN_ON = [248, 380, 224, 68], CANCEL = [488, 380, 224, 68];
+  const CREDITS = [130, 84, 700, 130], PLUS_10 = [398, 132, 194, 68], PLUS_100 = [608, 132, 194, 68];
+  const PLAYERS = [130, 238, 340, 80], COACHES = [490, 238, 340, 80],
+    EXPORT = [130, 342, 340, 80], IMPORT = [490, 342, 340, 80], MAX = [406, 464, 148, 68];
+  const EARLIER_MAN = [90, 72, 64, 56], LATER_MAN = [806, 72, 64, 56];
+  const valueCard = (i) => [i === 6 ? 290 : i % 2 ? 490 : 90, 142 + Math.floor(i / 2) * 79, 380, 74];
+  const down = (i) => { const [x, y] = valueCard(i); return [x + 12, y + 14, 64, 46]; };
+  const up = (i) => { const [x, y, w] = valueCard(i); return [x + w - 79, y + 14, 64, 46]; };
+
+  let teamNote = '';                               // what the last export or import did
+  const teamFile = document.createElement('input');
+  teamFile.type = 'file';
+  teamFile.accept = '.json,application/json';
+  teamFile.addEventListener('change', async () => {
+    const file = teamFile.files[0];
+    if (!file) return;
+    teamNote = file.size > 200000 ? 'THAT IS NOT A TEAM FILE.' : cheats().importTeam(await file.text());
+    teamFile.value = '';                           // so the same file can be picked again
+    drawPage();
+  });
+  function saveTeam() {
+    const text = cheats().exportTeam();
+    if (!text) { teamNote = 'THAT DID NOT WORK.'; return; }
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob([text], { type: 'application/json' }));
+    link.download = 'better-bowl-team.json';
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+    teamNote = 'SAVED TO YOUR DOWNLOADS.';
+  }
+
+  function drawCheats(g) {
+    g.fillStyle = BLUE;
+    g.fillRect(0, 0, 960, 540);
+    const c = cheats();
+    if (onCheats === 'ask') {
+      text(g, 'CHEATS', 480, 60, 0.5, 2);
+      const ready = c && c.loaded();
+      (!c ? ['CHEATS ARE NOT AVAILABLE HERE.'] : !ready ? ['LOAD A CAREER FIRST.']
+        : ['FREE COACHING CREDITS, AND CHANGE ANY', 'PLAYER OR COACH ON YOUR TEAM.', '', 'THIS IS FOR GOOD. ONCE ON, CHEATS CAN', 'NEVER BE TURNED OFF FOR THIS SAVE.'])
+        .forEach((line, i) => text(g, line, 480, 150 + i * 36, 0.5));
+      if (ready) button(g, TURN_ON, RED, 'TURN ON');
+      button(g, CANCEL, BLUE, 'CANCEL');
+      return;
+    }
+    if (onCheats === 'menu') {
+      text(g, 'CHEATS', 480, 19, 0.5, 2);
+      panel(g, CREDITS);
+      text(g, 'COACHING CREDITS', 480, 98, 0.5);
+      text(g, String(c.credits()), 265, 146, 0.5, 2);
+      button(g, PLUS_10, RED, 'ADD 10');
+      button(g, PLUS_100, RED, 'ADD 100');
+      button(g, PLAYERS, RED, 'EDIT PLAYERS');
+      button(g, COACHES, RED, 'EDIT COACHES');
+      button(g, EXPORT, BLUE, 'EXPORT TEAM');
+      button(g, IMPORT, RED, 'IMPORT TEAM');
+      text(g, teamNote || 'EXPORT SAVES EVERY RATING AND BADGE', 480, teamNote ? 474 : 456, 0.5);
+      if (!teamNote) text(g, 'TO A FILE. IMPORT PUTS THEM BACK.', 480, 484, 0.5);
+      button(g, BACK, RED, '<');
+      return;
+    }
+    const all = c.people(onCheats);
+    text(g, onCheats === 'players' ? 'EDIT PLAYERS' : 'EDIT COACHES', 480, 19, 0.5, 2);
+    button(g, BACK, RED, '<');
+    if (!all.length) { text(g, 'NOBODY HERE YET.', 480, 240, 0.5); return; }
+    person = ((person % all.length) + all.length) % all.length;
+    const p = all[person];
+    text(g, p.name, 480, 78, 0.5);
+    text(g, `${p.job}   ${person + 1} OF ${all.length}`, 480, 106, 0.5, 1, '#ffe14d');
+    button(g, EARLIER_MAN, RED, '<');
+    button(g, LATER_MAN, RED, '>');
+    p.values.forEach((v, i) => {
+      const [x, y, w] = valueCard(i);
+      panel(g, valueCard(i));
+      text(g, v.label, x + w / 2, y + 10, 0.5);
+      button(g, down(i), RED, '<');
+      text(g, v.text, x + w / 2, y + 42, 0.5);
+      button(g, up(i), RED, '>');
+    });
+    button(g, MAX, RED, 'MAX');
+  }
+
+  function clickCheats(hit) {
+    const c = cheats();
+    if (onCheats === 'ask') {
+      if (hit(CANCEL)) onCheats = null;
+      else if (c && c.loaded() && hit(TURN_ON) && c.turnOn()) onCheats = 'menu';
+      return;
+    }
+    if (hit(BACK)) { onCheats = onCheats === 'menu' ? null : 'menu'; return; }
+    if (onCheats === 'menu') {
+      if (hit(PLUS_10)) c.addCredits(10);
+      else if (hit(PLUS_100)) c.addCredits(100);
+      else if (hit(EXPORT)) saveTeam();
+      else if (hit(IMPORT)) teamFile.click();
+      else if (hit(PLAYERS) || hit(COACHES)) { onCheats = hit(PLAYERS) ? 'players' : 'coaches'; person = 0; }
+      return;
+    }
+    if (hit(EARLIER_MAN)) person--;
+    else if (hit(LATER_MAN)) person++;
+    else if (hit(MAX)) c.max(onCheats, person);
+    else (c.people(onCheats)[person] || { values: [] }).values.forEach((_, i) => {
+      if (hit(down(i))) c.step(onCheats, person, i, -1);
+      else if (hit(up(i))) c.step(onCheats, person, i, 1);
+    });
+  }
+  function drawPage() {
+    const g = page.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    if (onPractice) return drawPractice(g);
+    if (onPlays) return drawPlays(g);
+    if (onCheats) return drawCheats(g);
+    g.fillStyle = BLUE;
+    g.fillRect(0, 0, 960, 540);
+    text(g, 'BETTER RB', 480, 19, 0.5, 2);
+    ['#b22234', WHITE, '#3c3b6e'].forEach((color, i) => {
+      star(g, 223 + i * 32, 17, color);
+      star(g, 707 - i * 32, 17, color);
+    });
+    GROUPS.forEach(([title], i) => {
+      g.fillStyle = PANEL;
+      g.fillRect(8 + i * 315, 66, 311, 390);
+      text(g, title, 163 + i * 315, 74, 0.5);
+    });
+    GRID.forEach((i) => {
+      if (i === undefined) return;
+      const [name, label] = FEATURES[i] || (i === REPLAYS_AT ? ['replays', 'REPLAYS'] : ['', 'PLAYBOOK']);
+      const [x, y] = spotOf(i);
+      if (i > REPLAYS_AT) {
+        const off = !settings.myPlays;       // no playbook without MY PLAYS
+        text(g, label, x - 4, y + 26, 1);
+        button(g, spotOf(i), off ? BLUE : RED, off ? 'OFF' : 'OPEN');
+        return;
+      }
+      const [top, below] = label.split('\n');       // a long name goes on to a second line, left of its i
+      text(g, top, x - 4, y + 10, 1);
+      if (below) text(g, below, x - 44, y + 42, 1);
+      infoButton(g, infoOf(i));
+      button(g, spotOf(i), settings[name] ? RED : BLUE, name === 'replays' ? REPLAYS[replays()] : name === 'clutch' ? CLUTCH[clutch()] : settings[name] ? 'ON' : 'OFF');
+    });
+    button(g, BACK, RED, '<');
+    button(g, CHEATS, cheatsOn() ? RED : BLUE, 'CHEATS');
+    button(g, PRACTICE, RED, 'PRACTICE');
+    text(g, 'UNOFFICIAL MOD.', 336, 474, 0.5);
+    text(g, 'CHANGES START NEXT PLAY.', 336, 502, 0.5);
+    if (info >= 0) drawInfo(g);
+  }
+  let pageOpen = false;
+  // Press one of the game's own buttons, given in its 960x540 pixels.
+  function tap(x, y) {
+    const canvas = document.querySelector('canvas'), r = canvas.getBoundingClientRect();
+    const at = {
+      clientX: r.left + x * r.width / 960, clientY: r.top + y * r.height / 540,
+      button: 0, bubbles: true, cancelable: true, pointerId: 1, pointerType: 'mouse', isPrimary: true,
+    };
+    const send = (phase, buttons) => {
+      canvas.dispatchEvent(new PointerEvent(`pointer${phase}`, { ...at, buttons }));
+      canvas.dispatchEvent(new MouseEvent(`mouse${phase}`, { ...at, buttons }));
+    };
+    send('move', 0);
+    send('down', 1);
+    // Hold until a few frames have been drawn: on a slow or busy page a timed release can land in
+    // the same frame as the press, and the game then misses it.
+    let frames = 0;
+    (function hold() {
+      if (++frames < (hurry ? 4 : 8)) requestAnimationFrame(hold); else send('up', 0);
+    })();
+  }
+  // The MY PLAYS screens: your three plays, then pick a formation, then a route for each player.
+  // The formations and routes come from src/field/25-playbook.js, the unlock rules from 26-my-plays.js.
+  let onPlays = null;                    // null, 'plays', 'formation' or 'routes'
+  let draft = null;                      // the play being drawn: { slot, formation, routes, flip, pick, look }
+  const GRASS = '#4f9427', GRASS_DARK = '#478a22', GREEN = '#4be36a', SKY = '#7fb2ff', GRAY = '#5b6480';
+  const LABELS = { quickout: 'QUICK OUT', offtackle: 'OFF TACKLE', leadout: 'LEAD OUT', bubble: 'SCREEN', 'empty wide back': 'EMPTY WIDE', 'receiver back': 'WR BACK' };
+  const labelOf = (name) => LABELS[name] || name.toUpperCase();
+  const starsOf = (half) => (half === null ? 'NONE' : `${half / 2} STARS`);
+  const bookOf = () => { const b = window.__brb.playbook; return b && b.ratings ? b : null; };
+  window.__brb.myPlays = () => (Array.isArray(settings.custom) ? settings.custom : []);
+
+  function pixelLine(g, x0, y0, x1, y1, size, color) {
+    const n = Math.max(1, Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0)) / (size / 2)));
+    g.fillStyle = color;
+    for (let i = 0; i <= n; i++) g.fillRect(Math.round(x0 + (x1 - x0) * i / n - size / 2), Math.round(y0 + (y1 - y0) * i / n - size / 2), size, size);
+  }
+  function man(g, x, y, size, color) {
+    g.fillStyle = '#111';
+    g.fillRect(x - 2 * size, y - size, 4 * size, 5 * size);
+    g.fillStyle = color;
+    g.fillRect(x - 2 * size, y - 4 * size, 4 * size, 3 * size);
+    g.fillRect(x - 3 * size, y - size, 6 * size, 2.5 * size);
+  }
+  // Draws a formation and its routes. Upfield is right. The view is 500 by 336 game pixels, the ball `ball` from the left.
+  function drawField(g, [x, y, w, h], formation, routes = [], flip = false, picked = -1, ball = 160, big = 3) {
+    const book = bookOf(), f = book.formations[formation], k = w / 500, side = flip ? -1 : 1;
+    const at = (depth, fieldY) => [x + (ball - depth) * k, y + (fieldY - 132) * k];
+    g.save();
+    g.beginPath();
+    g.rect(x, y, w, h);
+    g.clip();
+    g.fillStyle = GRASS;
+    g.fillRect(x, y, w, h);
+    for (let i = -4; i < 5; i++) {
+      const at5 = x + (ball + i * 100) * k;                        // a line every 5 yards, blue where the ball is
+      if (i % 2) { g.fillStyle = GRASS_DARK; g.fillRect(at5, y, 100 * k, h); }
+      pixelLine(g, at5, y, at5, y + h, Math.max(1, 2 * k), i ? 'rgba(255,255,255,.55)' : '#5a7dff');
+    }
+    const thin = w < 300, size = thin ? 1 : big, line = thin ? 2 : 5;
+    book.jobs.forEach((job, i) => {
+      if (!routes[i]) return;
+      const [depth, width] = f[job], y0 = 300 + book.spread(f, width, side, 300), block = book.blocks.includes(routes[i]);
+      const back = (job === 'RB' && !f.out) || f.ball === job;
+      const color = i === picked ? '#ffe14d' : block ? WHITE : back ? SKY : GREEN;
+      let [px, py] = at(depth, y0);
+      for (const [up, to] of book.bend(y0, book.routes[routes[i]], -(Math.sign(width) || 1) * side)) {
+        const [nx, ny] = at(depth - up * 20, to);
+        pixelLine(g, px, py, nx, ny, line, color);
+        [px, py] = [nx, ny];
+      }
+      g.fillStyle = color;
+      if (block) g.fillRect(px - line / 2, py - line * 1.5, line, line * 3); else g.fillRect(px - line, py - line, line * 2, line * 2);
+    });
+    for (const [depth, width] of [[10, 0], [15, -15], [15, 15], [20, -30], [20, 30]]) man(g, ...at(depth, 300 + width), size, '#c9ccd6');
+    const [qx, qy] = at(f.under ? 40 : 100, 300);
+    man(g, qx, qy, size, '#ff9d2e');
+    if (!thin) write(g, 'QB', Math.round(f.under ? qx - 12 : qx - 48), Math.round(f.under ? qy - 4 * size - 17 : qy - 7), 2, '#ff9d2e');   // under center there is only room above him
+    book.jobs.forEach((job, i) => {
+      const [px, py] = at(f[job][0], 300 + book.spread(f, f[job][1], side, 300));
+      man(g, px, py, size, i === picked ? '#ffe14d' : RED);
+      const crowded = book.jobs.some((o) => o !== job && f[o][0] > f[job][0] && f[o][0] - f[job][0] < 50 && Math.abs(f[o][1] - f[job][1]) < 30);
+      const below = f.under && job !== 'RB' && f[job][0] >= 60;      // between the QB and the back
+      if (!thin) write(g, job, Math.round(below ? px - job.length * 6 : crowded ? px + 20 : px - 24 - job.length * 12), Math.round(below ? py + 4 * size + 3 : py - 7), 2, i === picked ? '#ffe14d' : WHITE);
+    });
+    g.restore();
+  }
+  // A small picture of one route, facing the same way as the field. down: 1 if the middle of the field is below him.
+  function drawRoute(g, [x, y, w, h], route, down) {
+    const steps = [[0, 0], ...bookOf().routes[route]].map(([up, a]) => [up * 20, a * down]);
+    const range = (n) => { const all = steps.map((s) => s[n]); return [Math.min(...all), Math.max(...all)]; };
+    const [back, far] = range(0), [top, bottom] = range(1);
+    const k = Math.min(w / Math.max(far - back, 160), h / Math.max(bottom - top, 60));
+    const at = ([up, a]) => [x + (w - (far - back) * k) / 2 + (up - back) * k, y + h / 2 + (a - (top + bottom) / 2) * k];
+    const color = bookOf().blocks.includes(route) ? WHITE : GREEN;
+    for (let i = 1; i < steps.length; i++) pixelLine(g, ...at(steps[i - 1]), ...at(steps[i]), 4, color);
+    const end = at(steps[steps.length - 1]), start = at(steps[0]);
+    g.fillStyle = color;
+    g.fillRect(Math.round(end[0]) - 4, Math.round(end[1]) - 4, 8, 8);
+    man(g, Math.round(start[0]), Math.round(start[1]), 1.5, RED);
+  }
+
+  const cardAt = (i) => [36 + i * 302, 104, 284, 336], cardButton = (i) => [36 + i * 302 + 52, 372, 180, 58];
+  const LOOK = [184, 62, 592, 398], EARLIER = [76, 230, 72, 62], LATER = [812, 230, 72, 62], PICK = [390, 472, 180, 58];
+  const ROUTES_BALL = 200, FIELD = [24, 58, 500, 336], SAVE = [762, 466, 180, 62], FLIP = [582, 466, 170, 62];
+  const jobAt = (i) => [22 + i * 101, 402, 98, 54];
+  const routeAt = (i) => [542 + (i % 3) * 134, 82 + Math.floor(i / 3) * 75, 128, 70];
+
+  function drawPlays(g) {
+    const book = bookOf();
+    g.fillStyle = BLUE;
+    g.fillRect(0, 0, 960, 540);
+    button(g, BACK, RED, '<');
+    if (!book) { text(g, 'MY PLAYS', 480, 19, 0.5, 2); text(g, 'NOT AVAILABLE HERE.', 480, 250, 0.5); return; }
+    if (onPlays === 'formation') {
+      const names = Object.keys(book.formations);
+      text(g, labelOf(names[draft.look]), 480, 14, 0.5, 2);
+      drawField(g, LOOK, names[draft.look], [], false, -1, 270, 4);
+      button(g, EARLIER, RED, '<');
+      button(g, LATER, RED, '>');
+      button(g, PICK, RED, 'PICK');
+      text(g, `${draft.look + 1} OF ${names.length}`, 680, 490, 0.5);
+      return;
+    }
+    if (onPlays === 'routes') {
+      const job = book.jobs[draft.pick];
+      text(g, `PLAY ${draft.slot + 1}: ${labelOf(draft.formation)}`, 480, 14, 0.5, 2);
+      drawField(g, FIELD, draft.formation, draft.routes, draft.flip, draft.pick, ROUTES_BALL);
+      book.jobs.forEach((name, i) => button(g, jobAt(i), i === draft.pick ? RED : draft.routes[i] ? PANEL : GRAY, name));
+      text(g, `${job} ROUTE`, 741, 58, 0.5);
+      book.choices(draft.formation, job).forEach((route, i) => {
+        const [x, y, w] = routeAt(i), chosen = draft.routes[draft.pick] === route, label = labelOf(route);
+        g.fillStyle = chosen ? '#ffe14d' : PANEL;
+        g.fillRect(x, y, w, 70);
+        g.fillStyle = GRASS;
+        g.fillRect(x + 3, y + 3, w - 6, 47);
+        drawRoute(g, [x + 14, y + 11, w - 28, 30], route, book.formations[draft.formation][job][1] * (draft.flip ? -1 : 1) >= 0 ? -1 : 1);
+        write(g, label, Math.round(x + (w - textWidth(label, 2)) / 2), y + 53, 2, chosen ? '#111' : WHITE);
+      });
+      const left = draft.routes.filter((r) => !r).length;
+      text(g, left ? `${left} LEFT TO PICK` : 'READY TO SAVE', 330, 486, 0.5);
+      button(g, FLIP, RED, 'FLIP');
+      button(g, SAVE, left ? GRAY : RED, 'SAVE');
+      return;
+    }
+    const ratings = book.ratings();
+    text(g, 'MY PLAYS', 480, 19, 0.5, 2);
+    text(g, ratings.oc === null && ratings.qb === null ? 'LOAD YOUR CAREER TO SEE WHAT IS UNLOCKED.' : `OFF. COORDINATOR: ${starsOf(ratings.oc)}   QB: ${starsOf(ratings.qb)}`, 480, 70, 0.5);
+    book.unlocks.forEach((need, i) => {
+      const [x, y, w] = cardAt(i), mid = x + w / 2, play = window.__brb.myPlays()[i], ok = book.valid(play), open = book.unlocked(i, ratings);
+      panel(g, cardAt(i));
+      text(g, `PLAY ${i + 1}`, mid, y + 12, 0.5);
+      if (ok) {
+        drawField(g, [x + 14, y + 42, 256, 172], play.formation, play.routes, play.flip);
+        if (!open) {
+          g.fillStyle = 'rgba(60,64,78,.72)';
+          g.fillRect(x + 14, y + 42, 256, 172);
+          padlock(g, mid, y + 128, 6);
+        }
+      }
+      else { g.fillStyle = '#1a3f9f'; g.fillRect(x + 14, y + 42, 256, 172); text(g, open ? 'EMPTY' : 'LOCKED', mid, y + 118, 0.5); }
+      if (open) {
+        if (ok) text(g, labelOf(play.formation), mid, y + 230, 0.5);
+        button(g, cardButton(i), RED, ok ? 'EDIT' : 'CREATE');
+      } else {
+        text(g, ok ? 'LOCKED. NEEDS A' : 'NEEDS A', mid, y + 230, 0.5);
+        const needs = [need.oc && `${need.oc / 2} STAR OC`, need.qb && `${need.qb / 2} STAR QB`].filter(Boolean);
+        needs.forEach((line, n) => text(g, n ? `AND ${line}` : line, mid, y + 262 + n * 30, 0.5));
+      }
+    });
+    text(g, 'CALL EACH PLAY ONCE PER GAME.', 500, 466, 0.5);
+    text(g, 'NO LIMIT IN PRACTICE.', 500, 496, 0.5);
+  }
+
+  function clickPlays(hit) {
+    const book = bookOf();
+    if (hit(BACK) || !book) {
+      if (onPlays === 'routes') draft.look = Object.keys(book.formations).indexOf(draft.formation);
+      onPlays = onPlays === 'routes' ? 'formation' : onPlays === 'formation' ? 'plays' : null;
+      return;
+    }
+    if (onPlays === 'plays') {
+      const i = book.unlocks.findIndex((_, n) => hit(cardButton(n)));
+      if (i < 0 || !book.unlocked(i)) return;
+      const play = window.__brb.myPlays()[i];
+      draft = book.valid(play) ? { slot: i, formation: play.formation, routes: [...play.routes], flip: !!play.flip, pick: 0 } : { slot: i, formation: null, routes: [], flip: false, pick: 0, look: 0 };
+      onPlays = draft.formation ? 'routes' : 'formation';
+    } else if (onPlays === 'formation') {
+      const names = Object.keys(book.formations), step = hit(LATER) ? 1 : hit(EARLIER) ? -1 : 0;
+      draft.look = (draft.look + step + names.length) % names.length;      // goes round
+      if (!hit(PICK)) return;
+      const name = names[draft.look];
+      if (name !== draft.formation) Object.assign(draft, { formation: name, routes: book.jobs.map(() => null), pick: 0 });
+      onPlays = 'routes';
+    } else {
+      const f = book.formations[draft.formation], k = FIELD[2] / 500;
+      const near = book.jobs.findIndex((job, i) => hit(jobAt(i)) || hit([FIELD[0] + (ROUTES_BALL - f[job][0]) * k - 14, FIELD[1] + (168 + book.spread(f, f[job][1], draft.flip ? -1 : 1, 300)) * k - 14, 28, 28]));
+      if (near >= 0) { draft.pick = near; return; }
+      const route = book.choices(draft.formation, book.jobs[draft.pick]).find((_, i) => hit(routeAt(i)));
+      if (route) {
+        draft.routes[draft.pick] = route;
+        const next = draft.routes.findIndex((r) => !r);              // on to the next player without one
+        if (next >= 0) draft.pick = next;
+      } else if (hit(FLIP)) draft.flip = !draft.flip;
+      else if (hit(SAVE) && draft.routes.every(Boolean)) {
+        const mine = [0, 1, 2].map((n) => window.__brb.myPlays()[n] || null);
+        mine[draft.slot] = { formation: draft.formation, routes: draft.routes, flip: draft.flip };
+        settings.custom = mine;
+        settings.myPlays = true;                                     // you just made one, so switch it on
+        save();
+        onPlays = 'plays';
+      }
+    }
+  }
+
+  // A yellow padlock around a middle point, on squares of the given size.
+  function padlock(g, x, y, size) {
+    const art = (color, l, t, w, h) => { g.fillStyle = color; g.fillRect(Math.round(x + l * size), Math.round(y + t * size), w * size, h * size); };
+    art('#111', -6, -1, 12, 9);
+    art('#111', -5, -8, 10, 8);
+    art('#e8e8e8', -4, -7, 8, 2);
+    art('#e8e8e8', -4, -7, 2, 7);
+    art('#e8e8e8', 2, -7, 2, 7);
+    art('#111', -2, -5, 4, 5);
+    art('#ffd23d', -5, 0, 10, 7);
+    art('#111', -1, 2, 2, 3);
+  }
+
+  // Before the snap: a button for each of your plays, with a lock on any your team can't run any more. Keys 1, 2 and 3 do the same.
+  const calls = surface(330, 44, 'cursor:pointer;');
+  const cg = calls.getContext('2d');
+  let ready = [], callsDrawn = '';
+  const callAt = (i) => [330 - (ready.length - i) * 110, 0, 108, 44];
+  function drawCalls(canvas, inMatch) {
+    const book = bookOf();
+    ready = inMatch && book && !paused ? book.calls() : [];
+    const now = JSON.stringify(ready);
+    if (now !== callsDrawn) {
+      callsDrawn = now;
+      cg.imageSmoothingEnabled = false;
+      cg.clearRect(0, 0, 330, 44);
+      ready.forEach((c, i) => {
+        const [x, y, w, h] = callAt(i), locked = c.locked && !c.on;
+        button(cg, callAt(i), c.on ? BLUE : c.used || locked ? GRAY : RED, c.used && !c.on ? 'USED' : `PLAY ${c.n + 1}`);
+        if (!locked) return;
+        cg.fillStyle = 'rgba(40,44,58,.65)';
+        cg.fillRect(x + 6, y + 3, w - 9, h - 10);
+        padlock(cg, x + (w + 3) / 2, y + 19, 2);
+      });
+    }
+    place(calls, canvas, 312, 246, 165, 22, ready.length > 0);
+  }
+  calls.addEventListener('click', (e) => {
+    const r = calls.getBoundingClientRect(), px = (e.clientX - r.left) * 330 / r.width;
+    const c = ready.find((_, i) => { const [x, , w] = callAt(i); return px >= x && px <= x + w; });
+    if (c) bookOf().call(c.n);
+  });
+  window.addEventListener('keydown', (e) => {
+    const n = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
+    if (n >= 0 && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && ready.some((c) => c.n === n)) bookOf().call(n);
+  });
+
+  // The BADGES screen, opened from a player's profile, and the weather sign before the snap.
+  // What each badge does is in src/field/32-badges.js.
+  const badgeOpen = surface(210, 38, 'cursor:pointer;');
+  const badgePage = surface(960, 540, 'cursor:pointer;');
+  const PICKS = [0, 1, 2].map((i) => [40 + i * 300, 128, 280, 300]);
+  const pickOf = ([x, y, w]) => [x + (w - 180) / 2, y + 232, 180, 54];
+  let badgesOpen = false;
+  const profileOf = () => (window.__brb.badges ? window.__brb.badges.profile() : null);
+  // The button on a player's page, with the badges he is wearing next to it.
+  let openShown = null;
+  function drawBadgeOpen(picked = []) {
+    if (openShown === picked.join()) return;
+    openShown = picked.join();
+    const g = badgeOpen.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    g.clearRect(0, 0, 210, 38);
+    button(g, [0, 0, 126, 38], RED, 'BADGES');
+    picked.forEach((id, i) => { if (BADGE_ART[id]) drawIcon(g, BADGE_ART[id], 136 + i * 38, 2, 2); });
+  }
+  drawBadgeOpen();
+  function wrap(line, width) {
+    const out = [''];
+    for (const word of line.split(' ')) {
+      if (measure(`${out[out.length - 1]} ${word}`, 1) > width) out.push(word); else out[out.length - 1] = `${out[out.length - 1]} ${word}`.trim();
+    }
+    return out;
+  }
+  function drawBadges() {
+    const g = badgePage.getContext('2d'), p = profileOf();
+    if (!p) { badgesOpen = false; return; }
+    g.imageSmoothingEnabled = false;
+    g.fillStyle = BLUE;
+    g.fillRect(0, 0, 960, 540);
+    text(g, p.name, 480, 19, 0.5, 2);
+    text(g, !p.slots ? 'BADGES OPEN AT 5 STARS.' : p.slots === 1 ? 'PICK 1. YOU CAN CHANGE IT ANY TIME.' : 'PICK 2. YOU CAN CHANGE THEM ANY TIME.', 480, 88, 0.5);
+    p.list.forEach(([id, name, about], i) => {
+      const [x, y, w, h] = PICKS[i], has = p.picked.includes(id);
+      box(g, x, y, w, h, has ? RED : NAVY);
+      if (BADGE_ART[id]) drawIcon(g, BADGE_ART[id], x + w / 2 - 32, y + 12, 4);
+      text(g, name, x + w / 2, y + 84, 0.5);
+      wrap(about, w - 30).forEach((line, n) => text(g, line, x + w / 2, y + 112 + n * 24, 0.5));
+      if (p.slots) button(g, pickOf(PICKS[i]), has ? NAVY : BLUE, has ? 'ON' : 'PICK');
+    });
+    if (p.slots === 1) text(g, 'A SECOND BADGE OPENS AT 6 STARS.', 480, 448, 0.5);
+    button(g, BACK, RED, '<');
+  }
+  badgeOpen.addEventListener('click', () => { badgesOpen = true; drawBadges(); });
+  badgePage.addEventListener('click', (e) => {
+    const r = badgePage.getBoundingClientRect(), px = (e.clientX - r.left) * 960 / r.width, py = (e.clientY - r.top) * 540 / r.height;
+    const hit = ([x, y, w, h]) => px >= x && px <= x + w && py >= y && py <= y + h, p = profileOf();
+    if (!p || hit(BACK)) { badgesOpen = false; return; }
+    const at = PICKS.findIndex((card) => hit(pickOf(card)));
+    if (at >= 0) window.__brb.badges.pick(p.list[at][0]);
+    drawBadges();
+  });
+
+  // RAIN, SNOW or WIND 7/10 with an arrow the way it blows, coloured by how strong it is. The game's wind stops at 9.
+  const windOf10 = (wind) => Math.round(wind * 10 / 9);
+  const WIND_COLORS = [WHITE, '#4be36a', '#ffe14d', '#ff3b30', '#8a0000', '#3a0000'];
+  const windColor = (n) => WIND_COLORS[n <= 2 ? 0 : n <= 4 ? 1 : n <= 6 ? 2 : n <= 8 ? 3 : n === 9 ? 4 : 5];
+  const skySign = surface(300, 30, 'pointer-events:none;');
+  let skyShown = '';
+  function drawSky(canvas, inMatch) {
+    const sky = inMatch && window.__brb.sky ? window.__brb.sky() : null;
+    if (sky) {
+      const label = [['', 'RAIN', 'SNOW'][sky.type], sky.wind > 0 ? `WIND ${windOf10(sky.wind)}/10` : ''].filter(Boolean).join('  ');
+      if (skyShown !== label + sky.dir) {
+        skyShown = label + sky.dir;
+        const g = skySign.getContext('2d');
+        g.imageSmoothingEnabled = false;
+        g.clearRect(0, 0, 300, 30);
+        g.fillStyle = 'rgba(0,0,0,.75)';                // it sits on the crowd
+        g.fillRect(0, 0, 14 + measure(label, 1) + (sky.wind > 0 ? 38 : 0), 30);
+        text(g, label, 7, 6);
+        if (sky.wind > 0) {
+          const a = sky.dir * Math.PI / 4, dx = Math.cos(a), dy = -Math.sin(a), x = measure(label, 1) + 31, y = 15;
+          const n = windOf10(sky.wind), arrow = (width, color) => {
+            pixelLine(g, x - dx * 11, y - dy * 11, x + dx * 11, y + dy * 11, width, color);
+            for (const turn of [2.5, -2.5]) pixelLine(g, x + dx * 11, y + dy * 11, x + dx * 11 + Math.cos(-a + turn) * 9, y + dy * 11 + Math.sin(-a + turn) * 9, width, color);
+          };
+          if (n > 8) arrow(8, WHITE);                      // the dark reds need an outline to show up
+          arrow(4, windColor(n));
+        }
+      }
+    }
+    place(skySign, canvas, 8, 22, 150, 15, !!sky);
+  }
+
+  // The red circle of the DIME badge, on the grass where the pass will come down.
+  const ring = surface(48, 28, 'pointer-events:none;');
+  // Zoomed out that far there is nothing above the crowd, so the mod draws more stands (src/field/51-stands.js). If it can't, the scoreboard reaches down to the crowd.
+  const HUD = 16.8, band = surface(4, 4, 'pointer-events:none;background:#000;');
+  (() => {
+    const g = ring.getContext('2d');
+    for (let y = 0; y < 14; y++) for (let x = 0; x < 24; x++) {
+      const far = Math.hypot((x - 11.5) / 11.5, (y - 6.5) / 6.5), dot = Math.hypot((x - 11.5) / 2.2, (y - 6.5) / 1.4) < 1;
+      if (dot || (far <= 1.02 && far > 0.78)) { g.fillStyle = RED; g.fillRect(x * 2, y * 2, 2, 2); }
+    }
+  })();
+  // While the camera is still on its way there: an arrow at the edge, so the circle is only ever shown where the ball lands.
+  const further = [1, -1].map((way) => {
+    const c = surface(20, 28, 'pointer-events:none;'), g = c.getContext('2d');
+    for (let y = 0; y < 14; y++) {
+      const n = Math.min(y, 13 - y) + 2;
+      g.fillStyle = RED;
+      g.fillRect(way > 0 ? 0 : 20 - n * 2, y * 2, n * 2, 2);
+    }
+    return c;
+  });
+  let aiming = false;                              // only a match has a ball to look at
+  function moveRing() {
+    const canvas = document.querySelector('canvas'), view = window.__brb.view, spot = aiming && !paused && view && window.__brb.dime ? window.__brb.dime() : null;
+    const k = view ? 480 / view.w : 1, w = 24 * k, h = 14 * k;
+    const x = spot ? (spot.x - view.x) * k : 0, y = spot ? (spot.y - view.y) * 270 / view.h : 0;
+    const seen = spot && x > w / 2 && x < 480 - w / 2;
+    if (canvas && seen) place(ring, canvas, x - w / 2, y - h / 2, w, h, true);
+    else if (ring.style.display !== 'none') ring.style.display = 'none';
+    further.forEach((arrow, left) => {
+      if (canvas && spot && !seen && (x < 240) === (left === 1)) place(arrow, canvas, left ? 4 : 466, y - 7, 10, 14, true);
+      else if (arrow.style.display !== 'none') arrow.style.display = 'none';
+    });
+    const gap = canvas && view && aiming && !paused ? -view.y * 270 / view.h : 0;
+    place(band, canvas, 0, HUD, 480, gap - HUD + 0.5, gap > HUD && !window.__brb.stands);
+    nextFrame(moveRing);
+  }
+  // Practice is played inside a match. From here on nothing is saved (see lockSave above), and the
+  // only way out is a reload, which puts the career back exactly as it was.
+  const FAILED = 'brb.practice.failed';               // for this tab only: practice had to give up and reload
+  let practiceNote = '';
+  try { if (sessionStorage.getItem(FAILED)) practiceNote = 'IT DID NOT LOAD LAST TIME. TRY AGAIN.'; sessionStorage.removeItem(FAILED); } catch (e) { /* no note */ }
+  function startPractice() {
+    if (practice.hasCareer && !practice.hasCareer()) { practiceNote = 'LOAD YOUR CAREER FIRST.'; drawPage(); return; }
+    let safe = false;
+    try { safe = lockSave(); } catch (e) { console.warn('[brb] could not protect the save', e); }
+    if (!safe) { practiceNote = 'YOUR SAVE COULD NOT BE PROTECTED HERE.'; drawPage(); return; }   // never practice on an unprotected save
+    practice.active = true;
+    if (practice.begin) practice.begin();
+    pageOpen = false;
+    // The game has to pass through its own screens to build a match, so cover them until it is ready.
+    const cover = surface(960, 540, `pointer-events:none;object-fit:contain;background:${BLUE};left:0;top:0;width:100vw;height:100vh;`);
+    const g = cover.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    g.fillStyle = BLUE;
+    g.fillRect(0, 0, 960, 540);
+    text(g, 'LOADING PRACTICE', 480, 215, 0.5, 2);
+    // The bar follows the screens the game has reached, and creeps toward the next one while it waits.
+    const BLOCKS = 20, BAR = [300, 275, 360, 34];
+    let reached = 0, shown = 0, drawn = -1;
+    const drawBar = () => {
+      const blocks = Math.floor(shown * BLOCKS);
+      if (blocks === drawn) return;
+      drawn = blocks;
+      const [x, y, w, h] = BAR;
+      g.fillStyle = WHITE;
+      g.fillRect(x, y, w, h);
+      g.fillStyle = '#000';
+      g.fillRect(x + 4, y + 4, w - 8, h - 8);
+      g.fillStyle = RED;
+      for (let i = 0; i < blocks; i++) g.fillRect(x + 12 + i * 17, y + 8, 13, h - 16);
+    };
+    const progress = (name) => {
+      const step = name === 'rm_match' ? 0.75 : /pre/.test(name) ? 0.5 : name === 'rm_home' ? 0.25 : 0;
+      reached = Math.max(reached, step);
+      shown = Math.max(shown, reached) + (reached + 0.23 - Math.max(shown, reached)) * 0.04;
+      drawBar();
+    };
+    drawBar();
+    cover.style.display = 'block';
+    gateFrames();
+    hurry = true;
+    let frame = 0;
+    (function count() { frame++; if (hurry) requestAnimationFrame(count); })();
+    const until = Date.now() + 30000;
+    let last = null, since = 0;
+    let jumped = 0;                                       // when it went straight to the match
+    try { if (practice.jump && practice.jump()) jumped = Date.now(); } catch (e) { console.warn('[brb] could not go straight to a match', e); }
+    const walk = setInterval(() => {
+      const name = room(), now = Date.now();
+      if (name !== last) { last = name; since = frame; }
+      progress(name || '');
+      if (practice.playing) {
+        clearInterval(walk);
+        hurry = false;
+        shown = 1;
+        drawBar();
+        setTimeout(() => cover.remove(), 120);            // long enough to see it fill
+      } else if (now > until) {
+        clearInterval(walk);
+        try { sessionStorage.setItem(FAILED, '1'); } catch (e) { /* no note, then */ }
+        location.reload();                                // no match to be had: discard and start over
+      } else if (frame - since < 6) return;               // give a new screen a moment before pressing
+      else if (jumped && /pre/.test(name)) { since = frame + 40; practice.play(); }
+      else if (jumped && now - jumped < 6000 && name !== 'rm_match') return;   // on its way
+      else {
+        since = frame + 40;                               // and press again only if nothing happened
+        if (name === 'rm_match') {
+          if (!practice.started) try { practice.receive(); } catch (e) { console.warn('[brb] could not set the kickoff', e); }
+          practice.started = true;
+          tap(480, 405);                                                                   // Receive
+        }
+        else if (name === 'rm_options' || name === 'rm_options2') tap(50, 498);            // Home
+        else if (name === 'rm_home' || /pre/.test(name)) tap(855, 498);                    // Continue, then Play
+      }
+    }, 10);
+  }
+  open.addEventListener('click', () => { pageOpen = true; onPractice = false; onPlays = null; info = -1; onCheats = null; drawPage(); });
+  page.addEventListener('click', (e) => {
+    const r = page.getBoundingClientRect();
+    const px = (e.clientX - r.left) * 960 / r.width, py = (e.clientY - r.top) * 540 / r.height;
+    const hit = ([x, y, w, h]) => px >= x && px <= x + w && py >= y && py <= y + h;
+    if (info >= 0) {                                  // only OK works while an explanation is up
+      if (hit(OK)) { info = -1; drawPage(); }
+      return;
+    }
+    if (onPractice) {
+      if (hit(BACK)) onPractice = false;
+      else if (hit(START) && practice.ready && room) return startPractice();
+      drawPage();
+      return;
+    }
+    if (onPlays) { clickPlays(hit); drawPage(); return; }
+    if (onCheats) { clickCheats(hit); drawPage(); return; }
+    if (hit(CHEATS)) { onCheats = cheatsOn() ? 'menu' : 'ask'; teamNote = ''; drawPage(); return; }
+    if (hit(spotOf(PLAYBOOK_AT))) {
+      if (!settings.myPlays) { settings.myPlays = true; save(); }       // it says OFF: this switches both on
+      onPlays = 'plays';
+      drawPage();
+      return;
+    }
+    if (hit(PRACTICE)) { onPractice = true; drawPage(); return; }
+    if (hit(BACK)) { pageOpen = false; return; }
+    GRID.forEach((i) => {
+      if (i === undefined || i > REPLAYS_AT) return;
+      const [name] = FEATURES[i] || ['replays'];
+      if (hit(infoOf(i))) { info = i; drawPage(); return; }
+      if (!hit(spotOf(i))) return;
+      settings[name] = name === 'replays' ? (replays() + 1) % REPLAYS.length : name === 'clutch' ? (clutch() + 1) % CLUTCH.length : !settings[name];
+      save();
+      if (name === 'legend' && window.__brb.showLevel) window.__brb.showLevel();
+      drawPage();
+    });
+  });
+
+  // The little signs over a player: red with its picture when his badge just helped, black for a broken up pass or a wet ball.
+  // The field code calls __brb.pop(words, side, where), and where() is his spot on the field.
+  const POP_TIME = 1900, POP_LIMIT = 4;
+  let pops = [];
+  const freePops = [];
+  const clearPops = () => { for (const p of pops) { p.node.style.display = 'none'; freePops.push(p.node); } pops = []; };
+  window.__brb.pop = (words, side, where, badge) => {
+    if (pops.length >= POP_LIMIT) { const old = pops.shift(); old.node.style.display = 'none'; freePops.push(old.node); }
+    const node = freePops.pop() || surface(10, 38, 'pointer-events:none;'), ours = side === 'ours';
+    const wide = Math.ceil(measure(words, 1)) + (ours ? 60 : 22);
+    node.width = wide;                                  // this also clears it
+    const g = node.getContext('2d');
+    g.imageSmoothingEnabled = false;
+    g.fillStyle = ours ? WHITE : '#000';
+    g.fillRect(3, 0, wide - 6, 38);
+    g.fillRect(0, 3, wide, 32);
+    if (ours) {
+      g.fillStyle = RED;
+      g.fillRect(6, 3, wide - 12, 32);
+      g.fillRect(3, 6, wide - 6, 26);
+      g.fillStyle = NAVY;
+      g.fillRect(4, 3, 34, 32);
+      if (BADGE_ART[badge]) drawIcon(g, BADGE_ART[badge], 5, 3, 2);
+    }
+    text(g, words, ours ? 46 : 11, 10);
+    pops.push({ node, wide, where, at: performance.now(), row: pops.length ? (pops[pops.length - 1].row + 1) % POP_LIMIT : 0 });
+    if (pops.length === 1) nextFrame(movePops);
+  };
+  function movePops() {
+    const now = performance.now(), canvas = document.querySelector('canvas'), view = window.__brb.view;
+    pops = pops.filter((p) => {
+      const age = now - p.at;
+      if (age < POP_TIME && canvas && view && !paused) {
+        let spot = p.spot || { x: view.x + view.w / 2, y: view.y + view.h / 3 };
+        try { spot = p.spot = p.where(); } catch (e) { /* he is gone: stay where he was */ }
+        const w = p.wide / 2, rise = Math.min(age / 120, 1) * 10;
+        const x = clampTo((spot.x - view.x) * 480 / view.w - w / 2, 4, 476 - w);
+        const y = clampTo((spot.y - view.y) * 270 / view.h - 42 - rise - p.row * 21, 20, 245);
+        p.node.style.opacity = age > POP_TIME - 250 ? (POP_TIME - age) / 250 : 1;
+        place(p.node, canvas, x, y, w, 19, true);
+        return true;
+      }
+      if (paused && age < POP_TIME) { p.node.style.display = 'none'; return true; }
+      p.node.style.display = 'none';
+      freePops.push(p.node);
+      return false;
+    });
+    if (pops.length) nextFrame(movePops);
+  }
+  const clampTo = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+
+  // Pause: the game runs one frame per requestAnimationFrame, so holding those back freezes it.
+  let paused = false, held = [];
+  const native = window.requestAnimationFrame;
+  const nextFrame = (callback) => native.call(window, callback);
+  // While practice loads behind its cover, run frames back to back instead of one per screen refresh.
+  let hurry = false;
+  const queue = [], rush = new MessageChannel();
+  rush.port1.onmessage = () => { const callback = queue.shift(); if (callback) callback(performance.now()); };
+  const soon = (callback) => { queue.push(callback); rush.port2.postMessage(0); };
+  // afterGame (90-placement.js) runs once the game has drawn, so the mod's buttons come and go in the same frame as the game's.
+  let afterGame = () => {};
+  const followed = (callback) => (time) => { try { callback(time); } finally { afterGame(); } };
+  const gated = (callback) => (paused ? held.push(callback) : hurry ? soon(callback) : nextFrame(followed(callback)));
+  // The game calls its own saved copy of the function (under a different name in each build).
+  function gateFrames() {
+    for (const k of Object.keys(window)) {
+      try { if (window[k] === native) window[k] = gated; } catch (e) { /* cross-origin frames */ }
+    }
+    window.requestAnimationFrame = gated;
+  }
+
+  const pause = surface(17, 15, 'cursor:pointer;');
+  const pg = pause.getContext('2d');
+  box(pg, 2, 0, 15, 13, '#000');
+  pg.fillStyle = WHITE;
+  pg.fillRect(7, 3, 2, 7);
+  pg.fillRect(11, 3, 2, 7);
+
+  // Next to it in practice: run the same play again, right now. R does the same.
+  const redo = surface(17, 15, 'cursor:pointer;');
+  const rg = redo.getContext('2d');
+  box(rg, 2, 0, 15, 13, RED);
+  rg.fillStyle = WHITE;
+  ['..###..#', '.#...#.#', '#.....##', '#...####', '#.......', '#.....#.', '.#...#..', '..###...'].forEach((row, y) => {
+    [...row].forEach((dot, x) => { if (dot === '#') rg.fillRect(x + 5, y + 3, 1, 1); });
+  });
+  // How far the last pass went in the air, from where it was thrown. It counts up while the ball flies.
+  const thrown = surface(300, 40, 'pointer-events:none;');
+  const tg = thrown.getContext('2d');
+  let shown = null;
+  function drawThrown() {
+    const yards = practice.playing && practice.readout && practice.mode !== 'kicking' && !paused ? practice.thrown : null;
+    if (yards === shown) return;
+    shown = yards;
+    if (yards !== null) {
+      tg.clearRect(0, 0, 300, 40);
+      tg.fillStyle = 'rgba(0,0,0,.65)';
+      tg.fillRect(0, 0, 300, 40);
+      text(tg, `THREW IT ${yards} YDS`, 150, 11, 0.5);
+    }
+    const canvas = document.querySelector('canvas');
+    if (canvas) place(thrown, canvas, 165, 24, 150, 20, yards !== null);
+  }
+  function resetPlay() {
+    setPaused(false);
+    if (practice.active && practice.reset) practice.reset();
+  }
+
+  const pauseMenu = surface(960, 540, 'cursor:pointer;');
+  const mg = pauseMenu.getContext('2d');
+  const RESUME = [390, 200, 180, 68], REPLAY = [330, 284, 300, 68], QUIT = [390, 368, 180, 68];
+  const buttons = () => (practice.active ? [[128, 444, 220, 68], [608, 444, 220, 68], [368, 444, 220, 68]] : [RESUME, QUIT]);
+  const SETUP = [40, 96, 430, 330], STATS = [490, 96, 430, 330];
+  const pauseStep = (i) => 134 + (6 - steps().length) * 24 + i * 48;
+  const pauseLess = (i) => [222, pauseStep(i), 56, 44], pauseMore = (i) => [398, pauseStep(i), 56, 44];
+  function drawPause() {
+    mg.imageSmoothingEnabled = false;
+    mg.clearRect(0, 0, 960, 540);
+    mg.fillStyle = practice.active ? BLUE : 'rgba(0,0,0,.65)';
+    mg.fillRect(0, 0, 960, 540);
+    const [resume, quit, redo] = buttons();
+    text(mg, practice.active ? 'PRACTICE' : 'PAUSED', 480, practice.active ? 19 : 130, 0.5, 2);
+    button(mg, resume, RED, 'RESUME');
+    button(mg, quit, RED, practice.active ? 'END PRACTICE' : 'QUIT MATCH');
+    if (!practice.active) {
+      button(mg, REPLAY, replays() ? RED : BLUE, `REPLAYS: ${REPLAYS[replays()]}`);
+      text(mg, 'QUITTING HAS NO PENALTY.', 480, 452, 0.5);
+      return;
+    }
+    button(mg, redo, RED, 'RESET PLAY');
+    text(mg, 'CHANGES START NEXT PLAY, OR WHEN YOU RESET.', 480, 66, 0.5);
+    panel(mg, SETUP);
+    panel(mg, STATS);
+    text(mg, 'SETUP', SETUP[0] + SETUP[2] / 2, 108, 0.5);
+    steps().forEach(([label, value], i) => {
+      const y = pauseStep(i) + 13;
+      text(mg, label, 58, y);
+      button(mg, pauseLess(i), RED, '<');
+      text(mg, value(), 340, y, 0.5);
+      button(mg, pauseMore(i), RED, '>');
+    });
+    text(mg, 'STATS', STATS[0] + STATS[2] / 2, 108, 0.5);
+    const s = practice.stats;
+    if (!s) { text(mg, 'NOT AVAILABLE', STATS[0] + STATS[2] / 2, 250, 0.5); return; }
+    const lines = practice.mode === 'kicking' ? [['FIELD GOALS', `${s.kicked} OF ${s.kicks}`], ['MISSED', s.kicks - s.kicked], ['LONGEST', s.kickLongest]] : [
+      ['COMPLETIONS', `${s.complete} OF ${s.attempts}`], ['PASS YARDS', s.yards], ['PASS TDS', s.touchdowns], ['LONGEST PASS', s.longest],
+      ['INTERCEPTIONS', s.int], ['SACKS', s.sacked], ['RUSHES', s.rush_attempts], ['RUSH YARDS', s.rush_yards], ['RUSH TDS', s.rush_touchdowns],
+    ];
+    lines.forEach(([label, value], i) => {
+      text(mg, label, 508, 144 + i * 31);
+      text(mg, String(typeof value === 'number' ? Math.round(value) : value), 902, 144 + i * 31, 1);
+    });
+  }
+
+  function setPaused(on) {
+    if (on) { gateFrames(); drawPause(); }
+    paused = on;
+    if (!on) held.splice(0).forEach(nextFrame);
+  }
+  pause.addEventListener('click', () => setPaused(true));
+  redo.addEventListener('click', resetPlay);
+  pauseMenu.addEventListener('click', (e) => {
+    const r = pauseMenu.getBoundingClientRect();
+    const px = (e.clientX - r.left) * 960 / r.width, py = (e.clientY - r.top) * 540 / r.height;
+    const hit = ([x, y, w, h]) => px >= x && px <= x + w && py >= y && py <= y + h;
+    const [resume, quit, again] = buttons();
+    if (again && hit(again)) resetPlay();
+    else if (hit(resume)) setPaused(false);
+    else if (!practice.active && hit(REPLAY)) { settings.replays = (replays() + 1) % REPLAYS.length; save(); drawPause(); }
+    else if (hit(quit)) location.reload();           // nothing is saved mid-match
+
+  });
+  // The practice arrows act on press, and while held repeat faster and faster.
+  let repeat = 0;
+  const release = () => clearTimeout(repeat);
+  for (const type of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(type, release, true);
+  function holdable(node, width, height, arrows, redraw) {
+    node.addEventListener('pointerdown', (e) => {
+      const r = node.getBoundingClientRect();
+      const px = (e.clientX - r.left) * width / r.width, py = (e.clientY - r.top) * height / r.height;
+      const found = arrows().find(([[x, y, w, h]]) => px >= x && px <= x + w && py >= y && py <= y + h);
+      release();
+      if (!found) return;
+      let wait = 400;
+      const go = (delay) => {
+        found[1]();
+        redraw();
+        repeat = setTimeout(() => { wait = wait === 400 ? 160 : Math.max(35, wait * 0.82); go(wait); }, delay);
+      };
+      go(wait);
+    });
+  }
+  const arrowsFor = (down, up) => steps().flatMap(([, , step], i) => [[down(i), () => step(-1)], [up(i), () => step(1)]]);
+  holdable(page, 960, 540, () => (pageOpen && onPractice ? arrowsFor(less, more) : []), drawPage);
+  holdable(pauseMenu, 960, 540, () => (paused && practice.active ? arrowsFor(pauseLess, pauseMore) : []), drawPause);
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Escape' && (paused || pause.style.display === 'block')) setPaused(!paused);
+    if (e.code === 'KeyR' && !e.repeat && !e.ctrlKey && !e.metaKey && !paused && redo.style.display === 'block') resetPlay();
+  });
+
+  // Clicks on the mod's screens must not reach the game.
+  for (const node of [open, page, pause, redo, pauseMenu, calls]) {
+    for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend']) {
+      node.addEventListener(type, (e) => e.stopPropagation());
+    }
+  }
+
+  // If the game itself stops on an error, say what it was on the screen, for a screenshot. The page has no easy console.
+  let crashNote = null;
+  window.addEventListener('error', (e) => {
+    const from = String(e.filename || ''), said = String((e.error && (e.error.stack || e.error.message)) || e.message || '');
+    if (crashNote || !(/RetroBowl/i.test(from) || /stacktrace|\b_?brb/.test(said + e.message))) return;     // ads throw errors too
+    const calls = [...`${e.message} ${said}`.matchAll(/function ?(\w+)\(/g)].map((m) => m[1]).slice(0, 8).join(' < ');
+    let sky = null;
+    try { sky = window.__brb.sky && window.__brb.sky(); } catch (err) { /* no match */ }
+    crashNote = document.createElement('div');
+    crashNote.style.cssText = 'position:fixed;left:8px;right:8px;bottom:8px;z-index:2147483647;background:#8a0000;color:#fff;font:14px monospace;padding:10px;border:2px solid #fff;cursor:pointer;white-space:pre-wrap;word-break:break-word';
+    crashNote.textContent = `GAME ERROR. Screenshot this, then refresh. Click to hide.\n${String(e.message || said).slice(0, 260)}\nat ${from.split('/').pop()}:${e.lineno}  ${calls}\nscreen ${room ? room() : '?'}  weather ${JSON.stringify(sky)}  on: ${Object.keys(settings).filter((k) => settings[k] === true).join(' ')}`;
+    crashNote.addEventListener('click', () => crashNote.remove());
+    document.body.append(crashNote);
+  });
+  // The current screen: the runtime keeps its name ("rm_home", "rm_match", ...) on one object.
+  let room = null;
+  function findRoom() {
+    for (const k of Object.keys(window)) {
+      try {
+        const v = window[k];
+        if (!v || typeof v !== 'object' || v.window === v) continue;
+        for (const p of Object.keys(v).slice(0, 200)) {
+          if (typeof v[p] === 'string' && /^rm_/.test(v[p])) {
+            return () => { try { return window[k][p]; } catch (e) { return ''; } };  // the object is replaced per screen
+          }
+        }
+      } catch (e) { /* cross-origin frames */ }
+    }
+    return null;
+  }
+
+  // Where the game is on the page. Asking makes the browser work out the page again, and some signs move every frame.
+  let where = null, whereAt = -1000;
+  const boxUp = () => !!(window.__brb.boxOpen && window.__brb.boxOpen());      // one of the game's own messages is up
+  function gameRect(canvas) {
+    const now = performance.now();
+    if (now - whereAt > 250) { where = canvas.getBoundingClientRect(); whereAt = now; }
+    return where;
+  }
+
+  // Place an element over the game, in half game pixels.
+  function place(node, canvas, x, y, w, h, show) {
+    const display = show ? 'block' : 'none';
+    if (node.style.display !== display) node.style.display = display;
+    if (!show) return;
+    const r = gameRect(canvas), sx = r.width / 480, sy = r.height / 270;
+    const spot = [r.left + x * sx, r.top + y * sy, w * sx, h * sy].map((v) => `${v}px`);
+    if (node.brbSpot === spot.join()) return;      // unchanged: writing styles would make the page lay out again
+    node.brbSpot = spot.join();
+    [node.style.left, node.style.top, node.style.width, node.style.height] = spot;
+  }
+  drawOpen();
+  loadArt(() => { drawOpen(); openShown = null; drawBadgeOpen(); if (badgesOpen) drawBadges(); drawTitle(); if (pageOpen) drawPage(); });
+  practice.show = drawThrown;
+  moveRing();
+  const BADGE_SPOT = [39, 128, 105, 19];           // on a player's profile, in the gap under VALUE
+  let playing = false;
+  const started = Date.now();
+  function update() {
+    const canvas = document.querySelector('canvas');   // the game's: it comes before the mod's
+    if (!canvas) return;
+    if (!room) room = findRoom();
+    // If a site's build hides the screen name, keep the buttons reachable after a while.
+    const lost = !room && Date.now() - started > 20000;
+    const name = room ? room() : '';
+    const inOptions = name === 'rm_options' || name === 'rm_options2';
+    if (!inOptions && !lost) pageOpen = false;
+    const boxed = boxUp();
+    place(open, canvas, 170, 128, 145, 34, (inOptions || lost) && !pageOpen && !boxed);
+    place(page, canvas, 0, 0, 480, 270, pageOpen);
+    const behind = name === 'rm_home' ? BLUE : '#000';
+    if (behind !== backdrop) { backdrop = behind; drawTitle(); }
+    place(title, canvas, 155, 7.5, 170, 17, !!art.fonts.fnt_tecmo && /^rm_(title|master|home)$/.test(name));
+    const inMatch = (name === 'rm_match' || lost) && (!practice.active || practice.playing);
+    if (practice.started && name && name !== 'rm_match') location.reload();   // never carry a practice back
+    place(pause, canvas, 292, 2, 17, 15, inMatch && !paused && !boxed);       // the game dims behind a message, these can't
+    place(redo, canvas, 312, 2, 17, 15, inMatch && !paused && !boxed && practice.playing);
+    if (name === 'rm_match') { if (!playing && bookOf()) { playing = true; bookOf().newGame(); } } else if (name) playing = false;   // a new game: every play is ready again
+    aiming = name === 'rm_match';
+    drawCalls(canvas, inMatch && !boxed);
+    drawSky(canvas, inMatch && !paused && !boxed);
+    if (!inMatch) clearPops();
+    if (window.__brb.statTabs) window.__brb.statTabs(name === 'rm_stats_player');
+    const his = name === 'rm_profile_player' ? profileOf() : null, onProfile = !!his;
+    if (his && !badgesOpen) drawBadgeOpen(his.picked);
+    if (!onProfile) badgesOpen = false;
+    place(badgeOpen, canvas, ...BADGE_SPOT, onProfile && !badgesOpen && !boxed);
+    place(badgePage, canvas, 0, 0, 480, 270, badgesOpen);
+    place(pauseMenu, canvas, 0, 0, 480, 270, paused);
+  }
+  setInterval(() => {
+    const name = room ? room() : '';
+    if (window.__brb.careerNow && !practice.active && !practice.started && name && !/^rm_(title|master)$/.test(name)) openCareer(window.__brb.careerNow());
+    drawThrown();
+    hideAds();
+    update();
+  }, 150);
+  // Right after each frame of the game: a new screen, a message, the snap. Waiting for the timer would leave a button behind.
+  let before = '';
+  afterGame = () => {
+    if (!room) return;
+    const now = `${room()}|${boxUp()}|${ready.length > 0 && bookOf().snapped()}`;
+    if (now !== before) { before = now; update(); }
+  };
+  // The page moved or changed size: put everything back over the game at once.
+  const moved = () => { whereAt = -1000; update(); };
+  window.addEventListener('resize', moved);
+  window.addEventListener('scroll', moved, { capture: true, passive: true });
+  const game = document.querySelector('canvas');
+  if (game && window.ResizeObserver) new ResizeObserver(moved).observe(game);
+})();
+
+(function () {
+  'use strict';
+
+  // ===== config ====================================================================
+  const CONFIG = {
+    scrambleBoost: 1,            // key-steered scramble speed vs pocket movement (1 = no boost)
+    debug: true,                 // per-play diagnostic logs (set false once it works)
+    discoveryTimeoutMs: 60000,   // keep looking for the game this long, then give up
+    animation: {
+      mode: 'speed',             // 'speed' = fps scales with QB speed, 'time' = fixed interval
+      secondsPerFrame: 0.25,     // 'time' mode: one stride step every 0.25 s
+      fpsPerSpeed: 8,            // 'speed' mode: fps per px/tick of QB speed
+      maxFps: 20,                // 'speed' mode cap
+      minSpeed: 0.1,             // below this (px/tick) the QB is stationary: frame holds
+      maxDt: 0.1,                // clamp dt (s) so a tab switch can't skip frames
+    },
+  };
+
+  // GML enum values used by the game's ball/player state machines.
+  const STATE_AIMING = 2;        // ball held by QB, dropback / aiming
+  const STATE_CARRIED = 5;       // ball carried by a runner (QB scramble)
+  const POS_QB = 1;
+  const ANIM_RUN = 2;
+  const ANIM_STANCE = 11;        // throwing stance: the game zeroes drive force here
+
+  // Game physics constants (player velocity update in the obj_player physics event).
+  const DAMPING = 0.94;          // v *= 0.94 per tick -> top speed = accel * force / 0.06
+  const VERTICAL = 0.75;         // vertical acceleration factor
+  const ACCEL_FLOOR = 0.060125;  // game stops fatiguing below this (low-stamina speed cap)
+  const fatiguePerFrame = (stamina) => 1e-4 + (11 - stamina) * 5e-5;
+
+  // Readable names we need from the game's name table.
+  const NAMES = [
+    'holder', 'state', 'master_ball',                  // ball
+    'position',                                        // player role
+    'jdir', 'jforce', 'hspeed', 'vspeed',              // steering / velocity
+    'my_accel', 'stamina', 'anim',                     // speed rating -> accel, stamina, anim state
+    'sprite_index', 'image_index', 'image_xscale',     // rendering
+    'x_scrim', 'drivedir',                             // controller
+  ];
+
+  // Fine if absent: flicks hold back the game's own keyboard moves (see onNativeKeys), my_route is
+  // the dropback path (see cancelDropback).
+  const OPTIONAL_NAMES = ['flickVelX', 'flickVelY', 'my_route', 'dragdist', 'kicking'];
+  const NO_ROUTE = -4;           // the game's own "no route" value (GML noone)
+
+  // Marks a QB who became a runner. Older builds (rbmod.tech) lack it, so the mod keeps its own.
+  const RUSHING = 'qb_rushing';
+  const OWN_RUSHING = '__qbScrambleRushing';
+
+  // ===== logging ===================================================================
+  const TAG = '[qb-scramble]';
+  const log = (...a) => console.log(TAG, ...a);
+  const warn = (...a) => console.warn(TAG, ...a);
+  const debug = (...a) => { if (CONFIG.debug) console.debug(TAG, ...a); };
+  const status = { state: 'starting', missing: [], hooks: {} };
+
+  function safely(fn, fallback) {
+    try { return fn(); } catch (e) { warn('error (game left untouched):', e); return fallback; }
+  }
+
+  // ===== discovery =================================================================
+  const globalKeys = () => { try { return Object.keys(window); } catch (e) { return []; } };
+  const read = (obj, key) => { try { return obj[key]; } catch (e) { return undefined; } };
+  const source = (fn) => { try { return Function.prototype.toString.call(fn); } catch (e) { return ''; } };
+  // Ad iframes appear as window[0], window[1], ... and reading a cross-origin one throws, so skip
+  // every window. `.window` is one of the few properties readable cross-origin.
+  const isWindow = (v) => read(v, 'window') === v;
+  const isPlainData = (v) => v && typeof v === 'object' && !(v instanceof Node) && !isWindow(v);
+
+  function findCanvas() {
+    return document.querySelector('canvas#canvas') || document.querySelector('canvas');
+  }
+
+  // The bundle starts with `var X = { readable_name: "_obf", ... }`.
+  function findNameMap() {
+    for (const key of globalKeys()) {
+      const v = read(window, key);
+      if (isPlainData(v) && typeof read(v, 'x_scrim') === 'string' && typeof read(v, 'my_accel') === 'string') return v;
+    }
+    return null;
+  }
+
+  // Object table entry for obj_player: an array element with a value of "obj_player".
+  function findPlayerEntry() {
+    for (const key of globalKeys()) {
+      const table = read(window, key);
+      if (!isPlainData(table)) continue;
+      for (const k in table) {
+        const list = read(table, k);
+        if (!Array.isArray(list) || list.length < 50) continue;
+        for (const obj of list) {
+          if (isPlainData(obj) && Object.keys(obj).some((p) => read(obj, p) === 'obj_player')) return obj;
+        }
+      }
+    }
+    return null;
+  }
+
+  // Instance lookup + controller id, e.g. lookup(self, other, 98).x_scrim or, in some readable
+  // builds, lookup(self, other, YYASSET_REF(0x2B)).gmldrivedir
+  function findController(phys, N) {
+    const m = new RegExp(`(\\w+)\\(\\s*\\w+,\\s*\\w+,\\s*(?:(\\w+)\\(\\s*)?(0x[\\da-fA-F]+|\\d+)\\s*\\)?\\s*\\)\\.(?:${N.x_scrim}|${N.drivedir})\\b`).exec(phys);
+    if (!m || typeof read(window, m[1]) !== 'function') return null;
+    if (m[2] && typeof read(window, m[2]) !== 'function') return null;
+    const id = Number(m[3]);
+    return {
+      lookup: (...args) => window[m[1]](...args),        // by name: the runtime can swap this function
+      controllerId: m[2] ? window[m[2]](id) : id,        // may be a reference object
+      controllerNumber: id,
+    };
+  }
+
+  // ----- readable builds: functions are globals called gml_Object_... / gml_Script_...
+  const BUILT_IN = new Set(['hspeed', 'vspeed', 'sprite_index', 'image_index', 'image_xscale']);
+
+  function discoverReadable(found) {
+    const N = {};
+    for (const n of [...NAMES, RUSHING, ...OPTIONAL_NAMES]) N[n] = BUILT_IN.has(n) ? n : `gml${n}`;
+    found.N = N;
+    found.gml = read(window, 'global');
+    if (!isPlainData(found.gml)) return { missing: ['GML global object'] };
+
+    // The physics is the player's end-step event, or a script that the controller calls per player.
+    found.physics = ['gml_Object_obj_player_Step_2', 'gml_Script_s_obj_player_step2']
+      .map((name) => read(window, name))
+      .find((fn) => {
+        const s = typeof fn === 'function' ? source(fn) : '';
+        return s.includes(`.${N.jforce}`) && s.includes(`.${N.my_accel}`) && /\D0?\.94\b/.test(s);
+      });
+    if (!found.physics) return { missing: ['player physics function'] };
+    found.draw = read(window, 'gml_Object_obj_player_Draw_0');
+    if (typeof found.draw !== 'function') return { missing: ['player draw event'] };
+    found.makeRunner = read(window, 'gml_Script_s_qb_run');
+    if (typeof found.makeRunner !== 'function') return { missing: ['make-runner function'] };
+
+    const controller = findController(source(found.physics), N);
+    if (!controller) return { missing: ['instance lookup / controller id'] };
+    Object.assign(found, controller);
+
+    // Optional: the game's own keyboard moves (juke, dive).
+    const keys = read(window, 'gml_Script_s_check_human_control');
+    if (typeof keys === 'function') found.nativeKeys = keys;
+    return { found };
+  }
+
+  function discover() {
+    const found = {};
+    found.canvas = findCanvas();
+    if (!found.canvas) return { missing: ['game canvas'] };
+
+    const map = findNameMap();
+    if (!map) {
+      return typeof read(window, 'gml_Script_s_qb_run') === 'function'
+        ? discoverReadable(found)
+        : { missing: ['readable-name table'] };
+    }
+    const N = {};
+    const missing = NAMES.filter((n) => typeof map[n] !== 'string');
+    if (missing.length) return { missing: missing.map((n) => `name "${n}"`) };
+    for (const n of [...NAMES, ...OPTIONAL_NAMES]) N[n] = map[n];
+    N[RUSHING] = map[RUSHING] || OWN_RUSHING;
+    found.ownRushing = !map[RUSHING];
+    found.N = N;
+
+    found.gml = read(window, 'global');
+    if (!isPlainData(found.gml)) return { missing: ['GML global object'] };
+
+    const entry = findPlayerEntry();
+    if (!entry) return { missing: ['obj_player object table entry'] };
+    const events = Object.keys(entry).filter((k) => typeof entry[k] === 'function');
+    const physicsKey = events.find((k) => {
+      const s = source(entry[k]);
+      return s.includes(`.${N.jforce}`) && s.includes('0.94') && s.includes(`.${N.hspeed}`);
+    });
+    // Draw event: calls draw(self, self.sprite_index, self.image_index, ...).
+    // Whitespace-tolerant: some builds split the arguments across lines.
+    const drawCall = new RegExp(`\\w+\\(\\s*\\w+,\\s*\\w+\\.${N.sprite_index},\\s*\\w+\\.${N.image_index},`);
+    const drawKey = events.find((k) => k !== physicsKey && drawCall.test(source(entry[k])));
+    if (!physicsKey) return { missing: ['player physics event'] };
+    if (!drawKey) return { missing: ['player draw event'] };
+    found.physics = entry[physicsKey];
+    found.draw = entry[drawKey];
+
+    const phys = source(found.physics);
+    const controller = findController(phys, N);
+    if (!controller) return { missing: ['instance lookup / controller id'] };
+    Object.assign(found, controller);
+
+    // Make-runner: sets qb_rushing = true (or, without that name, ball state 5) and position = 2 on the carrier.
+    const runnerMark = found.ownRushing ? `.${N.state} = ${STATE_CARRIED};` : `.${N[RUSHING]} = true`;
+    // Native keys (optional): turns a W key press (87) into a flick, i.e. juke or dive.
+    for (const key of globalKeys()) {
+      if (!/^_\w+$/.test(key)) continue;
+      const fn = read(window, key);
+      if (typeof fn !== 'function' || (fn.length !== 2 && fn.length !== 3)) continue;
+      const s = source(fn);
+      if (!found.makeRunner && fn.length === 3 && s.includes(runnerMark) && s.includes(`.${N.position} = 2`)) found.makeRunner = fn;
+      if (!found.nativeKeys && fn.length === 2 && N.flickVelX && s.includes('(87)') && s.includes(`.${N.flickVelX} =`)) found.nativeKeys = fn;
+      if (found.makeRunner && found.nativeKeys) break;
+    }
+    if (!found.makeRunner) return { missing: ['make-runner function'] };
+
+    if (!phys.includes(String(ACCEL_FLOOR))) warn('physics constants differ from the analysed build; speeds may be off');
+    return { found };
+  }
+
+  // ===== game state ================================================================
+  let H = null;                   // discovered hooks
+  let N = null;                   // resolved field names
+  let runSprite = null;           // found in the game's code, or learned from a ball carrier in the run anim
+
+  const inst = (self, id) => H.lookup(self, self, id);
+  const ballOf = (self) => {
+    const id = H.gml[N.master_ball];
+    return id > 0 || (id && typeof id === 'object') ? inst(self, id) : null;
+  };
+  const isActive = (ball) => ball && (ball[N.state] === STATE_AIMING || ball[N.state] === STATE_CARRIED);
+  // The holder is an instance id: a number, or a reference object in newer runtimes.
+  const holds = (ball, player) => {
+    const holder = ball && ball[N.holder];
+    if (holder && typeof holder === 'object') return inst(player, holder) === player;
+    return holder > 0 && holder === player.id;
+  };
+
+  function isPastLine(qb) {
+    const ctl = inst(qb, H.controllerId);
+    const dir = ctl[N.drivedir];
+    return dir === 1 ? qb.x > ctl[N.x_scrim] : dir === -1 ? qb.x < ctl[N.x_scrim] : false;
+  }
+
+  // Past the line the QB is an ordinary runner: the game steers him and its own keys work.
+  const isRunner = (qb, ball) => ball[N.state] === STATE_CARRIED && isPastLine(qb);
+
+  // ===== input =====================================================================
+  const KEYS = {
+    KeyW: 'up', ArrowUp: 'up', KeyS: 'down', ArrowDown: 'down',
+    KeyA: 'left', ArrowLeft: 'left', KeyD: 'right', ArrowRight: 'right',
+  };
+  const held = { up: false, down: false, left: false, right: false };
+  const setKey = (down) => (e) => { const k = KEYS[e.code]; if (k) held[k] = down; };
+
+  // The aiming drag is often still held when the QB crosses the line. The game would read its release
+  // as a swipe, and since the camera moves with the QB, as a forward one: a dive. Ignore that drag
+  // until shortly after its release; a new press counts as usual.
+  const pointer = {
+    down: false, stale: false, releasedAt: 0,
+    press() { this.down = true; this.stale = false; },
+    release() { this.down = false; this.releasedAt = performance.now(); },
+    ignoreDrag() { if (this.down) this.stale = true; },
+    isStale() {
+      if (this.stale && !this.down && performance.now() - this.releasedAt > 150) this.stale = false;
+      return this.stale;
+    },
+  };
+
+  // GML direction in degrees (0 = right, 90 = up), or null when no key is held.
+  function inputDirection() {
+    const dx = (held.right ? 1 : 0) - (held.left ? 1 : 0);
+    const dy = (held.down ? 1 : 0) - (held.up ? 1 : 0);
+    return dx || dy ? Math.atan2(-dy, dx) * 180 / Math.PI : null;
+  }
+
+  // On a kick the game gives the kicker the quarterback's position. Leave him alone.
+  const isKick = (self) => !!N.kicking && !!inst(self, H.controllerId)[N.kicking];
+  const holdingForward = (qb) => (inst(qb, H.controllerId)[N.drivedir] === 1 ? held.right && !held.left : held.left && !held.right);
+
+  // ===== movement ==================================================================
+  const manual = { vx: 0, vy: 0 };
+  const resetManual = () => { manual.vx = 0; manual.vy = 0; };
+
+  // Same model as the game's physics: v += dir * accel (vertical 75%), v *= 0.94.
+  // Returns the distance moved this tick, hypot(dx, dy).
+  function moveManually(qb, dir, accel) {
+    const rad = dir * Math.PI / 180;
+    manual.vx = (manual.vx + Math.cos(rad) * accel) * DAMPING;
+    manual.vy = (manual.vy - Math.sin(rad) * accel * VERTICAL) * DAMPING;
+    qb.x += manual.vx;
+    qb.y += manual.vy;
+    return Math.hypot(manual.vx, manual.vy);
+  }
+
+  // Distance-based stamina: accel decays with distance relative to current top speed
+  // (incl. boost), matching the game's per-tick rate at full speed; never below the floor.
+  function fatigue(accel, distance, stamina, boost) {
+    if (accel <= ACCEL_FLOOR) return accel;
+    const effort = Math.min(distance / (accel * boost / (1 - DAMPING)), 1);
+    return Math.max(ACCEL_FLOOR, accel * (1 - fatiguePerFrame(stamina || 5) * effort));
+  }
+
+  // ===== animation (render only) ===================================================
+  // Fixed-interval stride clock. Pocket (stance anim): draw swaps in the run sprite + this
+  // frame. Scramble (run anim): game's run sprite, frame from this clock. Restored after draw.
+  const runCycle = {
+    qb: null, frame: 0, timer: 0, lastTime: 0, facing: 0,
+    tick(qb, speed, vx, now) {
+      const A = CONFIG.animation;
+      const dt = this.lastTime ? Math.min((now - this.lastTime) / 1000, A.maxDt) : 0;
+      this.lastTime = now;
+      this.qb = qb;
+      if (Math.abs(vx) > 0.05) this.facing = Math.sign(vx);
+      if (speed < A.minSpeed) return;                       // stationary: hold frame
+      this.timer += A.mode === 'speed'
+        ? dt * Math.min(speed * A.fpsPerSpeed, A.maxFps)
+        : dt / A.secondsPerFrame;
+      while (this.timer >= 1) { this.timer -= 1; this.frame += 1; }
+    },
+    pause() { this.qb = null; this.lastTime = 0; },          // keep frame: resume without a jump
+    reset() { this.pause(); this.frame = 0; this.timer = 0; this.facing = 0; },
+  };
+
+  const DEEP_DRAG = 85;           // the drag at which the game switches to its pulled-back pose
+  const LEGS = 6;                 // rows of a player sprite, from the feet up, that are legs
+  let windUp = null, spritesHooked = false;
+  function hookSprites() {
+    const S = window.__brb && window.__brb.sprites && window.__brb.sprites();
+    if (!S || spritesHooked) return Boolean(S);
+    spritesHooked = true;
+    const whole = window[S.draw];
+    window[S.draw] = function (self, sprite, frame, x, y, sx, sy, angle, colour, alpha) {
+      if (!windUp || windUp.self !== self || sprite !== runSprite) return whole.apply(this, arguments);
+      const up = windUp, legs = S.height(sprite) - LEGS, body = S.height(up.sprite) - LEGS;
+      S.part(self, sprite, frame, 0, legs, null, LEGS, x, y, sx, sy, alpha);
+      S.part(self, up.sprite, up.frame, 0, 0, null, body, x, y, up.facing, sy, alpha);
+    };
+    return true;
+  }
+
+  // How the QB should look right now if the mod is running his legs, otherwise null. wind is the game's
+  // pulled-back arm, kept above the running legs when he is lined up for a deep throw.
+  function poseOf(self) {
+    const anim = self[N.anim];
+    if (runCycle.qb !== self || (anim !== ANIM_RUN && (anim !== ANIM_STANCE || runSprite === null))) return null;
+    const scale = self[N.image_xscale];
+    const pose = { sprite: self[N.sprite_index], frame: runCycle.frame, facing: scale, wind: null };
+    if (anim !== ANIM_STANCE) return pose;
+    const ball = safely(() => ballOf(self), null);
+    if (ball && ball[N.state] === STATE_AIMING && ball[N.dragdist] > DEEP_DRAG) pose.wind = { sprite: pose.sprite, frame: self[N.image_index], facing: scale };
+    pose.sprite = runSprite;
+    if (runCycle.facing) pose.facing = Math.abs(scale || 1) * runCycle.facing;
+    return pose;
+  }
+
+  // Runs fn while the player has that pose, then puts his own back.
+  function posed(self, pose, fn) {
+    const saved = [self[N.sprite_index], self[N.image_index], self[N.image_xscale]];
+    [self[N.sprite_index], self[N.image_index], self[N.image_xscale]] = [pose.sprite, pose.frame, pose.facing];
+    try { return fn(); } finally { [self[N.sprite_index], self[N.image_index], self[N.image_xscale]] = saved; }
+  }
+  // The replay records these poses, and gives back the arm of the frame it is showing.
+  if (window.__brb) Object.assign(window.__brb, { poseOf: (self) => (N ? poseOf(self) : null), posed });
+
+  function drawPlayer(self, original, args, thisArg) {
+    const replay = window.__brb && window.__brb.replaying && window.__brb.replaying();
+    const pose = replay ? null : poseOf(self);
+    const wind = replay ? replay.get(self) : pose && pose.wind;
+    if (wind && hookSprites()) windUp = { self, ...wind };
+    try {
+      const draw = () => original.apply(thisArg, args);
+      return pose ? posed(self, pose, draw) : draw();
+    } finally { windUp = null; }
+  }
+
+  // ===== per-tick wiring ===========================================================
+  let lastLoggedPlay = null;
+
+  // The game picks a runner's sprite with "if he holds the ball, A, else B". Reading A up front means
+  // the very first play animates right, before anyone has carried the ball.
+  function findRunSprite() {
+    const set = `\\.${N.sprite_index} = `;
+    const pick = new RegExp(`\\.${N.holder}\\b[^=]{0,80}${set}(\\d+)\\b[^=]{0,60}else[^=]{0,60}${set}\\d+\\b[^=]{0,60}\\.${N.image_index} = 0\\b[^=]{0,60}= min\\(`);
+    for (const key of globalKeys()) {
+      const fn = read(window, key);
+      if (typeof fn !== 'function' || fn.length !== 3) continue;
+      const m = pick.exec(source(fn));
+      if (m) return Number(m[1]);
+    }
+    return null;                                           // learnRunSprite finds it during play
+  }
+
+  function learnRunSprite(self, ball) {
+    if (runSprite === null && self[N.anim] === ANIM_RUN && holds(ball, self)) {
+      runSprite = self[N.sprite_index];
+      debug('learned run-cycle sprite', runSprite);
+    }
+  }
+
+  // No key, or a runner past the line: the game's movement, steering and fatigue run untouched;
+  // only the render clock follows a scrambling QB.
+  function passThrough(self, ball, original, args, thisArg) {
+    resetManual();
+    const result = original.apply(thisArg, args);
+    safely(() => {
+      if (ball[N.state] === STATE_CARRIED && self[N.anim] === ANIM_RUN) {
+        runCycle.tick(self, Math.hypot(self[N.hspeed], self[N.vspeed]), self[N.hspeed], performance.now());
+      } else {
+        runCycle.pause();
+      }
+    });
+    return result;
+  }
+
+  // From under center the game runs the QB along a dropback route, and would pull him back onto it
+  // as soon as the keys are released. Steering him cancels the route, as in shotgun, which has none.
+  // Waits for the run sprite: without a route he goes straight to the stance, where drawing needs it.
+  function cancelDropback(self, ball) {
+    if (N.my_route && ball[N.state] === STATE_AIMING && runSprite !== null) self[N.my_route] = NO_ROUTE;
+  }
+
+  // Key held: steer through the game's physics (manual move in the stance), scramble boost,
+  // distance-based stamina, line-of-scrimmage rule.
+  function keyControl(self, ball, dir, original, args, thisArg) {
+    const boost = ball[N.state] === STATE_CARRIED ? CONFIG.scrambleBoost : 1;
+    const accel = self[N.my_accel];
+    if (window.__brb) window.__brb.steeredAt = performance.now();   // a throw is weaker while the player steers him back
+    safely(() => { cancelDropback(self, ball); self[N.jdir] = dir; self[N.jforce] = boost; });
+
+    const result = original.apply(thisArg, args);
+
+    safely(() => {
+      const now = performance.now();
+      let distance = 0;
+      if (self[N.jforce] > 0) {
+        resetManual();
+        distance = Math.hypot(self[N.hspeed], self[N.vspeed]);
+        runCycle.tick(self, distance, self[N.hspeed], now);
+      } else if (self[N.anim] === ANIM_STANCE) {
+        distance = moveManually(self, dir, accel);
+        runCycle.tick(self, distance, manual.vx, now);
+      } else {
+        resetManual();                                       // tackle/throw anim: respect the game
+        runCycle.pause();
+      }
+      self[N.my_accel] = fatigue(accel, distance, self[N.stamina], boost);
+
+      if (ball[N.state] === STATE_AIMING && isPastLine(self)) {
+        H.makeRunner(ball, ball, true);
+        self[N.hspeed] += manual.vx;                         // keep the momentum of a manual move
+        self[N.vspeed] += manual.vy;
+        resetManual();
+        pointer.ignoreDrag();
+        debug('QB crossed the line of scrimmage: now a runner, throwing disabled');
+      }
+    });
+    return result;
+  }
+
+  function onPlayerPhysics(self, original, args, thisArg) {
+    // Cheap filter: anyone not running and not the QB goes straight through.
+    const role = self[N.position];
+    const maybeQB = role === POS_QB || self[N.qb_rushing];
+    if (!maybeQB && self[N.anim] !== ANIM_RUN) return original.apply(thisArg, args);
+
+    const ball = safely(() => ballOf(self), null);
+    if (!maybeQB) {
+      const r = original.apply(thisArg, args);
+      safely(() => learnRunSprite(self, ball));
+      return r;
+    }
+
+    const controlled = safely(() => isActive(ball) && holds(ball, self) && !isKick(self), false);
+    if (!controlled) {
+      if (runCycle.qb === self) safely(() => (isActive(ball) ? runCycle.pause() : runCycle.reset()));
+      const r = original.apply(thisArg, args);
+      safely(() => learnRunSprite(self, ball));
+      return r;
+    }
+    if (lastLoggedPlay !== ball) { lastLoggedPlay = ball; debug('QB has the ball; keyboard control active'); }
+
+    const runner = safely(() => isRunner(self, ball), false);
+    // Holding forward keeps the scramble boost. The game sets the force again every tick.
+    if (CONFIG.scrambleBoost > 1 && runner && self[N.jforce] > 0 && holdingForward(self)) self[N.jforce] = Math.max(self[N.jforce], CONFIG.scrambleBoost);
+    const dir = runner ? null : inputDirection();
+    const r = dir === null
+      ? passThrough(self, ball, original, args, thisArg)
+      : keyControl(self, ball, dir, original, args, thisArg);
+    safely(() => learnRunSprite(self, ball));
+    return r;
+  }
+
+  // The game has its own keys for the ball carrier: W/S sidestep, A/D stutter-step or dive.
+  // They'd fire on the same key presses that steer the QB, so skip them while a key steers a
+  // scrambling QB behind the line. Past it, and for every other ball carrier, they work as usual.
+  function onNativeKeys(self, original, args, thisArg) {
+    const steering = safely(() => {
+      if (!self[N.qb_rushing] || inputDirection() === null) return false;
+      const ball = ballOf(self);
+      return holds(ball, self) && !isRunner(self, ball);
+    }, false);
+    if (steering) pointer.ignoreDrag();
+    if (steering || (self[N.qb_rushing] && pointer.isStale())) {
+      H.gml[N.flickVelX] = 0;                                // drop swipes; new key presses are read by the original
+      H.gml[N.flickVelY] = 0;
+    }
+    return steering ? undefined : original.apply(thisArg, args);
+  }
+
+  // Older builds only: mark the QB when the game (or the mod) makes him a runner.
+  function onMakeRunner(ball, original, args, thisArg) {
+    const result = original.apply(thisArg, args);
+    safely(() => { if (ball[N.state] === STATE_CARRIED) inst(ball, ball[N.holder])[N.qb_rushing] = true; });
+    return result;
+  }
+
+  // ===== patching ==================================================================
+  // Walk window globals and everything reachable from them (breadth-first, bounded) and
+  // call onMatch(container, key, path) for every property holding `target`.
+  function forEachReference(target, maxDepth, onMatch) {
+    const visited = new WeakSet();
+    const queue = [];
+    for (const key of globalKeys()) {
+      const v = read(window, key);
+      if (v === target) onMatch(window, key, key);
+      else if (isPlainData(v)) queue.push([v, 0, key]);
+    }
+    const budget = 600000;
+    for (let i = 0; i < queue.length && i < budget; i++) {
+      const [obj, depth, path] = queue[i];
+      if (visited.has(obj)) continue;
+      visited.add(obj);
+      let keys;
+      try { keys = Array.isArray(obj) ? obj.keys() : Object.keys(obj); } catch (e) { continue; }
+      for (const k of keys) {
+        const v = read(obj, k);
+        if (v === target) onMatch(obj, k, `${path}.${k}`);
+        else if (depth < maxDepth && isPlainData(v) && !ArrayBuffer.isView(v)) queue.push([v, depth + 1, `${path}.${k}`]);
+      }
+    }
+  }
+
+  // Replace every reference to `original`: window globals, the object table entry, and the
+  // runtime's object definitions (which copied the event functions at game start).
+  function replaceEverywhere(original, wrapper) {
+    const paths = [];
+    forEachReference(original, 5, (obj, k, path) => {
+      try { obj[k] = wrapper; paths.push(path); } catch (e) { /* read-only */ }
+    });
+    return paths;
+  }
+
+  const originals = {};
+  function patchFunction(name, original, handler) {
+    originals[name] = original;
+    let calls = 0;
+    const wrapper = function (self) {
+      if (calls++ === 0) debug(`${name} hook running`);
+      if (!window.__brb || !window.__brb.on('qbMove')) return original.apply(this, arguments);
+      return handler(self, original, arguments, this);
+    };
+    status.calls = status.calls || {};
+    Object.defineProperty(status.calls, name, { get: () => calls, enumerable: true });
+    return replaceEverywhere(original, wrapper);
+  }
+
+  // Console check: __qbScramble.verify() -> any references to the unpatched events left?
+  status.verify = () => {
+    const left = {};
+    for (const name in originals) {
+      left[name] = [];
+      forEachReference(originals[name], 7, (o, k, path) => left[name].push(path));
+    }
+    return left;
+  };
+
+  // ===== boot ======================================================================
+  function install(found) {
+    H = found;
+    N = found.N;
+    runSprite = safely(findRunSprite, null);
+    window.addEventListener('keydown', setKey(true), true);
+    window.addEventListener('keyup', setKey(false), true);
+    window.addEventListener('pointerdown', () => pointer.press(), true);
+    for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, () => pointer.release(), true);
+    window.addEventListener('blur', () => { for (const k in held) held[k] = false; });
+
+    status.hooks.physics = patchFunction('physics', found.physics, onPlayerPhysics);
+    status.hooks.draw = patchFunction('draw', found.draw, drawPlayer);
+    if (found.ownRushing) {
+      status.hooks.makeRunner = patchFunction('makeRunner', found.makeRunner, onMakeRunner);
+      const original = found.makeRunner;
+      found.makeRunner = function (ball) { return onMakeRunner(ball, original, arguments, this); };
+    }
+    if (found.nativeKeys) status.hooks.nativeKeys = patchFunction('nativeKeys', found.nativeKeys, onNativeKeys);
+    status.missing = [];
+    status.controllerId = found.controllerNumber;
+    status.state = status.hooks.physics.length && status.hooks.draw.length ? 'installed' : 'partial';
+    log(`${status.state}: controller ${status.controllerId}; patched`, status.hooks);
+    if (status.state !== 'installed') warn('some hooks could not be patched; QB control may not work');
+  }
+
+  function boot() {
+    if (window.__qbScramble) return;               // once per frame/page
+    window.__qbScramble = status;                  // inspect in the console: __qbScramble
+    const started = Date.now();
+    let lastMissing = '';
+
+    (function attempt() {
+      const result = safely(discover, { missing: ['discovery error'] });
+      if (result.found) { safely(() => install(result.found)); return; }
+
+      const missing = result.missing.join(', ');
+      status.missing = result.missing;
+      // No canvas: not a game frame (ads, embeds). Stay silent there.
+      if (missing !== 'game canvas' && missing !== lastMissing) { log('waiting for game:', missing); lastMissing = missing; }
+      if (Date.now() - started < CONFIG.discoveryTimeoutMs) { setTimeout(attempt, 500); return; }
+
+      status.state = 'unsupported';
+      if (missing !== 'game canvas') {
+        warn(`gave up: could not find ${missing}. The site's bundle may have changed; the game runs unmodified.`);
+      }
+    })();
+  }
+
+  boot();
+})();
+
+(function () {
+  'use strict';
+
+  // Distances are game pixels (about 20 = one yard upfield, 7 = one yard sideways).
+  // depth: how far behind the line of scrimmage. width: how far from the center.
+  const POCKET = {
+    center:   { depth: 12, width: 0 },
+    guard:    { depth: 16, width: 15 },
+    tackle:   { depth: 30, width: 42 },
+    tightEnd: { depth: 34, width: 56 },
+  };
+  const EDGE_RUSH_WIDTH = 64;    // how wide edge rushers run before turning the corner
+  const CORNER = 25;             // they turn in once they are this close to the QB's depth
+  const RIDE = { depth: 85, width: 52 };  // tackles and tight ends push a rusher upfield toward this spot, past the pocket
+  const RIDE_SPEED = 0.5;        // px per tick
+  const HOLD_TIME = 3500;        // ms after the snap that blockers can't be knocked down
+  const OUTSIDE_RANGE = 60;      // tackles and tight ends pick up a rusher from this far
+  const INSIDE_RANGE = 28;       // the center and guards stay in their lane
+  // The game's line-up numbers: blocker type and side (-1 = top of the screen).
+  const SLOTS = {
+    3: ['center', 0], 4: ['guard', -1], 5: ['guard', 1], 6: ['tackle', -1],
+    7: ['tackle', 1], 8: ['tightEnd', 1], 10: ['tightEnd', -1],
+  };
+
+  const POS_QB = 1, POS_TE = 3, POS_BLOCKER = 5, POS_LINE_RUSHER = 6;
+  // 7 on 7: how long the center holds a blitzer (ms), and the blitzer's push before and after he gets free.
+  const BLOCK_MIN = 1600, BLOCK_MAX = 2800, BLITZ_SPEED = 1, FREE_SPEED = 1.25, CONTACT = 18;
+  const BALL_WITH_QB = 2;        // dropback / aiming
+  const BALL_CARRIED = 5, BALL_HANDOFF = 19, POS_RB = 2;
+  const RUN_PUSH = 0.5;          // px per tick a run blocker drives his man
+  const HOLE = 28;               // how far to each side of the running path defenders are driven
+  const RUN_HOLD = 1200;         // ms after the handoff that run blockers can't be knocked down
+  const LEAD_WAIT = 1000;        // ms after the snap a lead blocker heads for the hole, then he stays home and protects the QB
+  const LEAD_REACH = 26, LEAD_SPEED = 1.3, LEAD_PUSH = 1.1, LEASH = 60;   // how close his big hit lands, his run at his man, his push on the next one, how far ahead he gets
+  const BACKWARD = 0.85, SIDEWAYS = 0.92;   // throw power while the QB moves that way
+  const ANIM_ENGAGED = 3, ANIM_DOWN = 4;
+  const MAX_DRAG = 100;          // the game's longest pull back
+  const CAN_MOVE = [0, 1, 2];    // idle, set, run
+  const EDGE_SIDE = { 3: -1, 4: 1 };   // line-up numbers of the two outside rushers
+  const NO_ROUTE = -4;
+  const SNAP_TIME = 220;         // ms the ball takes from the center to the quarterback
+  const END_ZONE = 150;          // how deep in the end zone receivers turn around (the back line is 200)
+  const DEEP_ROUTES = ['route_streak', 'route_post', 'route_corner'];
+  const NAMES = [
+    'holder', 'state', 'master_ball', 'position', 'inum', 'anim', 'tackling', 'jdir', 'jforce', 'my_route',
+    'tackle_time', 'collsize', 'xtouch', 'ytouch', 'my_route_end_dir', 'x_scrim', 'y_scrim', 'drivedir',
+    'tacklecount', 'defensive_cover', 'randyards', 'bouncedist',
+    'my_throw_power', 'dragdist', 'qb_rushing', 'my_route_startx', 'my_route_starty', 'my_route_point',
+    'down', 'yards', 'scrimmage', 'quarter', 'minutes', 'seconds', 'audibles',
+    'offense', 'goalline_attack', 'my_route_name', 'bounce_x', 'kicking', 'height', 'myteam', 'playerteamindex',
+    ...['home', 'away'].flatMap((side) => ['helmet', 'shirt', 'sleeve', 'pants', 'logo', 'stripe', 'socks1', 'socks2']
+      .map((part) => `col_${part}_${side}`).concat(`col_pants_${side}_b`)),
+  ];
+
+  const log = (...a) => console.log('[brb]', ...a);
+  const read = (o, k) => { try { return o[k]; } catch (e) { return undefined; } };
+  const source = (fn) => { try { return Function.prototype.toString.call(fn); } catch (e) { return ''; } };
+  const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const on = (name) => !!window.__brb && window.__brb.on(name);
+
+  // Ball flight as the game does it: drag 0.986, gravity 0.08, lift 0.35 of speed. 20 px = 1 yard.
+  function carry(v) {
+    let x = 0, z = 8, vz = v * 0.35;
+    for (let i = 0; i < 400 && z > 1; i++) { v *= 0.986; vz -= 0.08; x += v; z += vz; }
+    return x;
+  }
+  // How much to multiply throw power so a full drag goes 1.15x (arm 1) to 1.5x (arm 10) as far.
+  function powerBoost(power) {
+    const arm = clamp((power - 0.08) / 0.004, 1, 10), v = power * 100;
+    const target = carry(v) * (1.15 + 0.35 * (arm - 1) / 9);
+    let lo = v, hi = v * 2;
+    for (let i = 0; i < 25; i++) { const mid = (lo + hi) / 2; if (carry(mid) < target) lo = mid; else hi = mid; }
+    return lo / v;
+  }
+
+  function discover() {
+    let N = null;
+    const keys = Object.keys(window);
+    for (const k of keys) {
+      const v = read(window, k);
+      if (v && typeof v === 'object' && read(v, 'window') !== v && typeof read(v, 'x_scrim') === 'string') { N = v; break; }
+    }
+    if (!N) return 'name table';
+    const missing = NAMES.find((n) => typeof N[n] !== 'string');
+    if (missing) return missing;
+
+    // The offense's movement decisions: the only function using the route's end direction and force 0.9.
+    let aimKey = null, rushKey = null, lookupKey = null, controllerId = null;
+    const lookup = new RegExp(`(\\w+)\\(\\s*\\w+,\\s*\\w+,\\s*(\\d+)\\s*\\)\\.${N.x_scrim}\\b`);
+    for (const k of keys) {
+      const fn = read(window, k);
+      if (typeof fn !== 'function') continue;
+      const s = source(fn);
+      if (!aimKey && fn.length === 2 && s.includes(`.${N.my_route_end_dir}`) && s.includes(`.${N.jforce} = 0.9`)) aimKey = k;
+      if (!rushKey && fn.length === 2 && ['defensive_cover', 'randyards', 'bouncedist', 'jforce'].every((n) => s.includes(`.${N[n]}`))) rushKey = k;
+      if (!lookupKey) { const m = lookup.exec(s); if (m) { lookupKey = m[1]; controllerId = Number(m[2]); } }
+      if (aimKey && rushKey && lookupKey) return { N, aimKey, rushKey, lookupKey, controllerId };
+    }
+    return !aimKey ? 'blocking function' : !rushKey ? 'rush function' : 'instance lookup';
+  }
+
+  // The functions that read a point of a player's route (the game follows: start + point).
+  function findRouteReaders(N) {
+    const reader = (start) => new RegExp(`\\.${start}\\b[\\s)]*,\\s*(?:\\w+\\(\\s*)?(\\w+)\\(\\s*\\w+\\.${N.my_route},\\s*\\w+\\.${N.my_route_point}\\b`);
+    const rx = reader(N.my_route_startx), ry = reader(N.my_route_starty);
+    let x = null, y = null;
+    for (const k of Object.keys(window)) {
+      const fn = read(window, k);
+      if (typeof fn !== 'function') continue;
+      const s = source(fn);
+      if (!x) { const m = rx.exec(s); if (m) x = m[1]; }
+      if (!y) { const m = ry.exec(s); if (m) y = m[1]; }
+      if (x && y) return { x, y };
+    }
+    console.warn('[brb] route reader not found, run blocking aims beside the running back');
+    return null;
+  }
+
+  // Once the ball is carried the game moves everyone with a different function, so blocking
+  // has to hook that one too.
+  function findCarryMove(N, aimKey) {
+    for (const k of Object.keys(window)) {
+      const fn = read(window, k);
+      if (typeof fn !== 'function' || fn.length !== 2 || k === aimKey) continue;
+      const s = source(fn);
+      if (new RegExp(`\\.${N.jforce} = 0\\.1\\b`).test(s) && s.includes(`.${N.my_route}`) && s.includes(`.${N.position}`)
+          && s.includes('0.001')) return k;
+    }
+    return null;
+  }
+
+  // The star of a LEGEND team: a snarling face in blood red. One letter per pixel, colours as blue, green, red.
+  // O is the outline: blue for the offense, red for the defense.
+  const STAR_PAINT = { O: 'edge', K: 0x04020a, D: 0x0a0634, M: 0x0c0a56, R: 0x100c78, B: 0x1a1498, H: 0x3a34d8, Y: 0x1a8cff, E: 0x60f0ff, W: 0xe8f0f4 };
+  const STAR_EDGE = { offense: 0xffe05a, defense: 0x3a34ff };
+  const LEGEND_STAR = [
+    '.........O.........',
+    '........OHO........',
+    '.......OHBRO.......',
+    '.......OBRMO.......',
+    'OOOOOOOHBRMMOOOOOOO',
+    'OHBBBBBBRRRMMMMMMDO',
+    '.OKKBBBBRRRMMMMKKO.',
+    '..OKKKBBRRRMMKKKO..',
+    '..OBYEKKRRMKKEYDO..',
+    '...OBYEEKRKEEYDO...',
+    '...OBKYYKRKYYKDO...',
+    '...OBRKKRRRKKMDO...',
+    '...OKWKWKWKWKWKO...',
+    '..OBKWKKKKKKKWKDO..',
+    '..OBKKKWKWKWKKKDO..',
+    '.OBRRKKOOOOOKKMMDO.',
+    '.OBROOO.....OOOMDO.',
+    '.OOO...........OOO.',
+  ];
+  // The same rows as runs of one colour, for half stars too: [x, y, length, colour].
+  const starRuns = (width) => LEGEND_STAR.flatMap((row, y) => {
+    const out = [];
+    for (let x = 0; x < width; x++) {
+      const last = out[out.length - 1], c = STAR_PAINT[row[x]];
+      if (c === undefined) continue;
+      if (last && last[3] === c && last[0] + last[2] === x) last[2]++; else out.push([x, y, 1, c]);
+    }
+    return out;
+  });
+  const FULL_STAR = starRuns(19), HALF_A_STAR = starRuns(10);
+  function install({ N, aimKey, rushKey, lookupKey, controllerId }) {
+    const aimSource = source(window[aimKey]);
+    const carryKey = findCarryMove(N, aimKey);
+    const readers = findRouteReaders(N);
+    const stats = { runBlocks: 0, hole: null };
+    window.__brbRun = stats;       // inspect in the console
+    const inst = (id) => window[lookupKey](null, null, id);
+    const touch = installPullBack();
+    const edges = {};            // the outside rusher on each side
+    const defenders = new Set(); // everyone on defense this play
+    let badges = { has: () => false, helped() {} }, legend = { active: () => false, cover() {}, receiver() {}, chase() {} };   // until installed below
+    let weather = { long: () => on('longThrow'), arm: () => 1, drops: () => null };
+    let elapsed = 0, last = 0;   // time since the snap, not counting pauses
+
+    // The pull back is measured from where you first pressed and capped at MAX_DRAG, so pulling past the cap left
+    // dead travel before the throw got weaker again. Past the cap, bring the start point along with the pointer.
+    function installPullBack() {
+      const key = Object.keys(window).find((k) => {
+        const fn = read(window, k);
+        return typeof fn === 'function' && new RegExp(`\\.${N.dragdist} = min\\(`).test(source(fn));
+      });
+      const original = key && window[key];
+      const [, mx, my] = (key && /var \w+ = (\w+)\(0\);\s*var \w+ = (\w+)\(0\);/.exec(source(original))) || [];   // the pointer
+      if (!mx || !my) { console.warn('[brb] pull back not found: throws keep the dead travel past full power'); return null; }
+      window[key] = function (ball) {
+        try {
+          if (ball[N.state] === BALL_WITH_QB) {
+            const x = window[mx](0), y = window[my](0);
+            const dx = x - ball[N.xtouch], dy = y - ball[N.ytouch], far = Math.hypot(dx, dy);
+            if (far > MAX_DRAG) { ball[N.xtouch] = x - dx * MAX_DRAG / far; ball[N.ytouch] = y - dy * MAX_DRAG / far; }
+          }
+        } catch (e) { /* the game's own way still works */ }
+        return original.apply(this, arguments);
+      };
+      const [, mouse] = new RegExp(`(\\w+)\\.${N.get_mouse_x}\\(\\)`).exec(source(original)) || [];
+      if (!mouse || !read(window, mouse)) return null;
+      return { key, spot: () => ({ x: window[mouse][N.get_mouse_x](), y: window[mouse][N.get_mouse_y]() }) };   // the pointer on the field
+    }
+
+    function newPlay() {
+      elapsed = 0;
+      hole = null;
+      edges[-1] = edges[1] = null;
+      defenders.clear();
+    }
+
+    // The QB while he has the ball on a dropback, otherwise null.
+    function passer() {
+      const ball = inst(window.global[N.master_ball]);
+      const qb = ball[N.state] === BALL_WITH_QB && ball[N.holder] > 0 ? inst(ball[N.holder]) : null;
+      // On a kick the game gives the kicker the quarterback's position.
+      if (!qb || qb[N.position] !== POS_QB || inst(controllerId)[N.kicking]) { if (!runner()) newPlay(); return null; }
+      const now = performance.now();
+      if (now - last > 1000) newPlay();
+      elapsed += Math.min(now - last, 50);
+      last = now;
+      return qb;
+    }
+
+    // A finished route is deleted but its number stays on the player, so ask the game if it still exists.
+    const exists = new RegExp(`!\\w+\\(\\s*(\\w+)\\(\\s*\\w+\\.${N.my_route}\\s*\\)\\s*\\)`).exec(aimSource);
+    if (!exists) console.warn('[brb] route check not found, receivers keep the normal range');
+    const hasRoute = (p) => !exists || !!window[exists[1]](p[N.my_route]);
+
+    // Raise the QB's throw power. Only long drags gain, so short passes feel the same.
+    function armUp(qb) {
+      const now = performance.now();
+      if (qb.__brbThrow && now - qb.__brbThrow.at < 12) return;   // once per tick
+      let t = qb.__brbThrow;
+      if (!t || qb[N.my_throw_power] !== t.set) t = qb.__brbThrow = { base: qb[N.my_throw_power], x: qb.x, y: qb.y };
+      const dx = (qb.x - t.x) * inst(controllerId)[N.drivedir], dy = Math.abs(qb.y - t.y);
+      t.x = qb.x;
+      t.y = qb.y; t.at = now;
+      let power = t.base;
+      if (weather.long()) {
+        const ball = inst(window.global[N.master_ball]);
+        const drag = clamp(((ball[N.dragdist] || 0) - 20) / 80, 0, 1);
+        // The game's own drop back costs nothing, only moving him with the keys does.
+        const steered = now - (window.__brb.steeredAt || -1000) < 100;
+        let moving = !steered || dx > 0.3 ? 1 : dx < -0.3 ? BACKWARD : dy > 0.3 ? SIDEWAYS : 1;   // any forward motion: full power
+        if (moving < 1 && badges.has(qb, 'run')) { moving = 1; qb.brbPlay.moved = now; }
+        power = t.base * (1 + (powerBoost(t.base) - 1) * drag * drag) * (1 - (1 - moving) * drag);
+      }
+      t.set = qb[N.my_throw_power] = power * weather.arm();
+    }
+
+    // The running back's path, noted before the handoff, in field coordinates.
+    let path = [], hole = null, handoffAt = 0;
+    function readPath(rb) {
+      if (!readers || !hasRoute(rb)) return null;
+      const points = [];
+      for (let i = 0; i < 16; i++) {
+        let px, py;
+        try {                                            // the game throws past a route's last point
+          px = window[readers.x](rb[N.my_route], i);
+          py = window[readers.y](rb[N.my_route], i);
+        } catch (e) { break; }
+        const last = points[points.length - 1];
+        const y0 = rb[N.my_route_starty];                // the game flips routes that start in the lower half
+        const p = { x: rb[N.my_route_startx] + px, y: y0 > 300 ? y0 - py : y0 + py };
+        if (i && ((!px && !py) || (last && p.x === last.x && p.y === last.y))) break;
+        points.push(p);
+      }
+      return points.length > 1 ? points : null;
+    }
+    function notePath(rb) { path = readPath(rb) || path; }
+
+
+    // Where the path meets the line of scrimmage, or its furthest point if it stops short.
+    function findHole(rb) {
+      const f = field();
+      let best = null;
+      for (const p of path) {
+        if (!best || f.depthOf(p) < f.depthOf(best)) best = p;
+        if (f.depthOf(p) <= 0) break;
+      }
+      return { y: clamp(best ? best.y : rb.y, 140, 460) };
+    }
+
+    // The ball carrier after a handoff, otherwise null. A scrambling QB or a catch is not a run play.
+    let handedOff = false;
+    function runner() {
+      const ball = inst(window.global[N.master_ball]), state = ball[N.state];
+      if (state === BALL_HANDOFF) handedOff = true;
+      else if (state !== BALL_CARRIED) handedOff = false;
+      if (!handedOff || !(ball[N.holder] > 0)) return null;
+      const rb = inst(ball[N.holder]);
+      return rb && rb[N.position] === POS_RB && !rb[N.qb_rushing] ? rb : null;
+    }
+
+    function openHole(rb) { hole = findHole(rb); handoffAt = performance.now(); stats.hole = Math.round(hole.y); }
+
+    // A lead blocker runs ahead of the ball carrier at whoever can stop him. His first hit puts the man on the
+    // ground, once a play. After that he locks up with the next one and drives him away from the runner.
+    function leadBlock(self, rb) {
+      const f = field(), dir = inst(controllerId)[N.drivedir], lead = self.brbLead;
+      if (!hole) openHole(rb);
+      brace(self, true);
+      self[N.my_route] = NO_ROUTE;
+      const flatten = (d) => {
+        lead.hit = true;
+        d[N.tackling] = self[N.tackling] = NO_ROUTE;                            // nobody
+        window[setAnim](d, self, ANIM_DOWN);
+        if (self[N.anim] === ANIM_ENGAGED) window[setAnim](self, self, 2);
+        stats.leadHits = (stats.leadHits || 0) + 1;
+      };
+      if (self[N.anim] === ANIM_ENGAGED && self[N.tackling] > 0) {
+        const d = inst(self[N.tackling]), side = d.y >= rb.y ? 1 : -1;
+        if (!lead.hit && setAnim) { flatten(d); return; }
+        slide(d, { x: d.x + dir * 14, y: clamp(d.y + side * 14, 125, 475) }, LEAD_PUSH);
+        slide(self, { x: d.x - dir * 6, y: d.y - side * 6 }, LEAD_PUSH * 1.5);
+        return;
+      }
+      if (!CAN_MOVE.includes(self[N.anim])) return;
+      let man = null, best = 260;
+      for (const d of defenders) {
+        if (d[N.tackling] > 0 || !CAN_MOVE.includes(d[N.anim]) || f.depthOf(d) > f.depthOf(rb) + 5) continue;    // the runner is already past him
+        const run = Math.hypot(d.x - self.x, d.y - self.y), threat = Math.hypot(d.x - rb.x, d.y - rb.y);
+        if (threat > 130 && run > 45) continue;                                 // no danger yet: stay with the runner
+        const cost = run * 0.5 + threat;
+        if (cost < best) { man = d; best = cost; }
+      }
+      if (!man) { run(self, { x: rb.x + dir * 50, y: rb.y + clamp(f.depthOf(rb) > 0 ? hole.y - rb.y : 0, -30, 30) }, 1); return; }
+      const gap = Math.hypot(man.x - self.x, man.y - self.y);
+      if (gap < LEAD_REACH && !lead.hit && setAnim) { flatten(man); return; }
+      const ahead = Math.min(gap / 5, 12);
+      const early = f.depthOf(rb) - f.depthOf(self) > LEASH && gap > 50;       // too far in front: let the runner catch up
+      run(self, { x: man.x + man[N.hspeed] * ahead, y: man.y + man[N.vspeed] * ahead }, early ? 0.5 : LEAD_SPEED);
+    }
+
+    // Open a hole on the running path: drive each man forward and off to his side of it.
+    function runBlock(self, rb) {
+      const f = field(), dir = inst(controllerId)[N.drivedir];
+      if (!hole) openHole(rb);
+      stats.runBlocks++;
+      stats.pathPoints = path.length;
+      brace(self, performance.now() - handoffAt < RUN_HOLD);
+      self[N.my_route] = NO_ROUTE;
+      if (self[N.anim] === ANIM_ENGAGED && self[N.tackling] > 0) {
+        const d = inst(self[N.tackling]), side = d.y >= hole.y ? 1 : -1;
+        const inHole = Math.abs(d.y - hole.y) < HOLE;
+        const to = { x: d.x + dir * (inHole ? 8 : 20), y: clamp(hole.y + side * (HOLE + 12), 125, 475) };
+        slide(d, to, RUN_PUSH);
+        slide(self, { x: d.x - dir * 6, y: d.y - side * 8 }, RUN_PUSH * 1.5);   // stay between him and the hole
+        return;
+      }
+      if (!CAN_MOVE.includes(self[N.anim])) return;
+      // Take the free defender who is most in the way: near the hole and near this blocker.
+      let man = null, best = 160;
+      for (const d of defenders) {
+        if (d[N.tackling] > 0 || !CAN_MOVE.includes(d[N.anim]) || f.depthOf(d) > f.depthOf(self) + 10) continue;
+        const cost = Math.hypot(d.x - self.x, d.y - self.y) + Math.abs(d.y - hole.y);
+        if (cost < best) { man = d; best = cost; }
+      }
+      if (man) {
+        const side = man.y >= hole.y ? 1 : -1;
+        run(self, { x: man.x, y: man.y - side * 8 }, 1);                        // hit him from the hole side
+      } else run(self, { x: self.x + dir * 40, y: self.y }, 1);
+    }
+
+    // Field position from the offense's view: depth behind the line, width from the center.
+    function field() {
+      const game = inst(controllerId), dir = game[N.drivedir], x0 = game[N.x_scrim], y0 = game[N.y_scrim];
+      return {
+        depthOf: (p) => (x0 - p.x) * dir,
+        point: (depth, width) => ({ x: x0 - dir * depth, y: clamp(y0 + width, 125, 475) }),
+      };
+    }
+
+    function run(self, target, force) {
+      self[N.jdir] = Math.atan2(self.y - target.y, target.x - self.x) * 180 / Math.PI;
+      self[N.jforce] = force;
+    }
+    function slide(p, target, speed) {
+      const dx = target.x - p.x, dy = target.y - p.y, d = Math.hypot(dx, dy);
+      if (d < 0.01) return;
+      const step = Math.min(speed, d) / d;
+      p.x += dx * step;
+      p.y += dy * step;
+    }
+
+    // Hits add up in tacklecount until the player is knocked down. Far below zero, he stays up.
+    function brace(p, on) {
+      if (on) p[N.tacklecount] = -100000;
+      else if (p[N.tacklecount] < 0) p[N.tacklecount] = 0;
+    }
+
+    // Outside rushers run a wide arc and turn the corner at the QB's depth.
+    const sevenOnSeven = () => { const p = window.__brb && window.__brb.practice; return p && p.active && p.defense === SEVEN; };
+    function rush(self) {
+      const side = self[N.position] === POS_LINE_RUSHER && EDGE_SIDE[self[N.inum]];
+      const qb = passer();
+      if (qb) armUp(qb);
+      if (qb || runner()) defenders.add(self);
+      if (qb && sevenOnSeven()) {                  // only a blitzer may cross the line until the ball is gone
+        const f = field();
+        if (window.__brb.practice.blitzers.has(self)) {
+          if (!CAN_MOVE.includes(self[N.anim])) return;
+          const past = beaten.get(self);           // the center he got away from: run around him first
+          if (past && f.depthOf(self) < f.depthOf(past) + 6) {
+            const side = self.y >= past.y ? 1 : -1;
+            run(self, { x: past.x + (qb.x - past.x) * 0.15, y: past.y + side * 24 }, FREE_SPEED);
+          } else run(self, qb, past ? FREE_SPEED : BLITZ_SPEED);
+        } else if (f.depthOf(self) > 0) { self.x = f.point(0, 0).x; self[N.hspeed] = 0; }
+        return;
+      }
+      if (!qb || !on('pocket')) { if (side) brace(self, false); return; }
+      if (!side) return;
+      edges[side] = self;
+      if (!CAN_MOVE.includes(self[N.anim])) return;
+      const f = field(), depth = f.depthOf(self);
+      if (depth < f.depthOf(qb) - CORNER) run(self, f.point(depth + 22, side * EDGE_RUSH_WIDTH), 1);
+    }
+
+    // Near a sideline the game steers a receiver at a point on the goal line, so once he is past it he
+    // turns and runs back toward the QB. During a pass, move that point to the back of the end zone.
+    const moved = new Map();     // player -> his real goal line
+    function aimPastGoal(self) {
+      const ball = inst(window.global[N.master_ball]), state = ball[N.state];
+      if (!on('longThrow') || (state !== BALL_WITH_QB && state !== 3)) {
+        for (const [player, goal] of moved) player[N.goalline_attack] = goal;
+        moved.clear();
+        return;
+      }
+      if (moved.has(self) || self[N.position] === POS_QB) return;
+      const goal = self[N.goalline_attack];
+      moved.set(self, goal);
+      self[N.goalline_attack] = goal > 1300 ? goal + END_ZONE : goal - END_ZONE;
+    }
+
+    // When a route runs out, the game turns a receiver back to the QB once he is past the range of a normal
+    // throw. Let him use the longer range: after a deep route he keeps his heading until he is as far as
+    // the QB can throw, or deep in the end zone. After a short one he waits where he is.
+    const heading = new WeakMap();   // receiver -> the direction he runs once his route is done
+    const drawn = new WeakMap();     // receiver -> how his route was drawn: the way its arrow points, or DOT if he stops there
+    const DOT = 999;
+    const landing = new RegExp(`(\\d+)\\s*\\)\\.${N.bounce_x}\\b`).exec(aimSource);   // the object marking where a pass lands
+    if (!landing) console.warn('[brb] landing spot not found, receivers may stop early');
+    let reach = 0;                   // the QB's longest throw this play
+    // How far his best throw goes with the options and badges that are on right now.
+    function longest(qb) {
+      const { base } = qb.__brbThrow;
+      return carry(base * (weather.long() ? powerBoost(base) : 1) * weather.arm() * 100);
+    }
+    function runDeep(self) {
+      if (self[N.position] !== 3 && self[N.position] !== 4) return;
+      if (!CAN_MOVE.includes(self[N.anim])) return;
+      if (hasRoute(self)) {
+        if (!drawn.has(self) || self[N.my_route_point] <= 1) drawn.set(self, self[N.my_route_end_dir]);   // the game changes it near a sideline
+        const arrow = drawn.get(self);
+        heading.set(self, arrow === DOT ? self[N.jdir] : arrow);
+        return;
+      }
+      const ball = inst(window.global[N.master_ball]), inAir = ball[N.state] === 3, qb = passer();
+      const dir = inst(controllerId)[N.drivedir];
+      if (qb && qb.__brbThrow) reach = longest(qb);
+      if (drawn.get(self) === DOT && qb && !inAir) {             // a hitch, curl or comeback: he stays where it ends
+        self[N.my_route_end_dir] = DOT;
+        if (self[N.jforce] === 1 || on('longThrow')) self[N.jforce] = 0;
+        return;
+      }
+      if (!on('longThrow')) {        // the game's own way, but nobody runs on past what this QB can throw
+        if (qb && reach && Math.hypot(self.x - qb.x, self.y - qb.y) >= reach && (self.x - qb.x) * dir > 0) self[N.jforce] = 0;
+        return;
+      }
+      if (inAir ? !landing || self[N.bouncedist] < 100 : !qb) return;      // close to the ball the game takes him to it
+      const deep = heading.has(self) && drawn.get(self) !== DOT && (DEEP_ROUTES.includes(self[N.my_route_name])
+        || Math.cos(heading.get(self) * Math.PI / 180) * dir > 0.95);   // or he was running straight upfield
+      const range = inAir ? (inst(Number(landing[1]))[N.bounce_x] - self.x) * dir : reach - Math.hypot(self.x - qb.x, self.y - qb.y);
+      const end = self[N.my_route_end_dir];                    // set near a sideline, where he runs on upfield
+      if (range <= 0) { if (deep || end !== 999) self[N.jforce] = 0; return; }
+      if (!deep) {
+        if (inAir || self[N.jforce] !== 0.1) return;           // 0.1 is the game walking him back
+        self[N.jforce] = end === 999 ? 0 : 1;
+        if (end !== 999) self[N.jdir] = end;
+        return;
+      }
+      const goal = self[N.goalline_attack];                    // already moved into the end zone
+      if ((self.x - goal) * dir >= 0) { self[N.jforce] = 0; return; }
+      const upfield = dir > 0 ? 0 : 180, was = heading.get(self);
+      const across = -Math.sin(was * Math.PI / 180);           // which way he drifts: 1 = down the screen
+      const post = self[N.my_route_name] === 'route_post';
+      const bend = self.y + across * 40 < 150 || self.y + across * 40 > 450   // room left before the sideline
+        || (post && (self.y - 300) * across >= 0);             // a post straightens out in the middle
+      if (bend) heading.set(self, upfield);
+      self[N.jdir] = heading.get(self);
+      self[N.jforce] = 1;
+    }
+
+    // 7 on 7: the blitzer breaks the block. Both men run again, and can't lock up again for a while.
+    const beaten = new WeakMap();    // blitzer -> the center he got away from
+    let grip = null;                 // the block going on: { rusher, at, time }
+    const setAnim = Object.keys(window).find((k) => {
+      const fn = read(window, k);
+      return typeof fn === 'function' && fn.length === 3 && new RegExp(`^function[^{]*[\\s{]*\\w+\\.${N.anim} = \\w+;`).test(source(fn));
+    });
+    if (!setAnim || !N.tackle_time) console.warn('[brb] blocks can not be broken: the game decides how long the center holds a blitzer');
+    // The game drops a block as soon as either man has a route, drifts away, or is flattened, so run this one here.
+    function lock(self, rusher, spot) {
+      const now = performance.now();
+      if (!grip || grip.rusher !== rusher) grip = { rusher, until: now + BLOCK_MIN + Math.random() * (BLOCK_MAX - BLOCK_MIN) };
+      const over = now > grip.until;
+      for (const [p, other] of [[self, rusher], [rusher, self]]) {
+        brace(p, !over || p === rusher);           // he stays on his feet when he breaks free
+        p[N.my_route] = NO_ROUTE;
+        p[N.hspeed] = p[N.vspeed] = 0;
+        if (over) {
+          p[N.collsize] = 0;                       // or the game locks them up again at once
+          window[setAnim](p, p, 2);
+        } else if (p[N.anim] !== ANIM_ENGAGED || p[N.tackling] !== other.id) {
+          p[N.tackling] = other.id;
+          p[N.tackle_time] = now;
+          window[setAnim](p, other, ANIM_ENGAGED);
+        }
+      }
+      if (over) { beaten.set(rusher, self); grip = null; return; }
+      slide(self, spot, RIDE_SPEED);
+      if (Math.hypot(rusher.x - self.x, rusher.y - self.y) > 8) slide(rusher, self, RIDE_SPEED * 3);
+      else slide(rusher, spot, RIDE_SPEED / 2);
+    }
+
+    const quickest = (...positions) => Math.max(0, ...[...defenders].filter((d) => positions.includes(Number(d[N.position]))).map((d) => d[N.my_accel]));
+
+    function block(self) {
+      const thrower = passer();
+      if (thrower) armUp(thrower);                 // here too: with no defense there are no rushers to do it
+      aimPastGoal(self);
+      hooks.safe(() => legend.receiver(self));
+      runDeep(self);
+      if (self.brbBadges) badges.tick(self, field().depthOf(self), runner(), field().depthOf, quickest);
+      if (self[N.position] === POS_RB && !runner()) notePath(self);
+      if (self[N.position] !== POS_BLOCKER) return;
+      const lead = !sevenOnSeven() && self.brbLead, slot = SLOTS[self[N.inum]] || (lead && ['tightEnd', 1]), qb = passer();
+      if (!slot) return;
+      const rb = runner();
+      if (lead && rb) { leadBlock(self, rb); return; }
+      if (lead && lead.run && qb && elapsed < LEAD_WAIT) return;                // on his way to the hole
+      if (rb) { brace(self, false); if (on('runBlock')) runBlock(self, rb); return; }
+      const seven = sevenOnSeven();                // here the center blocks alone, with or without the pocket option
+      if (!on('pocket') && !seven) { brace(self, false); return; }
+      // Split out wide he blocks for a screen, the game's own way.
+      if (slot[0] === 'tightEnd' && Math.abs(self[N.my_route_starty] - inst(controllerId)[N.y_scrim]) > 85) { brace(self, false); return; }
+      const time = legend.active() ? LEGEND_HOLD : HOLD_TIME, wall = badges.has(self, 'wall');
+      const holding = !!qb && elapsed < time + (wall ? 2500 : 0);
+      if (wall && holding && elapsed > time && self[N.anim] === ANIM_ENGAGED) badges.helped(self, 'wall');
+      brace(self, holding);
+      if (!qb) return;
+      const [role] = slot;
+      const start = self[N.my_route_starty] - inst(controllerId)[N.y_scrim];
+      const side = role === 'tightEnd' ? Math.sign(start) || slot[1] : slot[1];   // tight ends can line up on either side
+      const outside = role === 'tackle' || role === 'tightEnd';
+      const f = field(), spot = f.point(POCKET[role].depth, side * POCKET[role].width);
+      self[N.my_route] = NO_ROUTE;                 // blocking tight ends have a short route that breaks their block
+
+      if (seven && setAnim && N.tackle_time) {
+        const { blitzers } = window.__brb.practice;
+        if (grip && !blitzers.has(grip.rusher)) grip = null;   // a new play
+        const near = (d) => !beaten.has(d) && CAN_MOVE.concat(ANIM_ENGAGED).includes(d[N.anim]) && Math.hypot(d.x - self.x, d.y - self.y) < CONTACT;
+        const rusher = grip ? grip.rusher : [...blitzers].find(near);
+        if (rusher) { lock(self, rusher, spot); return; }
+      }
+      if (self[N.anim] === ANIM_ENGAGED && self[N.tackling] > 0) {
+        const rusher = inst(self[N.tackling]);
+        if (!outside) {                            // inside: anchor. Give no ground, push back to the spot
+          slide(self, spot, RIDE_SPEED);
+          slide(rusher, spot, RIDE_SPEED / 2);
+          return;
+        }
+        // Outside: stay on his inside shoulder and ride him upfield, past the QB.
+        brace(rusher, holding);
+        slide(self, f.point(RIDE.depth, side * RIDE.width), RIDE_SPEED);
+        slide(rusher, { x: self.x, y: self.y + side * 9 }, RIDE_SPEED * 2);
+        return;
+      }
+      if (!CAN_MOVE.includes(self[N.anim])) return;
+
+      // A tackle's first job is the edge rusher on his side. Otherwise take the closest man who is up and unblocked,
+      // near the line, and for the outside blockers on their own side.
+      const free = (d) => d && !(d[N.tackling] > 0) && CAN_MOVE.includes(d[N.anim]);
+      const gapTo = (d) => Math.hypot(d.x - self.x, d.y - self.y);
+      const center = f.point(0, 0).y;
+      let rusher = role === 'tackle' && free(edges[side]) ? edges[side] : null;
+      if (!rusher || gapTo(rusher) > OUTSIDE_RANGE) {
+        rusher = null;
+        for (const d of defenders) {
+          if (!free(d) || f.depthOf(d) < -25 || (outside && (d.y - center) * side < 8)) continue;
+          if (!rusher || gapTo(d) < gapTo(rusher)) rusher = d;
+        }
+      }
+      if (seven) {                                 // go and meet the closest blitzer, wherever he comes from
+        rusher = null;
+        for (const d of window.__brb.practice.blitzers) if (free(d) && !beaten.has(d) && (!rusher || gapTo(d) < gapTo(rusher))) rusher = d;
+      }
+      const gap = rusher ? gapTo(rusher) : Infinity;
+      if (seven ? rusher : gap < (outside ? OUTSIDE_RANGE : INSIDE_RANGE)) {
+        // Get between him and the QB. Chasing him directly lets him run past.
+        const qx = qb.x - rusher.x, qy = qb.y - rusher.y, toQb = Math.hypot(qx, qy) || 1;
+        if (seven && f.depthOf(rusher) < 0) {      // still coming: wait where his path crosses the pocket
+          const part = clamp((spot.x - rusher.x) / (qx || 1), 0, 1);
+          const wait = { x: spot.x, y: rusher.y + qy * part }, far = Math.hypot(wait.x - self.x, wait.y - self.y);
+          run(self, wait, far < 2 ? 0 : clamp(far / 10, 0.3, 1));
+          return;
+        }
+        const lead = Math.min(outside || seven ? 14 : 5, gap * 0.6, toQb) / toQb;
+        run(self, { x: rusher.x + qx * lead, y: rusher.y + qy * lead }, 1);
+        return;
+      }
+      const distance = Math.hypot(spot.x - self.x, spot.y - self.y);
+      run(self, spot, distance < 2 ? 0 : clamp(distance / 15, 0.2, 1));
+    }
+
+    // The game moves the ball from the line to the quarterback's hands in one step, as he starts to aim. In practice, where the
+    // line may be empty, show it fly back from the center.
+    function installSnap() {
+      const holdKey = Object.keys(window).find((k) => {        // keeps the ball on whoever carries it
+        const fn = read(window, k);
+        return typeof fn === 'function' && fn.length === 2 && source(fn).includes(`.${N.height} = 36`);
+      });
+      if (!holdKey) { console.warn('[brb] snap not found: the ball starts with the quarterback'); return; }
+      after(holdKey, (ball) => {
+        const practice = window.__brb && window.__brb.practice, state = ball[N.state], game = inst(controllerId);
+        if (!practice || !practice.active || game[N.kicking] || state !== BALL_WITH_QB) return;
+        if (!practice.snapAt) practice.snapAt = performance.now();
+        const t = (performance.now() - practice.snapAt) / SNAP_TIME;
+        if (t >= 1) return;
+        ball.x = game[N.x_scrim] + (ball.x - game[N.x_scrim]) * t;
+        ball.y = game[N.y_scrim] + (ball.y - game[N.y_scrim]) * t;
+        ball[N.height] = 2 + (ball[N.height] - 2) * t;
+      });
+    }
+
+    let warned = false;
+    function after(key, change) {
+      const original = window[key];
+      window[key] = function (self) {
+        const result = original.apply(this, arguments);
+        try { change(self); } catch (e) { if (!warned) { warned = true; console.warn('[brb] error, normal behavior used', e); } }
+        return result;
+      };
+    }
+    after(aimKey, block);
+    const team = findTeam(N), hooks = gameHooks(N, inst, controllerId, findGameFunctions(N));      // before anything is wrapped
+    installPractice(N, inst, controllerId);
+    installReplay(N, inst, controllerId);
+    installPlaybook(N, inst, controllerId, touch, installOneOfEach(N));
+    installMyPlays(N, inst, controllerId, team);
+    badges = installBadges(N, inst, hooks, team);
+    legend = installLegend(N, hooks, team);
+    weather = installWeather(N, hooks, team, badges);
+    installCheats(N, hooks, team, badges.six);
+    installBonusCredits(N, hooks, legend);
+    installClutch(N, hooks);
+    installReceiverRushing(N, hooks, team);
+    installOneHand(N, hooks);
+    installCatching(N, inst, hooks, legend, badges, weather);
+    installSnap();
+    after(rushKey, (self) => { rush(self); hooks.safe(() => legend.cover(self)); });
+    if (carryKey) after(carryKey, (self) => { aimPastGoal(self); hooks.safe(() => legend.chase(self)); if (runner()) block(self); });
+    else console.warn('[brb] ball-carrier movement function not found: run blocking is off');
+    log('installed');
+  }
+
+
+  // The game's own functions behind LEGEND, WEATHER and BADGES, found by what they do before the mod wraps any of them.
+  function findGameFunctions(N) {
+    const g = {};
+    const from = (name, s, pattern) => { if (!g[name]) { const m = pattern.exec(s); if (m) g[name] = m[1]; } };
+    for (const k of Object.keys(window)) {
+      const fn = read(window, k);
+      if (typeof fn !== 'function') continue;
+      const s = source(fn);
+      if (s.includes('"catch radius fail"')) g.catching = k;                        // (player, other): can he catch it now
+      if (s.includes('"strenth"')) g.setUpPlayer = k;                               // (player, other): his ratings for this play
+      if (s.includes('"s_update_commentary: "')) g.drive = k;                       // (match, other): one step of a drive you don't play
+      if (s.includes('"Verify team data..."')) g.save = k;                         // writes the career
+      from('set', s, /(\w+)\(\w+, "skill_points", 0\)/);                              // (record, name, value)
+      if (fn.length === 3 && s.includes('"s_get_player_potential = "')) g.spotted = k;                // (self, other, coach): his players' potential goes up
+      if (fn.length === 3 && s.includes('"flash_time"') && /"strength", 10\)/.test(s)) g.tidyPlayer = k;   // (self, other, record): checks a loaded player
+      if (s.includes('"msg_QB_aging"')) g.aging = k;                                // a new season: everyone is a year older
+      if (fn.length === 3 && s.includes('"max_stamina"') && /return \w+\(round\(/.test(s)) g.potentialStars = k;   // (self, other, record), in half stars
+      if (fn.length === 3 && /return 10\b/.test(s)) for (const side of ['offense', 'defense']) {
+        if (new RegExp(`\\(\\w+, "${side}", \\w+\\)`).test(s)) g[`${side}Stars`] = k;                // (self, other, team): its rating
+      }
+      if (s.includes('"s_update_stats"')) g.gameOver = k;                           // counts the game for your roster
+      if (fn.length === 3 && s.includes(`.${N.velocity}`) && s.includes('0.9995')) g.fly = k;       // (ball, other, preview): one tick in the air
+      if (s.includes('"ui_stat_fga"')) {                                            // writes one column of a player's stats
+        from('newList', s, new RegExp(`\\.${N.lines} = (\\w+)\\(\\)`));
+        from('shownKey', s, /\)\.(\w+) = false;/);                                       // the switch that hides a button
+        from('addRow', s, new RegExp(`(\\w+)\\(\\w+\\.${N.lines}, yyfplus`));
+      }
+      const label = new RegExp(`(\\d+)\\)\\.${N.text} = \\w+\\(\\w+, \\w+, "ui_Difficulty4"\\)`).exec(s);
+      if (label) { g.showOptions = k; g.levelText = Number(label[1]); }             // writes the options screen's buttons
+      from('words', s, /(\w+)\(\w+,\s*\w+,\s*"ui_Extreme"\)/);                                             // (self, other, key): a line of the game's text
+      const tip = />>> Tipped: low"\);\s*(\w+)\(\w+, \w+\);\s*(\w+)\(\w+, \w+, false\)/.exec(s);
+      if (tip) { g.tipped = k; [, g.bump, g.drop] = tip; }                          // broken up? and what happens when it is
+      const weather = /(\w+)\(0,\s*0,\s*"Weather",\s*(\d+)\)/.exec(s);
+      if (weather) { g.create = weather[1]; g.weatherId = Number(weather[2]); }     // (x, y, layer, object)
+      if (fn.length === 3 && new RegExp(`^function[^{]*[\\s{]*\\w+\\.${N.anim} = \\w+;`).test(s)) g.setAnim = k;   // (player, other, number)
+      from('rating', s, new RegExp(`(\\w+)\\(\\w+,\\s*\\w+,\\s*\\w+\\.${N.pmap},\\s*"strenth"\\)`));             // (self, other, record, name)
+      from('arc', s, new RegExp(`\\(\\w+,\\s*\\w+,\\s*(\\d+)\\)\\.${N.bounce_x}\\b`));                          // the object that draws a throw's path
+      from('gameId', s, new RegExp(`\\(\\w+,\\s*\\w+,\\s*(\\d+)\\)\\.${N.op_difficulty}\\b`));
+      from('text', s, new RegExp(`\\.${N.pos_name};[\\s\\S]{0,600}?"attitude"[\\s\\S]{0,200}?(\\w+)\\(\\s*\\w+,\\s*\\w+,\\s*yyfplus\\([^;]*?, 12\\)`));   // (self, other, x, y, words): how the ball carrier's name is written
+      const wide = fn.length === 3 && /return yyfdivide\(\s*\w+\((\w+)\(\w+\)\),\s*4\s*\)/.exec(s);
+      if (wide) (g.measures = g.measures || []).push(k);                            // (self, other, words): how wide, and how tall
+      from('at', s, new RegExp(`(\\w+)\\(\\w+\\.${N.roster},\\s*\\w+\\)`));                                // (list, index)
+    }
+    return g;
+  }
+
+  // The game's own names these features use, on top of the ones everything else needs.
+  const RULE_NAMES = [
+    'pmap', 'op_difficulty', 'my_accel', 'my_tackle_limit', 'stiff_arm', 'strength', 'skill', 'balldist', 'nearest_opp', 'comm_stage', 'comm_gain',
+    'possession', 'human_team', 'team_offense', 'team_defense', 'wind', 'wind_dir', 'type', 'velocity', 'direc', 'stamina', 'my_kick_skill', 'my_kick_power',
+    'is_dead', 'bounce_y', 'draw_arc', 'potential', 'percent', 'sprite_width', 'sprite_height', 'stafflist', 'roster', 'player_profile', 'year', 'text', 'pos_name', 'my_replay',
+  ];
+
+  // What the three features share: hooks that run after the game's own function, and never break it.
+  function gameHooks(N, inst, controllerId, g) {
+    const lost = ['catching', 'setUpPlayer', 'drive', 'gameOver', 'fly', 'tipped', 'create', 'setAnim', 'rating', 'gameId', 'at'].filter((name) => !g[name]);
+    const unnamed = RULE_NAMES.filter((name) => typeof N[name] !== 'string');
+    if (unnamed.length) for (const name of Object.keys(g)) delete g[name];                       // hook nothing
+    lost.push(...unnamed);
+    if (lost.length) console.warn('[brb] game functions not found, some of LEGEND, WEATHER and BADGES is off:', lost.join(', '));
+    let warned = false, sky = null, skyAt = -1000;
+    const safe = (fn, fallback) => {
+      try { return fn(); } catch (e) { if (!warned) { warned = true; console.warn('[brb] game rules error, using the game\'s own', e); } return fallback; }
+    };
+    return {
+      ...g,
+      safe,
+      inst,
+      after(key, change) {
+        const original = key && window[key];
+        if (!original) return;
+        window[key] = function (self) {
+          const result = original.apply(this, arguments);
+          safe(() => change(self, arguments));
+          return result;
+        };
+      },
+      // Everyone on your team, as the game's own records.
+      team: () => {
+        const game = inst(Number(g.gameId)), out = [];
+        if (!game || !(game[N.roster] >= 0)) return out;
+        for (let i = 0; i < 40; i++) {
+          let map;
+          try { map = window[g.at](game[N.roster], i); } catch (e) { break; }
+          if (map === undefined || map === null || map < 0) break;
+          out.push(map);
+        }
+        return out;
+      },
+      match: () => { try { return inst(controllerId); } catch (e) { return null; } },          // null outside a match
+      game: () => { try { return inst(Number(g.gameId)); } catch (e) { return null; } },
+      // null on a clear day. Asking for something that isn't there is slow, and aiming asks hundreds of times a frame, so
+      // the answer is kept for a moment. now: look again, for the code that has just made it.
+      weather: (now) => {
+        const time = performance.now();
+        if (now || time - skyAt > 250) { skyAt = time; try { sky = inst(g.weatherId) || null; } catch (e) { sky = null; } }
+        return sky;
+      },
+      ball: () => { const id = window.global[N.master_ball]; return id > 0 ? inst(id) : null; },
+      mine: (p) => p[N.offense] !== false && p[N.pmap] >= 0,                                   // one of your own players, on offense
+    };
+  }
+  // A bug in the game: with one healthy tight end it can line him up in both tight end spots. Always on.
+  // He keeps the spot that runs a route, and the other spot goes to a player with no name, like any empty spot.
+  function installOneOfEach(N) {
+    const key = Object.keys(window).find((k) => {
+      const fn = read(window, k);
+      return typeof fn === 'function' && fn.length === 2 && source(fn).includes('"strenth"');
+    });                                    // gives each player on the field his name and ratings
+    const original = key && window[key];
+    const [, pick] = (key && new RegExp(`\\.${N.pmap} = (\\w+)\\(\\w+,\\s*\\w+,\\s*10,\\s*1\\)`).exec(source(original))) || [];   // finds him on the roster
+    if (!pick || !N.pos_name) { console.warn('[brb] roster not found: an only tight end can line up twice'); return key; }
+    let lined = [];                        // the offense so far this play: { p, position, other }
+    window[key] = function (p, other) {
+      const position = p[N.position];
+      const result = original.apply(this, arguments);
+      try {
+        if (p[N.offense] === false) return result;
+        if (p[N.inum] === 1) lined = [];
+        const twin = p[N.pmap] >= 0 && lined.find((l) => l.p !== p && l.p[N.pmap] === p[N.pmap]);
+        lined.push({ p, position, other });
+        if (twin) nobody(twin.p[N.te_blocking] && !p[N.te_blocking] ? twin : lined[lined.length - 1]);
+      } catch (e) { console.warn('[brb] could not check for a player lined up twice', e); }
+      return result;
+    };
+    return key;                            // for the playbook, which changes the same function
+    function nobody({ p, position, other }) {
+      const now = p[N.position], real = window[pick];
+      window[pick] = () => -4;             // the game's "nobody"
+      try {
+        p[N.pos_name] = p[N.pos_name2] = p[N.pos_name3] = '';
+        p[N.position] = position;
+        original(p, other);
+      } finally { window[pick] = real; p[N.position] = now; }
+    }
+  }
+
+  // More plays. The game has no playbook: it puts the back, two tight ends and two receivers in fixed places and
+  // gives each a random route. This lines the same five up in real formations and draws them designed routes.
+  //
+  // To add a route, a formation or a play, edit the lists below.
+  //
+  // A route is a list of points from where the player starts: [yards upfield, distance across].
+  // Across is in game pixels: + goes toward the middle of the field, - toward his sideline (7 = about a yard).
+  // He keeps running the way the last leg points, unless it comes back toward the QB: then he stops there.
+  const ROUTES = {
+    // the route tree
+    flat: [[1.5, -34], [2.5, -64]],     slant: [[3, 0], [7, 80]],           quickout: [[4, 0], [4, -34]],
+    hitch: [[6, 0], [4.5, 18]],         curl: [[11, 0], [8.5, 22]],         comeback: [[13, 0], [10.5, -26]],
+    out: [[8, 0], [8, -34]],            dig: [[10, 0], [10, 34]],           go: [[11, 0], [14, 0]],
+    post: [[9, 0], [14, 42]],           corner: [[9, 0], [14, -42]],
+    drag: [[1.5, 0], [3, 40], [3.5, 120]], cross: [[5, 0], [10, 70], [12, 140]],
+    bubble: [[-1.5, -22], [-1, -58]],
+    // out of the backfield
+    swing: [[0.5, -46], [4, -82]],      wheel: [[1, -52], [4.5, -84], [16, -90]], check: [[8.5, -8], [7.5, -4]],
+    // runs: the back follows these before the handoff, and the line opens the hole they point at
+    dive: [[7, 0], [9, 0]],             offtackle: [[2.5, -22], [8, -40]],  sweep: [[1.5, -46], [8, -74]],
+    stretch: [[2, 40], [8, 95]],        // starts beside the QB and crosses to the other side
+    // blockers
+    block: [[1.6, 0]],                  lead: [[4, 0], [5.5, 0]],           leadout: [[2, -20], [5.5, -36]],
+  };
+  const BLOCKS = ['block', 'lead', 'leadout'];
+  const DEEP = { go: 'streak', wheel: 'streak', post: 'post', corner: 'corner' };   // so receivers use the longer throwing range
+
+  // Where each man starts: [distance behind the line, distance from the center], + on the strong side, which is
+  // picked at random. RB is the running back, TE1 and TE2 the tight ends, WR1 and WR2 the receivers.
+  //   under: the QB starts under center and drops back    ball: he can take a handoff too    out: the RB plays receiver
+  //   heavy: more likely when a yard or two is needed     wide: more likely when a lot is
+  // A play gives the routes in this order: RB, TE1, TE2, WR1, WR2.
+  const FORMATIONS = {
+    doubles: { RB: [100, -34], TE1: [30, 82], TE2: [30, -82], WR1: [22, -135], WR2: [22, 135], plays: {
+      'four verticals': 'check go go go go',
+      'smash': 'check corner corner hitch hitch',
+      'mesh': 'swing drag drag post go',
+      'curl flat': 'check flat flat curl curl',
+      'slant flat': 'check flat flat slant slant',
+      'outs': 'check out out go go',
+      'dig': 'swing dig go dig go' } },
+    trips: { wide: true, RB: [100, -34], TE1: [30, 74], TE2: [30, 108], WR1: [22, -132], WR2: [22, 146], plays: {
+      'flood': 'check flat out post go',
+      'stick': 'swing hitch quickout slant go',
+      'levels': 'check drag dig go curl',
+      'y cross': 'check cross go dig go',
+      'trips slants': 'swing slant slant go slant',
+      'bubble screen': 'check hitch bubble go block' } },
+    bunch: { RB: [100, -34], TE1: [36, 78], TE2: [16, 94], WR1: [22, -132], WR2: [36, 110], plays: {
+      'bunch flood': 'check flat out post go',
+      'bunch mesh': 'swing drag corner dig flat',
+      'bunch spot': 'check flat corner slant hitch',
+      'bunch cross': 'check cross go curl out',
+      'bunch sweep': 'stretch block block slant go' } },
+    stack: { RB: [100, 34], TE1: [40, 108], TE2: [40, -108], WR1: [18, -112], WR2: [18, 112], plays: {
+      'stack verts': 'check out out go go',
+      'stack slants': 'check flat flat slant slant',
+      'stack smash': 'check corner corner hitch hitch',
+      'stack cross': 'swing drag dig go post' } },
+    'empty trips': { wide: true, RB: [30, -92], out: true, TE1: [28, 72], TE2: [30, 108], WR1: [22, -140], WR2: [22, 146], plays: {
+      'empty stick': 'slant hitch quickout go go',
+      'empty flood': 'drag flat out go go',
+      'empty verts': 'hitch cross go go go',
+      'empty curls': 'flat hitch flat curl curl' } },
+    'empty wide back': { wide: true, RB: [22, -146], out: true, TE1: [30, 80], TE2: [14, 60], WR1: [30, -98], WR2: [22, 138], plays: {
+      'back go': 'go go drag out curl',
+      'back slant': 'slant out drag flat go',
+      'back hitch': 'hitch out drag corner go' } },
+    ace: { under: true, RB: [135, 0], TE1: [12, 60], TE2: [12, -60], WR1: [22, -138], WR2: [22, 138], plays: {
+      'te seams': 'check go go comeback comeback',
+      'te outs': 'check out out go go',
+      'te cross': 'swing cross drag go post',
+      'inside run': 'dive block block slant hitch',
+      'play action': 'dive go drag post curl' } },
+    'wing twins': { under: true, RB: [135, 0], TE1: [12, 60], TE2: [34, 78], WR1: [22, -138], WR2: [30, -98], plays: {
+      'power sweep': 'sweep block block go slant',
+      'twins smash': 'check block flat hitch corner',
+      'twins slant': 'check go flat slant flat',
+      'twins post': 'offtackle block drag post out' } },
+    'i formation': { under: true, heavy: true, RB: [140, 0], TE1: [78, 16], TE2: [12, 60], WR1: [22, -135], WR2: [22, 135], plays: {
+      'iso': 'dive lead block slant hitch',
+      'power': 'offtackle leadout block go curl',
+      'fullback flat': 'dive flat drag go comeback',
+      'pa cross': 'dive flat cross go dig' } },
+    'heavy wing': { under: true, heavy: true, RB: [135, 0], TE1: [12, 46], TE2: [30, 62], WR1: [22, -130], WR2: [26, -58], plays: {
+      'jumbo power': 'offtackle block leadout slant block',
+      'te flat': 'dive block flat go drag',
+      'te seam': 'dive go block curl flat' } },
+    'split backs': { RB: [100, -36], TE1: [100, 36], ball: 'TE1', TE2: [12, 60], WR1: [22, -135], WR2: [22, 138], plays: {
+      'split lead': 'stretch leadout block slant go',
+      'split slants': 'check flat hitch slant slant',
+      'split cross': 'swing check cross go dig',
+      'split curls': 'check flat go curl curl' } },
+    'receiver back': { RB: [100, -36], WR2: [100, 36], ball: 'WR2', TE1: [30, 84], TE2: [12, -60], WR1: [22, -138], plays: {
+      'slash wheel': 'check dig hitch go wheel',
+      'slash flat': 'check slant hitch curl flat',
+      'slash dive': 'dive block block go check' } },
+    'fullback gun': { RB: [100, -36], TE1: [68, 40], TE2: [30, -84], WR1: [22, -138], WR2: [22, 138], plays: {
+      'gun lead': 'stretch leadout hitch slant go',
+      'max protect': 'check block corner hitch go',
+      'gun flat': 'check flat go curl curl' } },
+  };
+  const FIVE = ['RB', 'TE1', 'TE2', 'WR1', 'WR2'], FIVE_NUMBERS = [2, 8, 9, 10, 11];
+  const MIX = [true, true, false, false];  // new and old plays, dealt out in a random order: always half and half
+  const LEFT = 132, RIGHT = 468;          // keep routes this side of the sidelines
+  const EDGE = 135, TACKLES = 60;         // nobody lines up more than this far from the middle of the field
+
+  // How far from the ball a man lines up, on side 1 or -1. The ball is often left or right of the middle of the
+  // field, so a line-up too wide for the short side closes up, keeping its spacing. middle is where the ball is.
+  function spread(f, width, side, middle) {
+    const way = Math.sign(width) * side, room = way > 0 ? 300 + EDGE - middle : middle - 300 + EDGE;
+    const widest = Math.max(...['RB', 'TE1', 'TE2', 'WR1', 'WR2'].map((job) => f[job][1] * Math.sign(width)));
+    if (Math.abs(width) <= TACKLES || widest <= room) return width * side;
+    return way * (TACKLES + (Math.abs(width) - TACKLES) * (room - TACKLES) / (widest - TACKLES));
+  }
+
+  function installPlaybook(N, inst, controllerId, touch, roster) {
+    const find = (n, ...parts) => Object.keys(window).find((k) => {
+      const fn = read(window, k);
+      return typeof fn === 'function' && fn.length === n && parts.every((part) => source(fn).includes(part));
+    });
+    const lineUp = find(2, '"route_fb_flat2"', `.${N.te_blocking}`);         // places one offensive player
+    const defend = find(2, `.${N.defensive_cover}`, '2320', `.${N.y_scrim}`, `.${N.inum}`);   // the same for the defense
+    const readers = findRouteReaders(N);
+    const line = lineUp ? source(window[lineUp]) : '';
+    const [, copy] = new RegExp(`\\.${N.my_route} = (\\w+)\\(\\d+\\)`).exec(line) || [];      // makes a new route
+    const at = readers ? source(window[readers.x]) : '';
+    const [, paths, list] = /= (\w+)\.(\w+)\[/.exec(at) || [], [, points] = /\.(\w+)\[\w+\]\.x\b/.exec(at) || [];
+    const lost = ['te_blocking', 'gamepractice', 'y_scrim', 'inum'].find((n) => typeof N[n] !== 'string');
+    if (lost || !lineUp || !roster || !copy || !paths || !points) { console.warn('[brb] could not set up the playbook', lost || ''); return; }
+
+    const all = Object.entries(FORMATIONS).flatMap(([formation, f]) => Object.entries(f.plays).map(([name, routes]) => ({ formation, f, name, routes: routes.split(' ') })));
+    for (const p of all) if (p.routes.length !== 5 || p.routes.some((r) => !ROUTES[r])) console.warn('[brb] check this play:', p.name);
+    const recent = [];
+    let play = null, deck = [];
+    // next: set to one of the plays above to call it. called: a play of the user's own (see 26-my-plays.js).
+    const book = { all, next: null, called: null, get play() { return play; }, formations: FORMATIONS, routes: ROUTES, jobs: FIVE, bend, spread, blocks: BLOCKS };
+    if (window.__brb) window.__brb.playbook = book;
+
+    // The turns of a route from y0, kept in bounds: [yards upfield, y].
+    function bend(y0, steps, inward) {
+      return steps.map(([up, across]) => [up, clamp(y0 + across * inward, Math.min(LEFT, y0), Math.max(RIGHT, y0))]);
+    }
+
+    function choose(match) {
+      if (book.called) {                   // drawn by the user: the better receiver and tight end get the first spot
+        const first = match[N.quarter] === 1 || match[N.quarter] === 4;
+        return { ...book.called, jobs: first ? { 2: 'RB', 10: 'TE1', 8: 'TE2', 9: 'WR1', 11: 'WR2' } : { 2: 'RB', 8: 'TE1', 10: 'TE2', 11: 'WR1', 9: 'WR2' } };
+      }
+      if (!on('plays')) return null;
+      if (!book.next) {
+        if (!deck.length) deck = [...MIX];
+        if (!deck.splice(Math.floor(Math.random() * deck.length), 1)[0]) return null;
+      }
+      const practice = window.__brb.practice, seven = practice.active && practice.defense === SEVEN;
+      const toGo = match[N.yards];
+      const options = all.filter((p) => !recent.includes(p) && !(seven && p.routes.some((r) => BLOCKS.includes(r))));
+      const weight = ({ f }) => (toGo <= 2 ? (f.heavy ? 4 : f.wide ? 0.5 : 1) : toGo >= 8 ? (f.heavy ? 0.4 : f.wide ? 1.5 : 1) : 1);
+      let pick = Math.random() * options.reduce((sum, p) => sum + weight(p), 0);
+      const chosen = book.next || options.find((p) => (pick -= weight(p)) < 0) || options[0];
+      book.next = null;
+      recent.push(chosen);
+      if (recent.length > 12) recent.shift();
+      // The strong side and which of the two tight ends and receivers does which job change from play to play.
+      // A lopsided line-up goes to the open side of the field.
+      const lean = FIVE.reduce((sum, job) => sum + chosen.f[job][1], 0), off = 300 - match[N.y_scrim];
+      const side = Math.abs(lean) > 60 && Math.abs(off) > 10 ? Math.sign(lean * off) : Math.random() < 0.5 ? 1 : -1, te = Math.random() < 0.5, wr = Math.random() < 0.5;
+      return { ...chosen, side, jobs: { 2: 'RB', 8: te ? 'TE1' : 'TE2', 10: te ? 'TE2' : 'TE1', 9: wr ? 'WR1' : 'WR2', 11: wr ? 'WR2' : 'WR1' } };
+    }
+
+    function draw(player, steps, inward, dir) {
+      const x0 = player[N.my_route_startx] = player.x, y0 = player[N.my_route_starty] = player.y;
+      let id = player[N.my_route];
+      if (!(id >= 0) || !window[paths][list][id]) id = player[N.my_route] = window[copy](0);
+      const route = window[paths][list][id][points], model = route[0];
+      const room = dir > 0 ? 2450 - x0 : x0 - 150;                    // to the back of the end zone
+      const squeeze = Math.min(1, room / (20 * Math.max(...steps.map(([up]) => up), 1)));
+      route.length = 0;
+      for (const [up, to] of [[0, y0], ...bend(y0, steps, inward)]) {
+        const y = to - y0;
+        // The game flips routes that start in the lower half of the field.
+        route.push(Object.assign(Object.create(Object.getPrototypeOf(model)), model, { x: up * 20 * squeeze * dir, y: y0 > 300 ? -y : y }));
+      }
+    }
+
+    function place(player, match) {
+      const number = player[N.inum], dir = match[N.drivedir], { f, side, jobs, routes } = play;
+      const put = (depth, width) => {
+        player.x = match[N.x_scrim] - depth * dir;
+        player.y = match[N.y_scrim] + spread(f, width, side, match[N.y_scrim]);
+      };
+      if (number === 1) {
+        put(f.under ? 40 : 100, 0);
+        if (f.under) draw(player, [[-3.2, 0]], 1, dir); else player[N.my_route] = NO_ROUTE;
+        return;
+      }
+      const job = jobs[number];
+      if (!job) return;
+      const route = routes[FIVE.indexOf(job)], [depth, width] = f[job];
+      put(depth, width);
+      player[N.te_blocking] = BLOCKS.includes(route);
+      // A lead blocker goes through the hole ahead of the runner (see leadBlock in 20-plays.js).
+      player.brbLead = route.startsWith('lead') ? { run: RUNS.includes(routes[0]), hit: false } : null;
+      if (N.my_route_name) player[N.my_route_name] = DEEP[route] ? `route_${DEEP[route]}` : 'route_hitch';
+      const outside = (Math.sign(width) || 1) * side;                  // which way his sideline is
+      draw(player, ROUTES[route], -outside, dir);
+    }
+
+    let warned = false;
+    const safe = (fn) => { try { fn(); } catch (e) { if (!warned) { warned = true; console.warn('[brb] playbook error, using the game\'s play', e); } play = null; } };
+    const follow = (key, change) => {
+      const original = window[key];
+      window[key] = function (self) {
+        const result = original.apply(this, arguments);
+        safe(() => change(self));
+        return result;
+      };
+    };
+    follow(lineUp, (player) => {
+      const match = inst(controllerId);
+      if (player[N.inum] === 1) play = window.__brb && !match[N.kicking] && !practiceMode() ? choose(match) : null;
+      player.brbLead = null;
+      if (play) place(player, match);
+    });
+    const app = new RegExp(`(\\d+)\\s*\\)\\.${N.gamepractice}\\b`).exec(line);   // the game's own training drills keep their plays
+    const practiceMode = () => { try { return !!app && !!inst(Number(app[1]))[N.gamepractice]; } catch (e) { return false; } };
+
+    // Now that he has his own name and ratings, change what he does this play.
+    let handoffs = [];                       // everyone who can take a handoff, with his real position
+    follow(roster, (player) => {
+      if (player[N.offense] === false) return;
+      if (player[N.inum] === 1) handoffs = [];
+      // The game only shows the initials of receivers and tight ends who run a route. Show everyone's but the QB's.
+      const name = /^(.)\.(.)/.exec(player[N.pos_name] || '');
+      if ((on('plays') || play) && name && FIVE_NUMBERS.includes(player[N.inum]) && N.pos_name3) player[N.pos_name3] = name[0];
+      const job = play && play.jobs[player[N.inum]];
+      if (!job) return;
+      if (job === 'RB' && play.f.out) player[N.position] = 4;          // covered like a receiver, and no handoff
+      if (play.f.ball === job && player[N.position] !== POS_BLOCKER) {
+        handoffs.push({ player, position: player[N.position] });
+        player[N.position] = POS_RB;
+      }
+      if (job === 'RB' && !play.f.out) handoffs.push({ player, position: 4 });
+    });
+    // The game hands the ball to every running back in turn. With two, only the one you tapped should get it.
+    if (touch) {
+      follow(touch.key, (ball) => {
+        if (handoffs.length < 2 || ball[N.state] !== BALL_HANDOFF) return;
+        const { x, y } = touch.spot(), gap = ({ player }) => Math.hypot(player.x - x, player.y - y);
+        handoffs.sort((a, b) => gap(a) - gap(b)).slice(1).forEach((h) => { h.player[N.position] = h.position; });
+        handoffs = [];
+      });
+    } else {
+      console.warn('[brb] handoff not found: only the running back can take one');
+      for (const f of Object.values(FORMATIONS)) delete f.ball;
+    }
+
+    // Cornerbacks line up in fixed spots. Put them across from the widest man on their side, or if nobody is out
+    // there, over the next man on the loaded side.
+    if (defend) follow(defend, (player) => {
+      if (!play || player[N.position] !== POS_CORNER || (player[N.inum] !== 8 && player[N.inum] !== 9)) return;
+      const { f, side } = play, mine = player[N.inum] === 8 ? -1 : 1, middle = inst(controllerId)[N.y_scrim];
+      const spots = FIVE.map((job) => f[job]).filter(([depth]) => depth < 60).map(([, width]) => spread(f, width, side, middle)).sort((a, b) => Math.abs(b) - Math.abs(a));
+      const here = spots.filter((y) => y * mine > 70), there = spots.filter((y) => y * mine < -70);
+      const y = here.length ? here[0] : there[1];
+      if (y !== undefined) player.y = clamp(middle + y, LEFT, RIGHT);
+    });
+    console.log(`[brb] playbook installed: ${all.length} plays, ${Object.keys(FORMATIONS).length} formations, ${Object.keys(ROUTES).length} routes`);
+  }
+
+  // My plays: up to three plays you design (see src/menu/73-my-plays.js). Your coaches and QB unlock them, and each
+  // can be called once per game. Ratings are in half stars, as the game keeps them: 8 is 4 stars, 10 is 5.
+  const UNLOCKS = [{ oc: 8 }, { qb: 8 }, { oc: 10, qb: 10 }];
+  const OFFENSE_COACH = 102, PLAY_ON = 0;              // the ball before the snap
+  const RUNS = ['dive', 'offtackle', 'sweep', 'stretch'];
+  const TREE = ['flat', 'slant', 'quickout', 'drag', 'hitch', 'curl', 'comeback', 'out', 'dig', 'cross', 'post', 'corner', 'go', 'bubble'];
+
+  // What a player can be asked to do from where he lines up.
+  function choices(f, job) {
+    const back = f[job][0] >= 60;
+    if (job === 'RB') return f.out ? TREE : ['flat', 'swing', 'wheel', 'check', ...RUNS.filter((r) => r !== 'stretch' || f.RB[1])];
+    if (back) return ['flat', 'swing', 'wheel', 'check', 'drag', 'go', 'lead', 'leadout', ...(f.ball === job ? ['dive', 'sweep'] : [])];
+    return [...TREE, 'block'];
+  }
+
+  // The game's own functions for these, found before the mod wraps any of them.
+  function findTeam(N) {
+    const wanted = {
+      setUp: null,                                                                                // sets up a play
+      coach: new RegExp(`\\.${N.pmap} = (\\w+)\\(\\w+,\\s*\\w+,\\s*${OFFENSE_COACH}\\)`),          // (self, other, job)
+      starter: new RegExp(`\\.${N.pmap} = (\\w+)\\(\\w+,\\s*\\w+,\\s*10,\\s*1\\)`),               // (self, other, position, nth)
+      sprite: new RegExp(`,\\s*(\\d+),\\s*\\w+\\(\\w+\\.${N.pmap},\\s*"rating"\\)`),              // the star rating picture
+      read: null,                                                                                 // reads a player's record
+    };
+    const team = {}, sources = [], popups = {};
+    for (const k of Object.keys(window)) {
+      const fn = read(window, k);
+      if (typeof fn !== 'function') continue;
+      const s = source(fn);
+      sources.push(s);
+      for (const [, id] of s.matchAll(/"PopUps",\s*(\d+)/g)) popups[id] = (popups[id] || 0) + 1;
+      if (s.includes('"s_set_up_play: difficulty')) team.setUp = k;
+      if (fn.length === 2 && s.includes('is not a valid map reference')) team.read = team.read || k;
+      for (const name of ['coach', 'starter', 'sprite']) if (!team[name]) { const m = wanted[name].exec(s); if (m) team[name] = m[1]; }
+    }
+    const stars = new RegExp(`,\\s*${team.sprite},\\s*(\\w+)\\(\\w+,\\s*\\w+,\\s*\\w+\\.${N.pmap}\\)`);
+    for (const s of sources) { const m = stars.exec(s); if (m) { team.stars = m[1]; break; } }
+    // What the game's question boxes are made of (4th down or punt, and so on): their most common parts.
+    team.popups = Object.keys(popups).sort((a, b) => popups[b] - popups[a]).slice(0, 4).map(Number);
+    return team;
+  }
+
+  function installMyPlays(N, inst, controllerId, team) {
+    const book = window.__brb && window.__brb.playbook, practice = window.__brb && window.__brb.practice;
+    const lost = ['setUp', 'coach', 'starter', 'read', 'stars'].find((name) => !team[name]);
+    if (!book || lost) { console.warn('[brb] my plays is unavailable:', lost || 'no playbook'); return; }
+    book.choices = (formation, job) => choices(FORMATIONS[formation], job);
+    book.unlocks = UNLOCKS;
+    // Your coordinator's and starting QB's ratings, or null with no career loaded or nobody in the job.
+    book.ratings = () => {
+      const me = {}, found = { oc: null, qb: null };
+      try { const c = window[team.coach](me, me, OFFENSE_COACH); if (c !== -4 && c !== undefined) found.oc = Math.floor(window[team.read](c, 'rating')); } catch (e) { /* no career yet */ }
+      try { const q = window[team.starter](me, me, POS_QB, 1); if (q !== -4 && q !== undefined) found.qb = Math.floor(window[team.stars](me, me, q)); } catch (e) { /* no career yet */ }
+      return found;
+    };
+    book.unlocked = (n, { oc, qb } = book.ratings()) => oc >= (UNLOCKS[n].oc || 0) && qb >= (UNLOCKS[n].qb || 0);
+    // A saved play that still makes sense (the lists above can change between versions).
+    book.valid = (p) => !!p && !!FORMATIONS[p.formation] && Array.isArray(p.routes) && p.routes.length === FIVE.length
+      && p.routes.every((r, i) => choices(FORMATIONS[p.formation], FIVE[i]).includes(r));
+
+    const asking = () => team.popups.some((id) => { try { return !!inst(id); } catch (e) { return false; } });   // throws if there is none
+
+    let used = new Set();
+    book.newGame = () => { used = new Set(); };
+    const saved = (n) => { const p = window.__brb.myPlays()[n]; return book.valid(p) ? p : null; };
+    const lineUpAs = (n) => {
+      const p = saved(n), match = inst(controllerId);
+      book.called = { ...p, slot: n + 1, f: FORMATIONS[p.formation], name: `my play ${n + 1}`, side: p.flip ? -1 : 1 };
+      try { window[team.setUp](match, match, true); } finally { book.called = null; }   // true: as an audible, but it costs none
+    };
+    // Runs a few times a second: notices the snap, and says which plays can be called right now.
+    book.calls = () => {
+      if (!on('myPlays')) return [];
+      try {
+        const match = inst(controllerId), state = inst(window.global[N.master_ball])[N.state], mine = book.play && book.play.slot;
+        if (mine && state > 1 && !practice.active) used.add(mine);
+        if (state !== PLAY_ON || Number(match[N.state]) !== PLAYING || match[N.kicking] || match[N.down] >= 99 || asking()) return [];
+        const ratings = book.ratings();
+        return UNLOCKS.map((_, n) => ({ n, on: mine === n + 1, used: used.has(n + 1), locked: !book.unlocked(n, ratings) })).filter((c) => saved(c.n));
+      } catch (e) { return []; }
+    };
+    book.snapped = () => { try { return Number(inst(window.global[N.master_ball])[N.state]) !== PLAY_ON; } catch (e) { return true; } };
+    book.call = (n) => {
+      const c = book.calls().find((x) => x.n === n);
+      if (c && !c.on && !c.used && !c.locked) lineUpAs(n);
+    };
+    // In practice, resetting runs your play again.
+    const reset = practice.reset;
+    if (reset) practice.reset = () => {
+      const p = book.play;
+      if (p && p.slot && saved(p.slot - 1)) book.called = p;
+      try { reset(); } finally { book.called = null; }
+    };
+  }
+
+  // Catches: LEGEND's broken up passes, WEATHER's wet ball, and the badges that win or reach a ball. A breakup shows the
+  // defender going up and knocking it away. One roll per throw and receiver.
+  const CONTESTED = 18;                // px: a defender this close is on top of him
+  const AT_THE_BALL = 26;              // px: and this close to the ball he can get a hand on it
+  const KNOCKED_DOWN = 0.35;           // LEGEND: how many of the defense's interceptions become a broken up pass instead
+  const NORMAL_REACH = 19;             // px: about how far anyone catches from
+  const OVERHEAD = 30, HIGHEST = 90;   // px: a ball above this is too high for anyone, and above the second even with a badge
+  const MOSS_REACH = 25;               // px: he goes and gets it from the man on him from here
+  const LEAP = 10;                     // the game's number for jumping
+  function installCatching(N, inst, hooks, legend, badges, weather) {
+    const { catching, tipped, bump, drop, safe } = hooks;
+    if (!catching || !tipped) return;
+    let rolls = new Map();             // receiver -> his luck on this throw
+    const rollOf = (p) => { if (!rolls.has(p)) rolls.set(p, { luck: Math.random(), grip: Math.random(), last: Infinity, save: null }); return rolls.get(p); };
+    const markOn = (p) => {            // the defender who is on him and at the ball, or null
+      const foe = p[N.nearest_opp] > 0 ? inst(p[N.nearest_opp]) : null;
+      return foe && Math.hypot(foe.x - p.x, foe.y - p.y) < CONTESTED && foe[N.balldist] < AT_THE_BALL ? foe : null;
+    };
+    const leap = (p) => { if (CAN_MOVE.includes(p[N.anim])) window[hooks.setAnim](p, p, LEAP); };
+
+    const original = window[catching];
+    window[catching] = function (self) {
+      const plan = safe(() => {
+        const ball = hooks.ball();
+        if (ball[N.state] !== 3) { if (rolls.size) rolls = new Map(); return null; }
+        if (!hooks.mine(self) || hooks.match()[N.kicking]) return null;
+        const reach = badges.reach(self), far = self[N.balldist], roll = rollOf(self);
+        const leaving = far > roll.last;
+        roll.last = far;
+        roll.save = null;
+        // A badge's extra reach waits until the ball is going past him: one he would get anyway is a normal catch.
+        const high = ball[N.height];                                       // too wide, or going over his head
+        const stretch = reach > 1 && (far > NORMAL_REACH + 2 || high > OVERHEAD) && far < NORMAL_REACH * reach && (leaving || high < 6) && high < HIGHEST;
+        roll.stretch = stretch;
+        return { ball, stretch, roll };
+      }, null);
+      if (!plan) return original.apply(this, arguments);
+      const { ball, stretch } = plan, was = [self[N.balldist], ball[N.height]];
+      if (stretch) { self[N.balldist] = 8; ball[N.height] = 25; }          // inside his normal catch
+      let result;
+      try { result = original.apply(this, arguments); } finally { if (stretch) [self[N.balldist], ball[N.height]] = was; }
+      safe(() => { if (ball[N.holder] === self.id && ball[N.state] === BALL_CARRIED) badges.caught(self, stretch, plan.roll.save); });
+      return result;
+    };
+
+    // Which of his badges beats the man on him this time, if any.
+    function wins(p) {
+      const roll = rollOf(p);
+      const found = [['moss', 0.04]].find(([badge, fails]) => badges.has(p, badge) && roll.grip > fails);
+      if (found) [roll.won] = found;
+      return found ? found[0] : null;
+    }
+
+    // The defender goes up and knocks it on, the way he was running.
+    function knockAway(p, foe) {
+      const ball = hooks.ball();
+      window[bump](p, p);
+      window[drop](foe, foe, false);
+      ball[N.velocity] = 2.6 + Math.random();
+      leap(foe);
+      badges.say('BROKEN UP', 'them', foe);
+    }
+    const check = window[tipped];
+    window[tipped] = function (self, other) {
+      const verdict = safe(() => {
+        if (hooks.ball()[N.state] !== 3 || hooks.match()[N.kicking]) return null;
+        const harder = legend.active();
+        if (self[N.offense] === false) {                          // his check can run before the receiver's: a badge gets first go
+          for (const man of [...rolls.keys()]) {
+            if (hooks.mine(man) && man[N.balldist] < (badges.has(man, 'moss') ? MOSS_REACH : NORMAL_REACH) && Math.hypot(man.x - self.x, man.y - self.y) < AT_THE_BALL && wins(man)) return 'his';
+          }
+        }
+        if (self[N.offense] === false && harder) return rollOf(self).luck < KNOCKED_DOWN ? 'defended' : null;
+        if (!hooks.mine(self)) {                                  // a receiver who isn't on your roster can only drop a wet ball
+          if (self[N.offense] !== false) rollOf(self).slipped = weather.drops(1, rollOf(self).grip);
+          return self[N.offense] !== false && rollOf(self).slipped ? 'wet' : null;
+        }
+        const roll = rollOf(self), foe = markOn(self), skill = clamp(self[N.skill] || 1, 1, 12);
+        const lose = harder && foe ? clamp(0.6 - 0.05 * (skill - 5), 0.25, 0.75) : 0;      // 35% for a 10
+        const beaten = foe && (roll.luck < lose || foe[N.balldist] < self[N.balldist]);    // the game's own rule for a breakup
+        const badge = (beaten || roll.won) && wins(self);
+        if (badge) { roll.save = badge; return 'hold'; }
+        if (roll.luck < lose) return foe;
+        roll.slipped = weather.drops(skill, roll.grip);
+        return roll.slipped ? 'wet' : null;
+      }, null);
+      if (verdict === 'hold') return false;
+      if (verdict === 'his') { safe(() => leap(self)); return true; }       // the defender goes up and comes down with nothing
+      if (verdict === 'wet') {
+        window[bump](self, other);
+        window[drop](self, other, false);
+        badges.say(rollOf(self).slipped, 'them', self);
+        return true;
+      }
+      if (verdict) {
+        safe(() => { if (verdict === 'defended') knockAway(self, self); else knockAway(self, verdict); });
+        return true;
+      }
+      const lost = check.apply(this, arguments);
+      // The game's own breakups look like a drop. Show who did it.
+      if (lost) safe(() => { const foe = legend.active() && hooks.mine(self) && markOn(self); if (foe) knockAway(self, foe); });
+      return lost;
+    };
+  }
+
+
+  // LEGEND: the level above Extreme, one more click on the game's difficulty button when the option is on. It runs on top
+  // of the game's Extreme setting: a quicker defense, tighter coverage, a pocket that breaks down sooner (20-plays.js),
+  // and many more broken up passes (27-catching.js). The defense also learns during a game: it doubles the receiver you
+  // keep throwing to, and its linebackers jump the run if you run a lot. The other team scores as much as on Extreme.
+  const EXTREME = 4;
+  const QUICKER = { 6: 1.24, 7: 1.2, 8: 1.12, 9: 1.12 };      // defensive line, linebackers, backs
+  const RETURN = 3, COVERAGE = 1.1;                              // a kickoff coming back to you, and how much quicker they get there
+  const LEGEND_HOLD = 2000;                                      // ms the pocket holds, instead of 3500
+  const TRAIL = 22;                                              // px: he stays this close to his man. Any closer and nobody ever gets open
+  const REMATCH = 150, SWITCH = 40;                              // ms between looks at who covers whom, and px a new man has to be closer by
+  const LAST_RESORT = { 7: 60, 9: 60 };                          // px a linebacker or safety counts as farther away than a corner
+  // Steps of a drive you don't play, as the game numbers them.
+  const NEW_SPOT = 2, SERIES = 4, LOST_IT = 8, SCORED = 9, STOPPED = 23;
+  const BEAT_A_DEFENDER = [19, 20, 21];                          // these add the gain themselves
+
+  const FAVORITE = 0.4, ENOUGH = 3, FORGET = 0.85;               // his share of your throws, after how many, and how fast old plays fade
+  const RUN_HEAVY = 0.55, RUN_READ = 1.15;                            // share of runs that has the linebackers jumping it, and how much quicker
+  const OVER_THE_TOP = 40;                                       // px: the second man plays this far past your favorite
+  const POCKET_WIDE = 75;                                        // px from the middle: past this the quarterback is out of the pocket
+  const CAN_CATCH = [2, 3, 4];                                    // backs, tight ends, receivers
+  const LEVEL_INFO = 'LEGEND goes past EXTREME, with a faster defense that learns who you throw to and how often you run.';
+  const LEVEL_RED = 0x261fd6;                                    // blue, green, red
+
+  // Which career this is: the save slot, plus two numbers the game picks when a career starts. null if none is loaded.
+  function careerId(N, team, game) {
+    if (!game || !(game[N.map_options] >= 0) || !(game[N.roster] >= 0)) return null;
+    return [Number(window[team.read](game[N.map_options], 'saveslot')) || 1, game[N.start_year], game[N.year_stagger]].join('|');
+  }
+
+  function installLegend(N, hooks, team) {
+    const mod = window.__brb || {};
+    const ready = !!mod.legends && !!team.read && ['map_options', 'start_year', 'year_stagger', 'matchcount', 'colour'].every((name) => typeof N[name] === 'string');
+    if (!ready) console.warn('[brb] LEGEND not available: career details not found');
+    const careerOf = (game) => (ready ? careerId(N, team, game) : null);
+    mod.careerNow = () => { try { return careerOf(hooks.game()); } catch (e) { return null; } };      // for the options, which each career has its own of
+    let known = false, knownAt = -1000;                          // asked many times a frame, so the answer is kept for a moment
+    const picked = (game) => {
+      const now = performance.now();
+      if (now - knownAt < 250) return known;
+      knownAt = now;
+      const id = careerOf(game), last = id === null ? undefined : mod.legends()[id], played = Number(game[N.matchcount]) || 0;
+      known = last !== undefined && played >= last;              // fewer games than before: a new career in the same slot
+      if (known && played > last) mod.keepLegend(id, played);
+      return known;
+    };
+    const pick = (game, yes) => {
+      const id = careerOf(game);
+      if (id === null) return false;
+      mod.keepLegend(id, yes ? Number(game[N.matchcount]) || 0 : null);
+      knownAt = -1000;
+      return true;
+    };
+    // Loading or starting a career brings its own difficulty back, so put it on Extreme again whenever it matters.
+    const active = () => {
+      const game = on('legend') ? hooks.game() : null;
+      if (!game || !picked(game)) return false;
+      if (Number(game[N.op_difficulty]) !== EXTREME) game[N.op_difficulty] = EXTREME;
+      return true;
+    };
+    // The game asks for these before every match and to show them. On Extreme every other team is 5 stars at both.
+    for (const key of [hooks.offenseStars, hooks.defenseStars]) {
+      const stars = key && window[key];
+      if (stars) window[key] = function () { hooks.safe(active); return stars.apply(this, arguments); };
+      else console.warn('[brb] team ratings not found: check that the difficulty is Extreme');
+    }
+    // Before a match, the other team's stars are red. The game draws the home team on the left and the away team on the right.
+    const S = window.__brb && window.__brb.sprites && window.__brb.sprites();
+    if (S && [N.c_offense, N.c_defense, N.team0, N.team1, N.myteam].every(Boolean)) {
+      const draw = window[S.draw];
+      // The mod's own stars, in the places of the game's.
+      const drawLegend = (self, sprite, frame, x, y, sx, alpha, edge) => {
+        const five = S.pixels(sprite, 10), way = Math.sign(sx), dot = Math.abs(sx) * 0.75, wide = 18 * dot;   // the most that fits between the rows, with outlines shared
+        for (let i = 0; i < Math.ceil(frame / 2); i++) {
+          const center = x + five.x * sx + way * (i + 0.5) * wide;
+          for (const [px, py, n, colour] of (i * 2 + 1 === frame ? HALF_A_STAR : FULL_STAR)) {
+            const left = sx > 0 ? px - 9.5 : 9.5 - px - n;
+            S.fill(self, center + left * dot, y + (py - 9) * dot, n * dot, dot, colour === 'edge' ? edge : colour, alpha);
+          }
+        }
+      };
+      window[S.draw] = function (self, sprite, frame, x, y, sx, sy, angle, colour, alpha) {
+        if (self && self[N.team0] !== undefined && sx && (colour === window.global[N.c_offense] || colour === window.global[N.c_defense]) && active()) {
+          const mine = hooks.safe(() => self[sx > 0 ? N.team0 : N.team1] === hooks.game()[N.myteam], true);
+          if (!mine) return hooks.safe(() => { drawLegend(self, sprite, frame, x, y, sx, alpha, colour === window.global[N.c_offense] ? STAR_EDGE.offense : STAR_EDGE.defense); return true; }, false)
+            || draw.call(this, self, sprite, frame, x, y, sx, sy, angle, STAR_RED, alpha);
+        }
+        return draw.apply(this, arguments);
+      };
+    }
+    // The level has to be Extreme before the game works out anyone's ratings.
+    const setUp = hooks.setUpPlayer && window[hooks.setUpPlayer];
+    if (setUp) window[hooks.setUpPlayer] = function () { hooks.safe(active); return setUp.apply(this, arguments); };
+    hooks.after(hooks.setUpPlayer, (p) => {
+      if (p[N.offense] !== false || !active()) return;
+      const match = hooks.match(), kick = Number(match[N.kicking]);
+      if (kick === RETURN || Number(match[N.down]) === 99) p[N.my_accel] *= COVERAGE;
+      else if (!kick) p[N.my_accel] *= QUICKER[p[N.position]] || 1;
+    });
+
+    // The game's difficulty button goes from Extreme back to the easiest level. With the option on, LEGEND comes between.
+    let button = null, level = -1, plain;                        // the button on screen, what it showed, and its usual colour
+    const showOptions = hooks.showOptions && window[hooks.showOptions];
+    if (showOptions) window[hooks.showOptions] = function () {
+      hooks.safe(() => {
+        const game = hooks.game(), now = hooks.inst(hooks.levelText);
+        if (now !== button) { button = now; plain = now[N.colour]; }                       // the screen has just opened
+        else if (on('legend') && level === EXTREME && Number(game[N.op_difficulty]) === 0) {
+          if (picked(game)) pick(game, false);
+          else if (pick(game, true)) game[N.op_difficulty] = EXTREME;
+        } else if (!on('legend') && level >= 0 && Number(game[N.op_difficulty]) !== level) pick(game, false);
+      });
+      const result = showOptions.apply(this, arguments);
+      hooks.safe(() => {
+        const legend = active();
+        level = Number(hooks.game()[N.op_difficulty]);
+        if (legend) button[N.text] = 'LEGEND';
+        button[N.colour] = legend ? LEVEL_RED : plain;
+      });
+      return result;
+    };
+    // Switching the option on or off changes what the button can say.
+    mod.showLevel = () => hooks.safe(() => { const game = hooks.game(); if (showOptions) window[hooks.showOptions](game, game); });
+
+    // How the weather hurts their drives.
+    const slowed = () => {
+      const sky = on('weather') && hooks.weather();
+      if (!sky) return 0;
+      return ({ 1: 0.15, 2: 0.18 }[Number(sky[N.type])] || 0) + (sky[N.wind] > 5 ? 0.05 : 0);
+    };
+    const original = hooks.drive && window[hooks.drive];
+    if (original) window[hooks.drive] = function (match) {
+      const spot = match[N.scrimmage], step = Number(match[N.comm_stage]);
+      const them = Number(match[N.possession]) !== Number(match[N.human_team]);
+      const result = original.apply(this, arguments);
+      hooks.safe(() => {
+        if (!them || Number(match[N.possession]) === Number(match[N.human_team])) return;
+        const rough = slowed();
+        if (rough && step === SERIES) series(match, spot, rough);
+      });
+      return result;
+    };
+    function series(match, spot, rough) {
+      const end = Number(match[N.comm_stage]);
+      if (![NEW_SPOT, SCORED, ...BEAT_A_DEFENDER].includes(end) || Math.random() >= rough) return;
+      match[N.scrimmage] = spot;                                 // the weather stopped them
+      match[N.comm_stage] = Math.random() < 0.15 ? LOST_IT : STOPPED;
+    }
+    // What the defense has seen this game. Older plays count for less, so it can be fooled again.
+    let seen = null, before = 0, play = null;
+    const newPlay = () => ({ at: performance.now(), men: new Set(), defense: new Set(), run: false, thrown: false, target: null, near: Infinity, favorite: null, helper: null, matched: 0, spy: null, on: new Map() });
+    const share = (counts, key) => { const all = Object.values(counts).reduce((a, b) => a + b, 0); return all ? (counts[key] || 0) / all : 0; };
+    function remember(counts, key) {
+      for (const k of Object.keys(counts)) counts[k] *= FORGET;
+      counts[key] = (counts[key] || 0) + 1;
+    }
+    const keyOf = (p) => (p[N.pmap] >= 0 ? p[N.pmap] : `spot ${p[N.inum]}`);      // receivers who aren't on your roster have no record
+    function watch() {                                           // every step, before anyone moves
+      const match = hooks.match(), state = Number(hooks.ball()[N.state]);
+      if (!seen || seen.match !== match) { seen = { match, targets: {}, calls: {}, throws: 0, plays: 0 }; play = null; before = -1; }
+      if (state === before) return;
+      if (play && before === 3 && play.target !== null) { remember(seen.targets, play.target); seen.throws++; }
+      if (state === BALL_WITH_QB) play = newPlay();
+      else if (play && state === BALL_HANDOFF) play.run = true;
+      else if (play && state === 3) play.thrown = true;
+      if (play && !play.counted && (play.thrown || play.run)) { play.counted = true; remember(seen.calls, play.run ? 'run' : 'pass'); seen.plays++; }
+      before = state;
+    }
+    // One of your receivers or backs is about to move.
+    function receiver(p) {
+      if (!CAN_CATCH.includes(Number(p[N.position])) || p[N.te_blocking] || !active()) return;
+      watch();
+      if (!play) return;
+      play.men.add(p);
+      if (before === 3 && p[N.bouncedist] < play.near) { play.near = p[N.bouncedist]; play.target = keyOf(p); }
+    }
+    // Who covers whom. The game sends each defender to whoever is closest, so two can take the same man and leave another
+    // alone. Here every receiver gets a man of his own, the shortest runs in total. Only then does a spare one double your favorite.
+    function match(field) {
+      const now = performance.now();
+      if (now - play.matched < REMATCH) return;
+      play.matched = now;
+      const upfield = (p) => (p.x - field[N.x_scrim]) * field[N.drivedir];
+      const blitz = Number(field[N.defensive_cover]) === 0;       // the linebackers are rushing
+      const men = [...play.men].filter((p) => !p[N.te_blocking] && (Number(p[N.position]) !== POS_RB || upfield(p) > 0 || Math.abs(p.y - field[N.y_scrim]) > POCKET_WIDE)).slice(0, 6);
+      const free = [...play.defense].filter((d) => { const job = Number(d[N.position]); return job >= (blitz ? 8 : 7) && job <= 9 && CAN_MOVE.includes(d[N.anim]) && d !== play.spy; }).slice(0, 8);
+      const cost = men.map((p) => free.map((d) => {
+        const run = Math.hypot(p.x - d.x, p.y - d.y) + (LAST_RESORT[d[N.position]] || 0) - (play.on.get(d) === p ? SWITCH : 0);
+        return Math.max(run, 1) ** 1.5;                          // one very long run is worse than two short ones
+      }));
+      // Best set for the first so many men, by which defenders are taken. A man nobody is left for costs a lot.
+      let sets = new Map([[0, { sum: 0, who: [] }]]);
+      men.forEach((p, m) => {
+        const next = new Map();
+        const offer = (taken, sum, who) => { const old = next.get(taken); if (!old || sum < old.sum) next.set(taken, { sum, who }); };
+        for (const [taken, { sum, who }] of sets) {
+          if (men.length > free.length) offer(taken, sum + 1e6, [...who, -1]);
+          free.forEach((d, i) => { if (!(taken & (1 << i))) offer(taken | (1 << i), sum + cost[m][i], [...who, i]); });
+        }
+        sets = next;
+      });
+      const best = [...sets.values()].reduce((a, b) => (b.sum < a.sum ? b : a));
+      play.on = new Map(best.who.flatMap((i, m) => (i < 0 ? [] : [[free[i], men[m]]])));
+      play.favorite = seen.throws < ENOUGH ? null : men.find((p) => share(seen.targets, keyOf(p)) >= FAVORITE) || null;
+      const spare = play.favorite ? free.filter((d) => !play.on.has(d) && Number(d[N.position]) >= 8) : [];
+      const far = (d) => Math.hypot(d.x - play.favorite.x, d.y - play.favorite.y) - (d === play.helper ? SWITCH : 0);
+      play.helper = spare.length ? spare.reduce((a, b) => (far(b) < far(a) ? b : a)) : null;
+    }
+    const toward = (d, x, y) => { d[N.jdir] = Math.atan2(d.y - y, x - d.x) * 180 / Math.PI; d[N.jforce] = 1; };
+    // The linebacker closest to a quarterback who has left the pocket goes after him.
+    function spies(d, field) {
+      const ball = hooks.ball(), qb = ball[N.holder] > 0 ? hooks.inst(ball[N.holder]) : null;
+      if (!qb || Number(qb[N.position]) !== POS_QB) return false;
+      const depth = (field[N.x_scrim] - qb.x) * field[N.drivedir];
+      if (depth > 6 && Math.abs(qb.y - field[N.y_scrim]) < POCKET_WIDE) return false;
+      const far = (p) => Math.hypot(p.x - qb.x, p.y - qb.y);
+      for (const other of play.defense) if (other !== d && Number(other[N.position]) === 7 && CAN_MOVE.includes(other[N.anim]) && far(other) < far(d)) return false;
+      play.spy = d;                                              // someone else has to take his man
+      toward(d, qb.x + qb[N.hspeed] * 8, qb.y + qb[N.vspeed] * 8);
+      return true;
+    }
+    // They expect a run: the linebackers get to the back sooner.
+    function chase(d) {
+      if (Number(d[N.position]) !== 7 || d[N.offense] !== false || !play || !play.run || !active()) return;
+      if (seen.plays > ENOUGH && share(seen.calls, 'run') >= RUN_HEAVY) d[N.jforce] *= RUN_READ;
+    }
+    // The game's defenders ease off once they are near their man. Here they stay on him, and break on the ball.
+    function cover(d) {
+      const state = Number(hooks.ball()[N.state]);
+      if ((state !== BALL_WITH_QB && state !== 3) || !active()) return;
+      const field = hooks.match(), job = Number(d[N.position]);
+      if (field[N.kicking]) return;
+      watch();
+      if (!play) return;
+      play.defense.add(d);
+      match(field);
+      if (job < 7 || job > 9 || !CAN_MOVE.includes(d[N.anim])) return;
+      if (state === BALL_WITH_QB) {
+        if (job === 7 && spies(d, field)) return;
+        if (d === play.spy) play.spy = null;
+      } else if (d[N.bouncedist] < 100) {                        // the game has him going to the ball
+        if (d[N.bouncedist] > 10) d[N.jforce] = Math.max(d[N.jforce], 0.9);
+        return;
+      }
+      const star = play.favorite;
+      if (d === play.helper && star && state === BALL_WITH_QB) {
+        const x = star.x + star[N.hspeed] * 6 + field[N.drivedir] * OVER_THE_TOP, y = star.y + star[N.vspeed] * 6;
+        if (Math.hypot(x - d.x, y - d.y) > 6) toward(d, x, y);
+        return;
+      }
+      const his = play.on.get(d);
+      if (his) {
+        const gap = Math.hypot(his.x - d.x, his.y - d.y), ahead = clamp(gap / 5, 4, 20);     // from far away he heads him off
+        if (gap > TRAIL) toward(d, his.x + his[N.hspeed] * ahead, his.y + his[N.vspeed] * ahead);
+      } else if (job === 9 && state === BALL_WITH_QB) d[N.jforce] = Math.max(d[N.jforce], 0.45);          // a deep safety drops faster
+    }
+    // The name of the level in the corner of a replay.
+    const words = hooks.words && window[hooks.words];
+    if (words) window[hooks.words] = function (self, other, key) {
+      const line = words.apply(this, arguments);
+      if (key === 'info_Options_Difficulty' && on('legend')) return `${line}\n\n${LEVEL_INFO}`;       // the i next to the difficulty button
+      return key === 'ui_Extreme' && hooks.safe(() => active() && Number(hooks.match()[N.state]) === REPLAYING, false) ? 'Legend' : line;
+    };
+    return { active, cover, receiver, chase };
+  }
+
+  // WEATHER: more games with rain, snow or wind, decided by the city and the week as the game does, and it matters more.
+  // Rain: LONG PASS stops helping (with it off throws are even shorter), passes miss a little, many drops.
+  // Snow: both teams are slower and tire fast, throws are a bit shorter and miss a little less, some drops.
+  // Wind: high throws drift, and the aiming dots show it.
+  // The other team's drives suffer too (28-legend.js).
+  const RAIN = 1, SNOW = 2, WINDY_DAY = 0.12;
+  const ARM = { rain: 0.9, snow: 0.92 };      // throw power. 0.9 is about 17% less distance. rain: only with LONG PASS off
+  const MISS = { [RAIN]: 1, [SNOW]: 0.5 };    // how far off passes are, times MISS_BY
+  const MISS_BY = [4.5, 0.2], SHORT = 0.04;   // degrees at accuracy 0, less per point of accuracy. And how much too short or long
+  const SNOW_SPEED = 0.85;
+  const WINDED = 12.5;                        // snow: points of stamina the ball carrier loses, so he slows down while he runs
+  const TIRED = 0.005;                        // snow: speed everyone loses each quarter, per point of stamina below 12
+  const DROPS = { [RAIN]: 1, [SNOW]: 0.5 };   // how many catches are dropped, times dropChance
+  const dropChance = (skill) => clamp(0.28 - 0.016 * skill, 0.09, 0.26);      // 12% for a 10, 20% for a 5
+  const DRIFT = 0.00027;               // px per tick, per point of wind and px of height: about 4 yards sideways on a 50 yard throw in the worst wind
+  function installWeather(N, hooks, team, badges) {
+    const practice = window.__brb && window.__brb.practice;
+    let accuracy = 1, flying = false;           // your quarterback's, and is a pass in the air
+    const kind = () => { const sky = on('weather') && !practice.active && hooks.weather(); return sky ? Number(sky[N.type]) : 0; };     // practice is always dry
+    const create = hooks.create && window[hooks.create];
+    if (create && team.read) window[hooks.create] = function (x, y, layer, object) {
+      if (object !== hooks.weatherId || !on('weather') || practice.active) return create.apply(this, arguments);
+      // The object looks up the city's rain and snow as it is made, and removes itself on a clear day.
+      const read = window[team.read], game = hooks.game(), year = game && game[N.year];
+      const make = (sure) => {
+        window[team.read] = (map, key) => (key === 'op_weather' ? 1 : sure && key === 'rainfall' ? 1000 : read(map, key));
+        try { if (game && year === 1) game[N.year] = 2; return create.apply(this, arguments); }   // the game keeps the first season dry
+        finally { window[team.read] = read; if (game) game[N.year] = year; }
+      };
+      let made = make(false);
+      if (!hooks.weather(true)) made = make(false);                    // a second chance: about twice as many games
+      if (!hooks.weather(true) && Math.random() < WINDY_DAY) {
+        made = make(true);
+        const sky = hooks.weather(true);
+        if (sky) { sky[N.type] = 0; sky[N.wind] = 6 + Math.floor(Math.random() * 4); }
+      }
+      return made;
+    };
+    hooks.after(hooks.setUpPlayer, (p) => {
+      if (Number(p[N.position]) === POS_QB && hooks.mine(p)) accuracy = Number(p[N.skill]) || 1;
+      if (kind() !== SNOW) return;
+      const stamina = clamp(Number(p[N.stamina]) || 1, 1, 12), quarter = clamp(Number(hooks.match()[N.quarter]) || 1, 1, 5);
+      p[N.my_accel] *= SNOW_SPEED * (1 - TIRED * (12 - stamina) * (quarter - 1));
+      p[N.stamina] = stamina - WINDED;
+    });
+    // The pass has just left his hand: a wet or frozen ball does not go quite where he aimed.
+    function slip(ball) {
+      const thrown = ball[N.state] === 3;
+      if (thrown && !flying && !badges.steady() && !hooks.match()[N.kicking]) {
+        const much = MISS[kind()] || 0, luck = () => Math.random() + Math.random() - 1;       // mostly near 0
+        const skill = clamp(accuracy, 1, 12);
+        ball[N.direc] += luck() * 1.5 * much * (MISS_BY[0] - MISS_BY[1] * skill);
+        ball[N.velocity] *= 1 + luck() * much * SHORT;
+      }
+      flying = thrown;
+    }
+    const fly = hooks.fly && window[hooks.fly];
+    if (fly) window[hooks.fly] = function (ball) {
+      if (!arguments[2]) hooks.safe(() => slip(ball));
+      const sky = hooks.safe(() => !practice.active && (on('weather') || badges.icy()) ? hooks.weather() : null, null);
+      if (!sky) return fly.apply(this, arguments);
+      const wind = sky[N.wind], kick = hooks.match()[N.kicking];
+      if (kick && badges.icy()) {                                  // his kicks ignore the wind
+        sky[N.wind] = 0;
+        try { return fly.apply(this, arguments); } finally { sky[N.wind] = wind; }
+      }
+      const result = fly.apply(this, arguments);
+      if (!kick && on('weather') && !badges.steady() && wind > 0 && ball[N.height] > 1 && (arguments[2] || hooks.ball()[N.state] === 3)) {
+        const push = wind * ball[N.height] * DRIFT, angle = sky[N.wind_dir] * Math.PI / 4;
+        ball.x += Math.cos(angle) * push;
+        ball.y -= Math.sin(angle) * push;
+      }
+      return result;
+    };
+    // For the sign at the top of the screen before the snap.
+    if (window.__brb) window.__brb.sky = () => {
+      if (!on('weather') || practice.active) return null;
+      try {
+        const sky = hooks.weather(), match = hooks.match();
+        if (!sky || !match || match[N.kicking] || match[N.down] >= 99 || hooks.ball()[N.state] > 2) return null;
+        return { type: Number(sky[N.type]), wind: Number(sky[N.wind]), dir: Number(sky[N.wind_dir]) };
+      } catch (e) { return null; }
+    };
+    const safeKind = () => hooks.safe(kind, 0);
+    return {
+      long: () => on('longThrow') && safeKind() !== RAIN,                    // does LONG PASS help right now?
+      arm: () => { const now = safeKind(); return now === SNOW ? ARM.snow : now === RAIN && !on('longThrow') ? ARM.rain : 1; },
+      // Does he drop this one? luck: his roll for this throw, 0 to 1.
+      drops: (skill, luck) => { const now = kind(); return luck < dropChance(skill) * (DROPS[now] || 0) ? (now === SNOW ? 'COLD HANDS' : 'WET BALL') : null; },
+    };
+  }
+  // Practice: a normal match that is never saved. The clock is held, and each of your plays is set
+  // up at the chosen yard line, down and distance (or plays on from there, if dynamic).
+  const TOUCHDOWN = 1, KICK_GOOD = 6, KICK_BAD = 7;   // the game's numbers for how a possession ended
+  const FIELD_GOAL = 1;                               // the kind of kick to set up (2 is an extra point)
+  const KEPT = ['down', 'scrimmage', 'yards'];        // what a reset puts back
+  function installPractice(N, inst, controllerId) {
+    const practice = window.__brb && window.__brb.practice;
+    if (!practice) return;
+    const key = Object.keys(window).find((k) => {
+      const fn = read(window, k);
+      return typeof fn === 'function' && source(fn).includes('"s_set_up_play: difficulty');
+    });
+    if (!key) { console.warn('[brb] play setup not found: practice is unavailable'); return; }
+    const hold = (match) => {
+      match[N.quarter] = 1;
+      match[N.minutes] = 2;
+      match[N.seconds] = 0;
+      match[N.audibles] = 5;                       // unlimited new plays
+    };
+    // Every player asks for a skin colour; the scout team's is white.
+    const skinKey = Object.keys(window).find((k) => {
+      const fn = read(window, k);
+      return typeof fn === 'function' && fn.length === 3 && /\(238, 195, 154\)/.test(source(fn));
+    });
+    if (skinKey) {
+      const skin = window[skinKey];
+      window[skinKey] = function (player) {
+        if (!practice.active || !player || player[N.offense] !== false) return skin.apply(this, arguments);
+        if (N.cleats) player[N.cleats] = [1, 1, 1];     // each player has his own shoes, black by default
+        return 0xffffff;
+      };
+    }
+    // Nothing in practice counts, so don't announce achievements or records either.
+    for (const k of Object.keys(window)) {
+      const award = read(window, k);
+      if (typeof award !== 'function' || !/"ui_(Achievement|NewRecord)"/.test(source(award))) continue;
+      window[k] = function () { return practice.active ? undefined : award.apply(this, arguments); };
+    }
+    whiteMasks(N, practice);
+    const thinOut = playerRemover(N, practice);
+    let before = null;                              // the match as the current play began, for a reset
+    // Run the same play again, whatever is happening. Settings changed since then apply too.
+    practice.reset = () => {
+      const match = inst(controllerId);
+      if (!practice.playing || !before) return;
+      for (const name of KEPT) match[N[name]] = before[name];
+      const alarms = match[N.alarm];                // the timers that would have moved on from this play
+      if (Array.isArray(alarms)) alarms.fill(-1);
+      if (Number(match[N.state]) === REPLAYING) match[N.state] = PLAYING;
+      window[key](match, match, true);
+    };
+    const kickKey = Object.keys(window).find((k) => {
+      const fn = read(window, k);
+      return typeof fn === 'function' && fn.length === 3 && source(fn).includes('"s_set_up_fieldgoal"');
+    });
+    if (!kickKey) console.warn('[brb] field goal setup not found: no kicking practice');
+    const original = window[key];
+    window[key] = function (match) {
+      if (practice.active) {
+        practice.playing = true;
+        try {
+          hold(match);
+          if (N.possession && N.human_team) match[N.possession] = match[N.human_team];
+          const drive = practice.mode === 'dynamic';
+          // Static: every play from the chosen spot. Dynamic: only the first play of a drive.
+          if (!drive || practice.fresh) {
+            match[N.down] = drive ? practice.down : 1;
+            match[N.scrimmage] = practice.spot - 50; // the game counts yards from midfield
+            match[N.yards] = Math.min(drive ? practice.togo : 10, 100 - practice.spot);
+          }
+          practice.fresh = false;
+        } catch (e) { console.warn('[brb] could not set up the practice play', e); }
+        before = { spot: practice.spot };
+        for (const name of KEPT) before[name] = match[N[name]];
+        practice.snapAt = 0;
+        if (practice.mode === 'kicking' && kickKey) return window[kickKey](match, match, FIELD_GOAL);
+        const result = original.call(this, match, arguments[1], true);   // true: don't ask to punt or kick on 4th down
+        thinOut();
+        return result;
+      }
+      return original.apply(this, arguments);
+    };
+    // Touchdowns, turnovers, failed 4th downs and safeties all end in one function, which adds the
+    // points, asks about the conversion and hands over the ball. In practice your touchdowns count six
+    // and field goals three, with no conversion, nothing else scores, and there is just another play.
+    const overKey = Object.keys(window).find((k) => {
+      const fn = read(window, k);
+      return typeof fn === 'function' && fn.length === 3 && source(fn).includes('"matchmsg_PATor2"');
+    });
+    if (overKey) {
+      const over = window[overKey];
+      window[overKey] = function (self, other, reason) {
+        if (!practice.playing) return over.apply(this, arguments);
+        const match = inst(controllerId), mine = Number(match[N.human_team]);
+        if (reason === TOUCHDOWN && Number(match[N.possession]) === mine) match[N.team_score][mine] += 6;
+        if (practice.mode === 'kicking' && practice.stats && (reason === KICK_GOOD || reason === KICK_BAD)) {
+          const s = practice.stats, from = 114 - before.spot;
+          s.kicks += 1;
+          if (reason === KICK_GOOD) { s.kicked += 1; s.kickLongest = Math.max(s.kickLongest, from); match[N.team_score][mine] += 3; }
+        }
+        practice.fresh = true;
+        return window[key](match, other, true);
+      };
+    } else console.warn('[brb] end of possession not found: practice will keep score');
+    const mapKey = Object.keys(window).find((k) => {
+      const fn = read(window, k);
+      return typeof fn === 'function' && fn.length === 2 && source(fn).includes('is not a valid map reference');
+    });
+    // The record holding your career, teams and uniforms. Its number differs between builds, so
+    // read it from the game's own code.
+    let careerId = null;
+    const career = new RegExp(`\\(\\s*\\w+,\\s*\\w+,\\s*(\\d+)\\s*\\)\\.${N.col_shirt_home}\\b`);
+    for (const k of Object.keys(window)) {
+      const fn = read(window, k), found = typeof fn === 'function' && career.exec(source(fn));
+      if (found) { careerId = Number(found[1]); break; }
+    }
+    if (careerId === null) console.warn('[brb] uniforms not found: the scout team keeps its own look');
+    if (!mapKey) console.warn('[brb] team names not found: the scout team keeps its own name');
+    // Practice stats: the game adds each play to its players' records, so count what it adds. A catch and a pick are booked by
+    // another function than the rest. Both are looked for now: later the mod's own hooks hide the code that calls them.
+    const setters = new Set();
+    for (const k of Object.keys(window)) {
+      const fn = read(window, k);
+      if (typeof fn !== 'function') continue;
+      for (const m of source(fn).matchAll(/(\w+)\([^;"{}]*"stat_(?:complete|int)"\s*,/g)) {
+        const set = read(window, m[1]);
+        if (typeof set === 'function' && set.length === 3) setters.add(m[1]);
+      }
+    }
+    function countStats(lookUp) {
+      if (!setters.size) { console.warn('[brb] stat records not found: practice has no stats'); return; }
+      const stats = practice.stats = { attempts: 0, complete: 0, yards: 0, touchdowns: 0, longest: 0, int: 0, sacked: 0, rush_attempts: 0, rush_yards: 0, rush_touchdowns: 0,
+        kicks: 0, kicked: 0, kickLongest: 0 };
+      const sacked = () => {
+        const ball = inst(window.global[N.master_ball]);
+        return ball[N.state] !== BALL_WITH_QB && ball[N.state] !== 3 && ball[N.holder] > 0 && inst(ball[N.holder])[N.position] === POS_QB;
+      };
+      let counting = false;                            // one setter may use another
+      for (const k of setters) {
+        const set = window[k];
+        window[k] = function (record, name, value) {
+          if (counting || !practice.playing || typeof name !== 'string' || !name.startsWith('stat_')) return set.apply(this, arguments);
+          counting = true;
+          try {
+            const stat = name.slice(5), added = value - (lookUp(record, name) || 0);
+            // Receivers have yards and touchdowns of their own: passing is the quarterback's record only.
+            const passing = !stat.startsWith('rush_');
+            // The game books a sack as a pass attempt that lost yards. Count it as a sack instead.
+            if (passing && (stat === 'attempts' || stat === 'yards') && sacked()) {
+              if (stat === 'attempts' && Number(lookUp(record, 'position')) === POS_QB) stats.sacked += 1;
+            } else if (stat in stats && stat !== 'longest' && (!passing || Number(lookUp(record, 'position')) === POS_QB)) {
+              stats[stat] += added;
+              if (stat === 'yards') stats.longest = Math.max(stats.longest, added);
+            }
+          } catch (e) { /* not a player's record */ }
+          // The game tires a player with every attempt. Practice is unlimited, so nobody tires.
+          if (name.endsWith('attempts')) value = 0;
+          try { return set.call(this, record, name, value); } finally { counting = false; }
+        };
+      }
+    }
+    // Called by the menu as practice starts. The lookup is one of the game's busiest functions, so it
+    // is left alone outside practice.
+    practice.begin = () => {
+      if (!mapKey || careerId === null) return;
+      const lookUp = window[mapKey];
+      countStats(lookUp);
+      let mine = null;
+      window[mapKey] = function (map, key) {
+        const found = lookUp(map, key);
+        if (key !== 'tla') return found;
+        // The match keeps its own copies of the teams, so tell yours apart by its name.
+        if (!mine) try { mine = lookUp(inst(careerId)[N.myteam], 'tla'); } catch (e) { /* not on this screen */ }
+        return mine && found !== mine ? 'PRC' : found;
+      };
+    };
+    // Straight to a match, the way the game starts its own training: pick any other team, then change screens. Going through
+    // the game's screens instead can get stuck on a story event, a bye week, the off-season or an advert.
+    let pickTeam = null, goTo = null, matchRoom = 0, nextGame = null;
+    for (const k of Object.keys(window)) {
+      const fn = read(window, k);
+      if (typeof fn === 'function' && fn.length === 2 && source(fn).length < 1200 && source(fn).includes('"unplayed"') && !source(fn).includes('"week"')) nextGame = k;
+      const m = !pickTeam && typeof fn === 'function' && fn.length === 2 && /^function[^{]*\{[\s{;]*[^;]*\.\w+ = 1;[\s;]*(\w+)\(\w+, ?\w+\);[\s;]*(\w+)\((\d+)\);[\s};]*$/.exec(source(fn));
+      if (m) { [, pickTeam, goTo] = m; matchRoom = Number(m[3]); }
+    }
+    const preMatch = listed('rm_match', 20) === matchRoom ? listed('rm_pre_match', 20) : -1;
+    if (!pickTeam) console.warn('[brb] match start not found: practice loads the slow way');
+    // Whether a career is loaded: without one there is no team to practice with.
+    practice.hasCareer = () => {
+      if (!mapKey || careerId === null) return true;                     // can't tell, so let it try
+      try { return !!window[mapKey](inst(careerId)[N.myteam], 'tla'); } catch (e) { return false; }
+    };
+    practice.jump = () => {
+      if (!pickTeam || careerId === null) return false;
+      const game = inst(careerId);
+      // The pre-game screen also gives both teams their full kits. It needs a game still to play, which the off-season has not.
+      const left = nextGame && preMatch >= 0 ? window[nextGame](game, game) : -1;
+      if (left !== undefined && left !== null && Number(left) >= 0) { window[goTo](preMatch); return true; }
+      window[pickTeam](game, game);
+      window[goTo](matchRoom);
+      return true;
+    };
+    practice.play = () => window[goTo](matchRoom);     // from the pre-game screen
+    // Called once, before the kickoff: the other team kicks, so practice never opens with their drive.
+    practice.receive = () => {
+      const match = inst(controllerId);
+      if (N.kickoffteam && N.possession && N.human_team) match[N.kickoffteam] = match[N.possession] = match[N.human_team] ? 0 : 1;
+    };
+    let checks = 0;
+    setInterval(() => {
+      if (!practice.active || (practice.playing && ++checks % 5)) return;   // once it is under way, twice a second will do
+      try { const match = inst(controllerId); if (match) hold(match); } catch (e) { /* between plays */ }
+      try {
+        const game = inst(careerId);                 // throws on screens that don't have it
+        scoutKit(N, game);
+      } catch (e) { /* not on this screen */ }
+    }, 100);
+    // Follow each pass from the QB's hand to where it is caught or lands.
+    let from = null;
+    (function follow() {
+      requestAnimationFrame(follow);
+      if (!practice.playing) return;
+      try {
+        const ball = inst(window.global[N.master_ball]);
+        if (ball[N.state] === BALL_WITH_QB) practice.thrown = null;   // it stays up until the next snap
+        if (ball[N.state] !== 3) { from = null; return; }
+        if (from === null) from = ball.x;
+        const yards = Math.round(Math.abs(ball.x - from) / 20);
+        if (yards !== practice.thrown) { practice.thrown = yards; if (practice.show) practice.show(); }
+      } catch (e) { from = null; }
+    })();
+    practice.ready = true;
+  }
+
+  // No defense and 7 on 7: the game lines up all 22 players, then some are taken off the field. In
+  // 7 on 7 the center stays to snap and block, against at most two blitzing linebackers.
+  // 5.5 AND 6 STARS, for your offense and kicker while BADGES is on. They work like the game's own stars: a talent spotter
+  // coach makes 5 star potential 6 while you have him, the player levels up, and you spend his upgrades. Ratings go past
+  // 10, up to 12. Those numbers are kept on the player in the career itself. Without the mod the
+  // game reads anything above 10 as 10.
+  const TOP_RATING = 12;
+  const HALF_STAR = 42, SIX_STARS = 45;      // his four ratings added up. All 10s, 40, is still 5 stars
+  const RATINGS = ['skill', 'speed', 'strength', 'stamina'];
+  const PRIME = 30;                          // the game's age limit too
+  const GAMES_PER_LEVEL = 4;                 // about how often a 5 star player with room above levels up: a half star a season
+  const STAR_RED = 0x261fd6;                 // the red of BETTER BOWL (blue, green, red)
+
+  function installSixStars(N, hooks, team, lists) {
+    const mod = window.__brb, none = { limit: () => 10, stars: () => 0, raise() {}, grow() {} };
+    const lost = ['set', 'potentialStars', 'spotted'].find((name) => !hooks[name]) || (!team.read || !team.stars ? 'player records' : '');
+    if (!mod || lost) { console.warn('[brb] 6 stars not available: game function not found:', lost); return none; }
+    const S = mod.sprites && mod.sprites();    // without it the red stars can't be drawn, so nobody shows more than 5
+    const get = (map, key) => Number(window[team.read](map, key)) || 0;
+    const canReach = (map) => on('badges') && !!lists[get(map, 'position')];
+    const total = (map, before) => RATINGS.reduce((sum, key) => sum + get(map, before + key), 0);
+    const above = (sum) => (sum >= SIX_STARS ? 12 : sum >= HALF_STAR ? 11 : 10);
+    // The game's own star counts, in half stars, going on to 11 and 12.
+    const wrap = (name, before) => {
+      const stars = window[name];
+      window[name] = function (self, other, map) {
+        const n = stars.apply(this, arguments);
+        if (n < 10) return n;                                      // the game has no picture past 10
+        return hooks.safe(() => {
+          if (!S || !canReach(map)) return 10;
+          const now = above(total(map, ''));
+          return !before ? now : total(map, before) >= SIX_STARS ? 12 : now;       // potential is 5 or 6 stars, 5.5 only if he is that already
+        }, 10);
+      };
+    };
+    wrap(team.stars, '');
+    wrap(hooks.potentialStars, 'max_');
+    const idOf = (map) => ['randnum', 'position', 'skin'].map((key) => get(map, key)).join('|');   // his number for life, as for badges
+    const reaches = (map) => !!lists[get(map, 'position')];                // with BADGES on or off, so switching it off loses nothing
+    const LIMITS = [...RATINGS, ...RATINGS.map((key) => `max_${key}`)];
+
+    // Loading a career cuts every rating to 10, so put back what he had. If the game was saved without the mod in between,
+    // the mod's own copy has it, and counts only for a rating that is still exactly 10.
+    const tidy = hooks.tidyPlayer && window[hooks.tidyPlayer];
+    const restore = (map, had) => {
+      if (!reaches(map)) return;
+      const kept = mod.extras()[idOf(map)] || {};
+      LIMITS.forEach((key, i) => {
+        const value = had[i] > 10 ? had[i] : get(map, key) === 10 && kept[key] > 10 ? kept[key] : 0;
+        if (value) window[hooks.set](map, key, Math.min(TOP_RATING, value));
+      });
+    };
+    if (!tidy) console.warn('[brb] loading not found: ratings above 10 may be lost on a refresh');
+    else window[hooks.tidyPlayer] = function (self, other, map) {
+      const had = hooks.safe(() => LIMITS.map((key) => get(map, key)), []);
+      const result = tidy.apply(this, arguments);
+      hooks.safe(() => restore(map, had));
+      return result;
+    };
+    // On a slow page the career can be loaded before the mod is.
+    try { hooks.team().forEach((map) => restore(map, [])); } catch (e) { /* no career yet */ }
+    const keep = window[hooks.save];
+    if (keep) window[hooks.save] = function () {
+      hooks.safe(() => {
+        if (mod.practice && mod.practice.active) return;
+        lend();                                                   // the game saves on every change of staff, and right after loading
+        mod.keepExtras(hooks.team().filter(reaches).map((map) => [idOf(map), Object.fromEntries(LIMITS.filter((key) => get(map, key) > 10).map((key) => [key, get(map, key)]))]));
+      });
+      return keep.apply(this, arguments);
+    };
+
+    // Past his prime. After 30 the game takes a point a year from some ratings, and cuts any above 10 to 10 as it does.
+    // Points above 10 go first and one at a time: a 6 star player is 5.5 a year later, then 5, and from there the game's
+    // own way. Badges follow the stars. The game spares quarterbacks and kickers until 35, so they only lose what it takes.
+    const aging = hooks.aging && window[hooks.aging];
+    if (!aging) console.warn('[brb] new season not found: ratings above 10 fade the quick way');
+    else window[hooks.aging] = function () {
+      const before = hooks.safe(() => hooks.team().filter(reaches).map((map) => [map, RATINGS.map((key) => get(map, key))]), []);
+      const result = aging.apply(this, arguments);
+      hooks.safe(() => {
+        const still = hooks.team();
+        for (const [map, had] of before) {
+          const age = get(map, 'age');
+          if (!still.includes(map) || age <= PRIME) continue;
+          const spared = [1, 10].includes(get(map, 'position')) && age < 35;
+          RATINGS.forEach((key, i) => {
+            const now = get(map, key), value = had[i] > 10 && (now < had[i] || !spared) ? had[i] - 1 : now;
+            if (value !== now) window[hooks.set](map, key, value);
+            if (get(map, `max_${key}`) > 10) window[hooks.set](map, `max_${key}`, Math.max(10, value));     // no climbing back
+          });
+        }
+      });
+      return result;
+    };
+    const me = {}, starsOf = (map) => window[team.stars](me, me, map), potentialOf = (map) => window[hooks.potentialStars](me, me, map);
+
+    // 6 star potential: every limit goes to 10, then random ones up to 12 until there is room for the 6th star.
+    function raise(map) {
+      for (const key of RATINGS) if (get(map, `max_${key}`) < 10) window[hooks.set](map, `max_${key}`, 10);
+      for (let i = 0; i < 200 && total(map, 'max_') < SIX_STARS; i++) {
+        const key = `max_${RATINGS[Math.floor(Math.random() * 4)]}`;
+        window[hooks.set](map, key, Math.min(TOP_RATING, get(map, key) + 1));
+      }
+    }
+    // While a talent spotter coaches the offense, 5 star potential is 6. It is lent: when he goes so does the room above,
+    // but a rating keeps what it has, and a player who made it to 6 stars stays there. The game's own half star for
+    // players below 5 comes first, and whoever got that from this coach needs another one to go past 5.
+    const SPOTTER = 2, spotter = mod.spotter;
+    const coachId = (coach) => ['fname', 'lname', 'randnum'].map((key) => window[team.read](coach, key)).join('|');
+    function spotterOnStaff() {
+      const list = hooks.game()[N.stafflist];
+      for (let i = 0; i < 6; i++) {
+        let coach;
+        try { coach = window[hooks.at](list, i); } catch (e) { return null; }
+        if (!(coach >= 0)) return null;
+        if (get(coach, 'position') !== 101 && get(coach, 'trait') === SPOTTER) return coach;
+      }
+      return null;
+    }
+    function lend() {
+      if (!on('badges') || (mod.practice && mod.practice.active) || !(hooks.game()[N.stafflist] >= 0)) return;
+      const coach = spotterOnStaff(), done = coach ? spotter.raised[coachId(coach)] || [] : [];
+      let changed = false;
+      for (const map of hooks.team()) {
+        if (!canReach(map)) continue;
+        const id = idOf(map), potential = potentialOf(map);
+        if (coach && potential >= 10 && potential < 12 && get(map, 'age') <= PRIME && !done.includes(id)) {
+          if (!mod.backUp(true)) return;
+          raise(map);
+          spotter.lent[id] = changed = true;
+        } else if (spotter.lent[id] && starsOf(map) >= 12) {            // he earned it
+          delete spotter.lent[id];
+          changed = true;
+        } else if (spotter.lent[id] && !coach) {
+          for (const key of RATINGS) if (get(map, `max_${key}`) > 10) window[hooks.set](map, `max_${key}`, Math.max(10, get(map, key)));
+          delete spotter.lent[id];
+          changed = true;
+        }
+      }
+      if (changed) mod.keepSpotter();
+    }
+    const spotted = window[hooks.spotted];
+    window[hooks.spotted] = function (self, other, coach) {
+      const below = hooks.safe(() => (get(coach, 'position') !== 101 ? hooks.team().filter((map) => reaches(map) && potentialOf(map) < 10).map(idOf) : []), []);
+      const result = spotted.apply(this, arguments);
+      hooks.safe(() => {
+        if (below.length) { spotter.raised[coachId(coach)] = below; mod.keepSpotter(); }
+        lend();
+      });
+      return result;
+    };
+    // At 5 stars the game's levels take years each. With room above, a good game is worth more.
+    function grow(map, gained) {
+      if (!canReach(map) || starsOf(map) < 10 || potentialOf(map) <= 10 || !RATINGS.some((key) => get(map, key) < get(map, `max_${key}`))) return;
+      const need = get(map, 'xp_level') * 100 / GAMES_PER_LEVEL;
+      window[hooks.set](map, 'xp_gain', Math.round(get(map, 'xp_gain') + need * clamp(gained / 30, 0.5, 1.5)));
+    }
+
+    // The stars past 5 are red, wherever the game shows a rating, and so is the part of a rating past 10 on his page.
+    if (S) {
+      const draw = window[S.draw], kinds = new Map(), bars = [];
+      const isStars = (sprite) => {                 // the pictures of 0 to 5 stars
+        if (!kinds.has(sprite)) { const [w, h] = S.size(sprite); kinds.set(sprite, S.count(sprite) === 11 && w >= 36 && w <= 44 && h <= 11); }
+        return kinds.get(sprite);
+      };
+      window[S.draw] = function (self, sprite, frame, x, y, sx, sy, angle, colour, alpha) {
+        while (bars.length) {                       // the bar itself is drawn by now, so this goes on top
+          const b = bars.pop();
+          hooks.safe(() => S.fill(b.self, b.x, b.y, b.w, b.h, STAR_RED, 1));
+        }
+        if (self && self[N.potential] > 100 && self[N.percent] > 100 && frame === 1) {
+          const wide = self[N.sprite_width] - 5, part = (self[N.percent] - 100) / 20 / 3;      // 12 fills the last third
+          bars.push({ self, x: self.x + 2 + wide * (1 - part), y: self.y + 2, w: wide * part + 1, h: self[N.sprite_height] - 4 });
+        }
+        if (!(frame > 10) || !isStars(sprite)) return draw.apply(this, arguments);
+        if ((frame !== 11 && frame !== 12) || !on('badges')) return draw.call(this, self, sprite, 10, x, y, sx, sy, angle, colour, alpha);
+        const five = S.pixels(sprite, 10), one = S.pixels(sprite, frame - 10);
+        if (!five.w || !one.w) return draw.call(this, self, sprite, 10, x, y, sx, sy, angle, colour, alpha);
+        const step = five.w / 5, left = x - step / 2 * sx;
+        draw.call(this, self, sprite, 10, left, y, sx, sy, angle, colour, alpha);
+        return draw.call(this, self, sprite, frame - 10, left + (five.x + Math.round(step * 5) - one.x) * sx, y, sx, sy, angle, STAR_RED, alpha);
+      };
+    }
+    return { limit: (map) => (canReach(map) ? TOP_RATING : 10), stars: starsOf, potential: potentialOf, raise, grow };
+  }
+
+  // BADGES, for your own offense and kicker: one at 5 stars, a second at 6 (31-six-stars.js). The picks are kept in the mod's
+  // own storage and can be changed at any time (src/menu/74-badges.js).
+  // Every badge is good at one thing, so there is no single right pick.
+  const BADGES = {                      // by position: id, name, what it says
+    1: [['run', 'ON THE RUN', 'FULL POWER THROWS ON THE MOVE AND QUICKER LEGS'], ['dime', 'DIME', 'SEE WHERE THE BALL LANDS. WEATHER DOES NOT MOVE HIS PASSES'], ['escape', 'ESCAPE ARTIST', 'SHAKES OFF ABOUT 1 IN 3 SACKS']],
+    2: [['truck', 'TRUCK', 'ALWAYS BREAKS THE FIRST TACKLE'], ['burst', 'BURST', 'EXTRA SPEED UNTIL HE IS 10 YARDS PAST THE LINE'], ['grip', 'BALL SECURITY', 'NEVER FUMBLES']],
+    3: [['deep', 'DEEP THREAT', 'WITH 10 SPEED OR MORE HE OUTRUNS LINEBACKERS PAST 10 YARDS'], ['wreck', 'WRECKING BALL', 'ONCE A PLAY, FLATTENS A DEFENDER IN THE FIRST 10 YARDS OF HIS ROUTE'], ['truck', 'TRUCK', 'ALWAYS BREAKS THE FIRST TACKLE']],
+    4: [['onehand', 'ONE HAND', 'CATCHES FROM TWICE AS FAR AWAY, EVEN OVER HIS HEAD. STILL GETS BROKEN UP'], ['deep', 'DEEP THREAT', 'WITH 10 SPEED OR MORE HE OUTRUNS BACKS PAST 10 YARDS'], ['moss', 'MOSS', 'CATCHES IT OVER THE DEFENDER. HARDLY EVER BROKEN UP']],
+    5: [['wall', 'BRICK WALL', 'HOLDS HIS PASS BLOCKS MUCH LONGER'], ['grader', 'ROAD GRADER', 'A STRONGER AND QUICKER BLOCKER, BEST ON RUNS'], ['pancake', 'PANCAKE', 'FLATTENS HIS MAN ON 1 IN 4 RUNS']],
+    10: [['bigleg', 'BIG LEG', 'HIS LONGEST KICK IS ABOUT 10 YARDS LONGER'], ['onside', 'ONSIDE KING', 'ONSIDE KICKS WORK ABOUT HALF THE TIME'], ['ice', 'ICE', 'WIND DOES NOT MOVE HIS KICKS']],
+  };
+  const ESCAPES = 0.33, PANCAKES = 0.25, ONSIDE = 30;   // onside: points added to the chance out of 100
+  const WRECKS = 1, WRECK_FROM = 20, WRECK_TO = 200, WRECK_REACH = 28;   // hits a play, from and to how many px past the line, and how close is a hit
+  const BURST = 1.2, BURST_FOR = 200;    // speed, and px past the line
+  const SHED_TIME = 700, TRUCK_TIME = 350;   // ms nobody else can bring him down
+  const FIVE_STARS = 10;                 // in half stars
+  const NOBODY = -4;
+
+  const BADGE_NAME = {};
+  for (const all of Object.values(BADGES)) for (const [id, name] of all) BADGE_NAME[id] = name;
+
+  function installBadges(N, inst, hooks, team) {
+    const mod = window.__brb, practice = mod && mod.practice;
+    const six = installSixStars(N, hooks, team, BADGES);
+    const field = (map, key) => window[team.read](map, key);
+    // The game gives each player a number for life. His name is no good for this: you can change it.
+    const idOf = (map) => ['randnum', 'position', 'skin'].map((key) => field(map, key)).join('|');
+    const saved = (map) => (mod.careers ? mod.careers()[idOf(map)] : null) || null;
+    const slotsOf = (map) => { const n = six.stars(map); return n >= 12 ? 2 : n >= FIVE_STARS ? 1 : 0; };
+    const listOf = (map) => BADGES[field(map, 'position')];
+    const picksOf = (map) => { const s = saved(map), list = listOf(map); return s && list ? s.badges.filter((id) => list.some(([b]) => b === id)).slice(0, slotsOf(map)) : []; };
+    const has = (p, badge) => !!p.brbBadges && p.brbBadges.includes(badge);
+    // A sign over a player. 'ours': a badge that just helped, once per play each. 'them': what went wrong.
+    const say = (words, side, p, badge) => { if (mod.pop) mod.pop(words, side, () => ({ x: p.x, y: p.y }), badge); };
+    const helped = (p, badge) => {
+      if (!p.brbPlay || p.brbPlay[`said ${badge}`]) return;
+      p.brbPlay[`said ${badge}`] = true;
+      say(BADGE_NAME[badge], 'ours', p, badge);
+    };
+    let safeUntil = 0, kicker = null, thrower = null, driving = false;
+
+    // On the player cards: his badges, beside his head, above the awards and rings.
+    const S = mod.sprites && mod.sprites();
+    if (S && mod.badgeArt) {
+      const draw = window[S.draw];
+      const ICON = 0.75, CORNERS = [[4.5, 12], [47.5, 12]];      // size of one pixel, and places on the 64 by 80 card
+      window[S.draw] = function (self, sprite, frame, x, y) {
+        const result = draw.apply(this, arguments);
+        // The stars are the last thing on a card, so by then the picture is there.
+        if (self && self[N.pmap] > 0 && frame >= 10 && on('badges') && self[N.sprite_width] === 64 && self[N.sprite_height] === 80 && x > self.x && y > self.y + 40) {
+          hooks.safe(() => picksOf(self[N.pmap]).forEach((id, i) => {
+            const [left, top] = CORNERS[i];
+            icon(self, id, self.x + left, self.y + top);
+          }));
+        }
+        return result;
+      };
+      const icon = (self, id, x, y) => { for (const [px, py, n, colour] of mod.badgeArt(id)) S.fill(self, x + px * ICON, y + py * ICON, n * ICON, ICON, colour, 1); };
+      // In a match, next to the name of the man with the ball, in the corner of the screen.
+      const write = hooks.text && window[hooks.text];
+      const width = (words) => Math.max(0, ...(hooks.measures || []).map((k) => Number(window[k](null, null, words)) || 0));
+      if (!write || !hooks.measures) console.warn('[brb] ball carrier name not found: his badges only show on his card');
+      else window[hooks.text] = function (self, other, x, y, words) {
+        const result = write.apply(this, arguments);
+        if (typeof words === 'string' && words.endsWith(']') && on('badges')) hooks.safe(() => {
+          const ball = hooks.ball(), man = ball && ball[N.holder] > 0 && inst(ball[N.holder]);
+          if (man && man.brbBadges && man[N.pos_name] === words) man.brbBadges.forEach((id, i) => icon(self, id, x + width(words) + 6 + i * 16, y - 7));
+        });
+        return result;
+      };
+    }
+
+    // Ratings above 10 count, and a kicker's onside badge in the part of the game that rolls for them.
+    // The game adds little per point (2 points of speed are 3%), so on the field each point above 10 counts double.
+    let settingUp = false;
+    const extra = (value) => (value > 10 ? 10 + (value - 10) * 2 : value);
+    const rating = hooks.rating && window[hooks.rating];
+    if (rating) window[hooks.rating] = function (self, other, map, name) {
+      let value = rating.apply(this, arguments);
+      if (on('badges') && value >= 10 && RATINGS.includes(name)) value = hooks.safe(() => Math.min(Math.max(value, Number(field(map, name)) || 0), six.limit(map)), value);
+      if (settingUp && name !== 'stamina' && RATINGS.includes(name)) value = extra(value);
+      return driving && name === 'skill' && hooks.safe(() => Number(field(map, 'position')) === 10 && picksOf(map).includes('onside'), false) ? value + ONSIDE : value;
+    };
+    const drive = hooks.drive && window[hooks.drive];
+    if (drive) window[hooks.drive] = function () {
+      driving = on('badges') && !practice.active;
+      try { return drive.apply(this, arguments); } finally { driving = false; }
+    };
+    const setUp = hooks.setUpPlayer && window[hooks.setUpPlayer];
+    if (setUp) window[hooks.setUpPlayer] = function (p) {
+      p.brbBadges = null;
+      p.brbPlay = {};
+      if (kicker === p) kicker = null;
+      let result;
+      settingUp = on('badges');
+      try { result = setUp.apply(this, arguments); } finally { settingUp = false; }
+      hooks.safe(() => { if (on('badges') && hooks.mine(p)) { armOf(p); equip(p); } });
+      return result;
+    };
+    // The game works out a passer's arm and a kicker's leg with a limit of 10. The same sums without it: he tires with every attempt.
+    function armOf(p) {
+      const map = p[N.pmap], strength = Math.min(Number(field(map, 'strength')) || 0, six.limit(map));
+      if (!(strength > 10)) return;
+      const stamina = Number(field(map, 'stamina')) || 0, tries = Number(field(map, 'stat_attempts')) || 0;
+      const left = (full, cost) => extra(strength) - Math.max(0, full - stamina) * cost * tries;
+      p[N.my_throw_power] = Math.max(p[N.my_throw_power], 0.08 + 0.004 * left(10, 0.05));
+      p[N.my_kick_power] = Math.max(p[N.my_kick_power], 0.065 + 0.001235 * left(11, 0.2));
+    }
+    function equip(p) {
+      const map = p[N.pmap], picks = picksOf(map), job = Number(p[N.position]);
+      if (job === POS_QB) thrower = p;
+      if (Number(field(map, 'position')) === 10) kicker = p;
+      if (!picks.length) return;
+      p.brbBadges = picks;
+      if (has(p, 'run')) p[N.my_accel] *= 1.15;
+      if (has(p, 'wall')) p[N.my_tackle_limit] *= 2.2;
+      if (has(p, 'grader')) { p[N.my_accel] *= 1.2; p[N.strength] *= 1.5; }
+      if (has(p, 'bigleg')) p[N.my_kick_power] *= 1.09;
+    }
+
+    // Badges that keep a man on his feet: the tackler hits the ground instead. And the one who never fumbles.
+    const setAnim = hooks.setAnim && window[hooks.setAnim];
+    if (setAnim) window[hooks.setAnim] = function (self, other, anim) {
+      if (anim !== 4 || !self || !self.brbBadges) return setAnim.apply(this, arguments);
+      const ball = hooks.safe(() => hooks.ball(), null);
+      // Hit while the ball is being handed to him counts too: the play would be over the moment he has it.
+      const taking = ball && ball[N.state] === BALL_HANDOFF && Number(self[N.position]) === POS_RB;
+      if (!ball || (ball[N.holder] !== self.id && !taking)) return setAnim.apply(this, arguments);
+      const slips = hooks.safe(() => {
+        if (performance.now() < safeUntil) return true;
+        const sacked = ball[N.state] <= BALL_WITH_QB, badge = sacked ? 'escape' : 'truck';
+        if (!has(self, badge) || (sacked ? Math.random() >= ESCAPES : self.brbPlay.trucked)) return false;
+        if (!sacked) self.brbPlay.trucked = true;
+        self.brbPlay[`said ${badge}`] = false;                       // every sack he shakes off counts
+        helped(self, badge);
+        safeUntil = performance.now() + (sacked ? SHED_TIME : TRUCK_TIME);
+        return true;
+      }, false);
+      if (!slips) {
+        if (!has(self, 'grip') || ball[N.is_dead]) return setAnim.apply(this, arguments);
+        ball[N.is_dead] = true;                                       // the game only rolls for a fumble while the ball is live
+        try { return setAnim.apply(this, arguments); } finally { ball[N.is_dead] = false; }
+      }
+      self[N.tackling] = NOBODY;
+      self[N.tacklecount] = 0;
+      if (self[N.anim] === ANIM_ENGAGED) setAnim(self, self, 0);
+      if (other && other !== self && other[N.offense] === false) { other[N.tackling] = NOBODY; setAnim(other, self, 4); }
+      return undefined;
+    };
+
+    hooks.after(hooks.fly, (ball, args) => {                       // the kick is off
+      if (args[2] || !kicker || !kicker.brbBadges || kicker.brbPlay.kicked) return;
+      const match = hooks.match();
+      if (!match || !match[N.kicking] || hooks.ball()[N.state] !== 3) return;
+      kicker.brbPlay.kicked = true;
+      const sky = on('weather') && hooks.weather();
+      if (has(kicker, 'ice') && sky && sky[N.wind] > 0) helped(kicker, 'ice');
+      if (has(kicker, 'bigleg')) helped(kicker, 'bigleg');
+    });
+
+    // After each game: 5 star players with room above learn faster.
+    const gameOver = hooks.gameOver && window[hooks.gameOver];
+    if (gameOver) window[hooks.gameOver] = function () {
+      const count = on('badges') && !practice.active;
+      const before = count ? hooks.safe(() => hooks.team().map((map) => [map, Number(field(map, 'season_games')) || 0, Number(field(map, 'xp_gain')) || 0]), []) : [];
+      const result = gameOver.apply(this, arguments);
+      hooks.safe(() => { for (const [map, games, xp] of before) if (Number(field(map, 'season_games')) > games) six.grow(map, Number(field(map, 'xp_gain')) - xp); });
+      return result;
+    };
+
+    // For the badge screen: the player whose profile is open, or null.
+    mod.badges = {
+      profile() {
+        try {
+          const map = hooks.game()[N.player_profile];
+          if (!on('badges') || !(map >= 0) || !hooks.team().includes(map)) return null;
+          const list = listOf(map);
+          return list ? { name: `${field(map, 'fname')} ${field(map, 'lname')}`.toUpperCase(), list, picked: picksOf(map), slots: slotsOf(map) } : null;
+        } catch (e) { return null; }
+      },
+      // Puts a badge on, or takes it off. With no room left the older one makes way.
+      pick(id) {
+        const now = this.profile();
+        if (!now || !now.slots || !now.list.some(([b]) => b === id)) return false;
+        const badges = now.picked.includes(id) ? now.picked.filter((b) => b !== id) : [...now.picked, id].slice(-now.slots);
+        mod.keepCareer(idOf(hooks.game()[N.player_profile]), { badges });
+        return true;
+      },
+    };
+    // Where the pass being aimed comes down, for the red circle of DIME. null when there is nothing to show.
+    const landing = N.bounce_x && hooks.arc;
+    // The line of dots he aims with stops part of the way, and a long throw goes far past it. With DIME it goes all the way.
+    if ([N.plot_len, N.gap, N.zvel_limit].every((name) => typeof name === 'string')) hooks.after(hooks.fly, (arc, args) => {
+      if (args[2] && thrower && has(thrower, 'dime')) { arc[N.plot_len] = 50; arc[N.gap] = 3; arc[N.zvel_limit] = -99; }
+    });
+    else console.warn('[brb] aiming dots not found: they stay short with DIME');
+    mod.dime = () => {
+      try {
+        const ball = hooks.ball();
+        if (!landing || !thrower || !has(thrower, 'dime') || ball[N.state] !== BALL_WITH_QB || !(ball[N.dragdist] >= 20)) return null;
+        const arc = inst(hooks.arc);
+        return arc[N.draw_arc] && arc[N.bounce_x] ? { x: arc[N.bounce_x], y: arc[N.bounce_y] } : null;
+      } catch (e) { return null; }
+    };
+    return {
+      has,
+      say,
+      helped,
+      six,
+      reach: (p) => (has(p, 'onehand') ? 2 : 1),                             // times the normal distance
+      // He has it. stretch: only a badge got him there. save: the badge that beat the defender.
+      caught(p, stretch, save) {
+        if (!p.brbBadges) return;
+        if (save) helped(p, save);
+        if (stretch) helped(p, 'onehand');
+        if (p.brbPlay.deep) {
+          helped(p, 'deep');
+          p[N.my_accel] = (p.brbPlay.normal + p.brbPlay.deep) / 2;             // with the ball he keeps half of the burst
+        }
+        p.brbPlay.caught = true;
+        if (stretch && mod.oneHand) mod.oneHand(p);
+        else if (save === 'moss' && mod.moss) mod.moss(p);
+      },
+      icy: () => !!kicker && has(kicker, 'ice'),
+      steady: () => !!thrower && has(thrower, 'dime'),                         // wind leaves his passes alone
+      // Every tick, for each player on offense.
+      tick(p, depth, runner, depthOf, quickest) {
+        if (!p.brbBadges) return;
+        const play = p.brbPlay;
+        // Past the line, while the quarterback still has the ball: hitting a man once it is in the air would be a foul.
+        if (has(p, 'wreck') && (play.wrecked || 0) < WRECKS && !runner && !p[N.te_blocking] && depth < -WRECK_FROM && depth > -WRECK_TO && p[N.nearest_opp] > 0 && hooks.ball()[N.state] === BALL_WITH_QB) {
+          const man = inst(p[N.nearest_opp]);
+          if (man && [7, 8, 9].includes(Number(man[N.position])) && CAN_MOVE.includes(man[N.anim]) && Math.hypot(man.x - p.x, man.y - p.y) < WRECK_REACH) {
+            play.wrecked = (play.wrecked || 0) + 1;
+            man[N.tackling] = NOBODY;
+            window[hooks.setAnim](man, p, 4);
+            play['said wreck'] = false;                        // a sign for each of them
+            helped(p, 'wreck');
+          }
+        }
+        if (has(p, 'deep') && depth < -200 && !play.caught) {
+          // Defenders can be 40% faster than any receiver, so his burst is measured against the fastest one out there:
+          // a receiver outruns the backs, a tight end only the linebackers.
+          if (!play.deep) {
+            const speed = Number(field(p[N.pmap], 'speed'));
+            play.normal = p[N.my_accel];
+            play.deep = play.normal * 1.18;
+            play.edge = 1.1 - 0.04 * clamp(10 - speed, 0, 10);
+          }
+          play.deep = Math.max(play.deep, quickest(...(Number(p[N.position]) === POS_TE ? [7] : [8, 9])) * play.edge);
+          p[N.my_accel] = play.deep / clamp(p[N.jforce], 1, 1.3);             // some routes already push him harder
+        }
+        if (Number(p[N.position]) === POS_QB) {
+          const ball = hooks.ball();
+          if (ball[N.state] === 3 && !play.thrown) {
+            play.thrown = true;
+            if (has(p, 'run') && performance.now() - (play.moved || -1000) < 200) helped(p, 'run');
+          }
+        }
+        if (has(p, 'burst')) {
+          const going = runner === p && depth > -BURST_FOR;
+          if (going && !play.burst) { play.burst = p[N.my_accel]; p[N.my_accel] *= BURST; }
+          else if (!going && play.burst) { p[N.my_accel] = play.burst; play.burst = 0; }
+          if (going && depth < -60) helped(p, 'burst');
+        }
+        if (runner && has(p, 'grader')) {
+          if (p[N.anim] === ANIM_ENGAGED) play.pushed = true;
+          if (play.pushed && runner !== p && depthOf(runner) < -60) helped(p, 'grader');
+        }
+        if (!has(p, 'pancake') || !runner || p.brbPlay.flat || p[N.anim] !== ANIM_ENGAGED || !(p[N.tackling] > 0)) return;
+        const now = performance.now();
+        if (!p.brbPlay.met) p.brbPlay.met = now;
+        if (now - p.brbPlay.met < 200) return;
+        p.brbPlay.flat = true;
+        if (Math.random() >= PANCAKES) return;
+        helped(p, 'pancake');
+        const man = inst(p[N.tackling]);
+        man[N.tackling] = p[N.tackling] = NOBODY;
+        window[hooks.setAnim](man, p, 4);
+        window[hooks.setAnim](p, p, 2);
+      },
+    };
+  }
+  // CHEATS: coaching credits and attributes, for a career that has switched them on. That is for good: the mark is kept in
+  // the mod's own storage, and nothing here can take it off. The screens are in src/menu/71-cheats.js.
+  // Unlike the rest of the mod this does change the career save, by setting the game's own values and letting it save.
+  const TRAITS = ['NONE', 'EXPERIENCE', 'TALENT SPOTTER', 'MOTIVATOR', 'NEGOTIATOR', 'FAN FAVORITE', 'PHYSIO', 'LIKEABLE', 'POSITIVE', 'SCOUT'];
+  const JOBS = { 1: 'QB', 2: 'RB', 3: 'TE', 4: 'WR', 5: 'OL', 6: 'DL', 7: 'LB', 8: 'DB', 9: 'DB', 10: 'K', 100: 'HEAD COACH', 101: 'DEFENSE COACH', 102: 'OFFENSE COACH' };
+  const MOST_CREDITS = 999, TEAM_FILE = 'better-bowl-team';
+  // What can be changed: the game's name for it, ours, lowest, highest, step.
+  const PLAYER = [['speed', 'SPEED', 1, 10, 1], ['strength', 'STRENGTH', 1, 10, 1], ['skill', 'SKILL', 1, 10, 1], ['stamina', 'STAMINA', 1, 10, 1], ['attitude', 'MORALE', 0, 100, 10], ['condition', 'CONDITION', 0, 100, 10], ['potential', 'POTENTIAL', 1, 10, 1]];
+  const COACH = [['rating', 'STARS', 1, 10, 1], ['trait', 'TRAIT', 0, 9, 1], ['attitude', 'MORALE', 0, 100, 10], ['age', 'AGE', 35, 70, 1]];
+
+  function installCheats(N, hooks, team, six) {
+    const mod = window.__brb, need = ['coach_credit', 'start_year', 'year_stagger', 'matchcount', 'map_options', 'roster', 'stafflist'];
+    if (!mod || !team.read || ['set', 'save', 'at', 'gameId'].some((name) => !hooks[name]) || need.some((name) => typeof N[name] !== 'string')) {
+      console.warn('[brb] cheats not available: game functions not found');
+      return;
+    }
+    const get = (map, key) => window[team.read](map, key);
+    const loaded = () => { const game = hooks.game(); return game && game[N.roster] >= 0 && window[hooks.at](game[N.roster], 0) >= 0 ? game : null; };
+    // One with fewer games played than when we last looked is a new career in the same slot.
+    const idOf = (game) => careerId(N, team, game);
+    const list = (kind) => {
+      const game = loaded(), ids = [];
+      for (let i = 0; game && i < 80; i++) {
+        let map;
+        try { map = window[hooks.at](game[N[kind === 'coaches' ? 'stafflist' : 'roster']], i); } catch (e) { break; }
+        if (!(map >= 0)) break;
+        ids.push(map);
+      }
+      return ids;
+    };
+    const saveNow = (game) => window[hooks.save](game, game);
+    const fields = (kind) => (kind === 'coaches' ? COACH : PLAYER);
+    const isOn = () => {
+      const game = loaded();
+      if (!game) return false;
+      const id = idOf(game), played = Number(game[N.matchcount]) || 0, last = mod.cheaters()[id];
+      if (last === undefined || played < last) return false;
+      if (played > last) mod.keepCheater(id, played);
+      return true;
+    };
+    const put = (map, [key, , low, high], value) => {
+      const top = `max_${key}`, rated = RATINGS.includes(key);            // with BADGES on, ratings go to 12 on offense
+      const v = clamp(Math.round(value), low, rated ? six.limit(map) : high);
+      window[hooks.set](map, key, v);
+      if (get(map, top) !== undefined && get(map, top) < v) window[hooks.set](map, top, v);      // his potential goes up with him
+    };
+    // Half a star of potential up or down. It never drops below what he already is.
+    const potential = (map) => (hooks.potentialStars ? Math.floor(window[hooks.potentialStars]({}, {}, map)) : 0);
+    const movePotential = (map, by) => {
+      const was = potential(map), limit = six.limit(map);
+      for (let i = 0; i < 60 && (potential(map) - was) * by <= 0; i++) {
+        const open = RATINGS.filter((key) => (by > 0 ? get(map, `max_${key}`) < limit : get(map, `max_${key}`) > get(map, key)))
+          .sort((a, b) => (get(map, `max_${a}`) - get(map, `max_${b}`)) * by);
+        if (!open.length) return;
+        window[hooks.set](map, `max_${open[0]}`, get(map, `max_${open[0]}`) + by);
+      }
+    };
+    const change = (fn, fallback) => { try { return fn(); } catch (e) { console.warn('[brb] cheat did not work', e); return fallback; } };
+    // The team as a file, and back. Players are matched by their number for life, or by name and position.
+    const playerId = (map) => ['randnum', 'position', 'skin'].map((key) => get(map, key)).join('|');
+    const LIMITS = [...RATINGS, ...RATINGS.map((key) => `max_${key}`)];
+    const exportTeam = () => ({
+      file: TEAM_FILE, version: 1,
+      players: list('players').map((map) => ({
+        id: playerId(map), name: `${get(map, 'fname')} ${get(map, 'lname')}`, position: get(map, 'position'),
+        ...Object.fromEntries([...LIMITS, 'attitude', 'condition'].map((key) => [key, Number(get(map, key)) || 0])),
+        badges: ((mod.careers()[playerId(map)] || {}).badges || []).slice(),
+      })),
+    });
+    // Everything in the file is checked before anything changes. Returns what to tell the player.
+    function importTeam(text) {
+      let data = null;
+      try { data = JSON.parse(text); } catch (e) { /* not one of ours */ }
+      if (!data || data.file !== TEAM_FILE || data.version !== 1 || !Array.isArray(data.players) || data.players.length > 60) return 'THAT IS NOT A TEAM FILE.';
+      const whole = (v, low, high) => Number.isInteger(v) && v >= low && v <= high;
+      const known = Object.values(BADGES).flat().map(([id]) => id);
+      const good = (p) => p && typeof p === 'object' && typeof p.id === 'string' && typeof p.name === 'string' && LIMITS.every((key) => whole(p[key], 1, TOP_RATING))
+        && ['attitude', 'condition'].every((key) => Number.isFinite(p[key]) && p[key] >= 0 && p[key] <= 100)
+        && Array.isArray(p.badges) && p.badges.length <= 2 && p.badges.every((b) => known.includes(b));
+      if (!data.players.every(good)) return 'THAT FILE HAS BAD NUMBERS IN IT. NOTHING CHANGED.';
+      if (!mod.backUp()) return 'COULD NOT MAKE A BACKUP. NOTHING CHANGED.';
+      const all = list('players'), nameOf = (map) => `${get(map, 'fname')} ${get(map, 'lname')}`;
+      let done = 0;
+      for (const p of data.players) {
+        const map = all.find((m) => playerId(m) === p.id) ?? all.find((m) => nameOf(m) === p.name && get(m, 'position') === p.position);
+        if (map === undefined) continue;
+        for (const key of LIMITS) window[hooks.set](map, key, Math.min(p[key], six.limit(map)));
+        for (const key of ['attitude', 'condition']) window[hooks.set](map, key, p[key]);
+        mod.keepCareer(playerId(map), { badges: p.badges });
+        done++;
+      }
+      saveNow(loaded());
+      return `${done} OF ${data.players.length} PLAYERS UPDATED.`;
+    }
+    mod.cheats = {
+      exportTeam: () => change(() => JSON.stringify(exportTeam(), null, 1), ''),
+      importTeam: (text) => change(() => (isOn() ? importTeam(text) : 'TURN CHEATS ON FIRST.'), 'THAT DID NOT WORK.'),
+      loaded: () => change(() => !!loaded(), false),
+      on: () => change(isOn, false),
+      turnOn: () => change(() => {
+        const game = loaded();
+        if (!game || !mod.backUp()) return false;                          // a copy of the career from before, or no cheats
+        mod.keepCheater(idOf(game), Number(game[N.matchcount]) || 0);
+        return true;
+      }, false),
+      credits: () => change(() => Math.floor(Number(loaded()[N.coach_credit]) || 0), 0),
+      addCredits: (n) => change(() => {
+        if (!isOn()) return;
+        const game = loaded();
+        game[N.coach_credit] = Math.max(Number(game[N.coach_credit]) || 0, Math.min(MOST_CREDITS, (Number(game[N.coach_credit]) || 0) + n));
+        saveNow(game);
+      }),
+      // Everyone of a kind ('players' or 'coaches'), ready to draw.
+      people: (kind) => change(() => list(kind).map((map) => ({
+        name: `${get(map, 'fname')} ${get(map, 'lname')}`.toUpperCase(),
+        job: `${JOBS[get(map, 'position')] || ''}${kind === 'players' ? `   ${window[team.stars]({}, {}, map) / 2} STARS` : ''}`,
+        values: fields(kind).map(([key, label]) => {
+          const v = key === 'potential' ? potential(map) : Math.floor(Number(get(map, key)) || 0);
+          return { label, text: key === 'trait' ? TRAITS[v] || 'NONE' : key === 'rating' || key === 'potential' ? `${v / 2} STARS` : String(v) };
+        }),
+      })), []),
+      step: (kind, person, field, by) => change(() => {
+        const map = list(kind)[person], f = fields(kind)[field];
+        if (!isOn() || map === undefined || !f) return;
+        if (f[0] === 'potential') { movePotential(map, by); saveNow(loaded()); return; }
+        const now = Number(get(map, f[0])) || 0, next = now + by * f[4];
+        put(map, f, f[0] === 'trait' ? (next + TRAITS.length) % TRAITS.length : next);
+        saveNow(loaded());
+      }),
+      max: (kind, person) => change(() => {
+        const map = list(kind)[person];
+        if (!isOn() || map === undefined) return;
+        for (const f of fields(kind)) if (!['trait', 'age', 'potential'].includes(f[0])) put(map, f, RATINGS.includes(f[0]) ? TOP_RATING : f[3]);
+        saveNow(loaded());
+      }),
+    };
+  }
+
+  // How the badge catches look. MOSS: the game's own leap with the ball overhead, but much higher, over the defender.
+  // ONE HAND: leaning back, one arm out, ball in the hand. The game has no art for it, so it is drawn
+  // here pixel by pixel from the colours of the sprite he is wearing, which keeps his team's uniform.
+  // a ball, b sleeves and arms, c helmet, d its shade, e and f facemask and gloves, g shirt, h and i pants, j l socks, k shoes
+  const REACHING = [
+    '.aa.................',
+    'aaaa................',
+    'aaaabb..............',
+    '.aabbbb.............',
+    '.....bbbccc.........',
+    '......bbcccc........',
+    '.......ccccde.......',
+    '........ccbbe.......',
+    '........gbgg.bb.....',
+    '........gggggbbbb...',
+    '.........gggggg.bb..',
+    '..........gggggh....',
+    '...........gghhhh...',
+    '............hhhhhii.',
+    '.............hhiihhj',
+    '..............hhi.jl',
+    '...............hhjkk',
+    '................jlk.',
+    '................kk..',
+  ];
+  const HIPS = [13, 19];                  // the spot in the drawing that sits where his feet were
+  const INKS = {
+    a: [76, 28, 16], b: [0, 0, 252], c: [252, 0, 0], d: [128, 0, 0], e: [156, 156, 156], g: [128, 128, 252],
+    h: [252, 0, 252], i: [0, 0, 128], j: [0, 128, 0], k: [252, 252, 0], l: [0, 252, 0],
+  };
+  const REACH_TIME = 650, HOP = 9;        // ms it lasts, and px he rises
+  const MOSS_TIME = 750, MOSS_HOP = 26;
+  function installOneHand(N, hooks) {
+    const mod = window.__brb, S = mod && mod.sprites && mod.sprites();
+    if (!S || !hooks.setAnim) { console.warn('[brb] sprites not found: one handed catches look normal'); return; }
+    // The drawing as rows of one colour: [ink, x, y, width].
+    const rows = [];
+    REACHING.forEach((line, y) => { for (const m of line.matchAll(/([a-z])\1*/g)) rows.push([m[1], m.index, y, m[0].length]); });
+    const inks = new Map();
+    const inksOf = (sprite) => {                       // where each colour is found in this sprite
+      if (inks.has(sprite)) return inks.get(sprite);
+      const found = {};
+      let loaded = false;
+      for (let n = 0; n < 6; n++) {
+        const p = S.pixels(sprite, n);
+        if (p.data.length) loaded = true;
+        for (let i = 0; i < p.data.length; i += 4) {
+          if (p.data[i + 3] < 200) continue;
+          for (const ink in INKS) {
+            if (!found[ink] && INKS[ink].every((v, c) => Math.abs(v - p.data[i + c]) <= NEAR)) found[ink] = [n, p.x + i / 4 % p.w, p.y + Math.floor(i / 4 / p.w)];
+          }
+        }
+      }
+      if (loaded) inks.set(sprite, found);
+      return found;
+    };
+    // Every catch is a leap to the game, so he slows for a moment and then runs on.
+    const rise = (p, moss) => {
+      if (CAN_MOVE.includes(p[N.anim]) || p[N.anim] === LEAP) window[hooks.setAnim](p, p, LEAP);
+      p.brbReach = performance.now();
+      p.brbMoss = moss;
+    };
+    mod.oneHand = (p) => rise(p, false);
+    mod.moss = (p) => rise(p, true);
+    mod.reachOf = (p) => {                              // how far through it he is, or null
+      if (!p.brbReach) return null;
+      const t = (performance.now() - p.brbReach) / (p.brbMoss ? MOSS_TIME : REACH_TIME);
+      if (t >= 1 || p[N.anim] === 4) { p.brbReach = 0; return null; }
+      return { t, sprite: p[N.sprite_index], moss: p.brbMoss };
+    };
+    const whole = window[S.draw];
+    window[S.draw] = function (self, sprite, frame, x, y, sx, sy, angle, colour, alpha) {
+      const replay = self && mod.replaying && mod.replaying();
+      const reach = !self ? null : replay ? mod.replayedReach(self) : self.brbReach ? mod.reachOf(self) : null;
+      if (!reach || sprite !== reach.sprite) return whole.apply(this, arguments);
+      if (reach.moss) return whole.call(this, self, sprite, frame, x, y - Math.sin(reach.t * Math.PI) * MOSS_HOP, sx, sy, angle, colour, alpha);
+      try {
+        const found = inksOf(sprite), up = y - Math.sin(reach.t * Math.PI) * HOP, feet = S.feet(sprite);
+        if (!found.g || !found.c) return whole.apply(this, arguments);
+        const scale = Math.abs(sx), downfield = hooks.match()[N.drivedir] > 0;     // he reaches away from the QB
+        for (const [ink, left, top, wide] of rows) {
+          const at = found[ink] || (ink === 'a' ? null : found.g);
+          if (at) S.block(self, sprite, at[0], at[1], at[2], x + (downfield ? HIPS[0] - left - wide : left - HIPS[0]) * scale, up + (top - HIPS[1]) * sy + feet * sy, wide * scale, sy, alpha);
+        }
+        return undefined;
+      } catch (e) { return whole.apply(this, arguments); }
+    };
+  }
+
+  const NO_DEFENSE = 1, SEVEN = 2;
+  const POS_LINEBACKER = 7, POS_CORNER = 8;
+  const BLITZ_CHANCE = 0.3;      // share of 7 on 7 plays
+  const DOUBLE_BLITZ = 0.3;      // share of those with two linebackers
+  // The game's number for a kind of object or a screen, from its own lists of them.
+  function listed(name, least = 50) {
+    for (const k of Object.keys(window)) {
+      const holder = read(window, k);
+      if (!holder || typeof holder !== 'object' || holder.window === holder) continue;
+      let lists = [];
+      try { lists = Object.values(holder); } catch (e) { continue; }
+      for (const list of lists) {
+        if (!Array.isArray(list) || list.length < least || !list[0] || typeof list[0] !== 'object') continue;
+        const at = list.findIndex((o) => o && typeof o === 'object' && Object.values(o).includes(name));
+        if (at >= 0) return at;
+      }
+    }
+    return -1;
+  }
+  function playerRemover(N, practice) {
+    let all, playerId, destroy, shadow;
+    const boxId = listed('obj_messagebox');       // the game's own message box, for hiding buttons under it
+    for (const k of Object.keys(window)) {
+      const s = source(read(window, k));
+      if (!s.includes('"s_destroy_match_objects"')) continue;
+      [, all, playerId] = /= (\w+)\(\s*(\d+)\s*\)/.exec(s) || [];
+      if (all && window.__brb) window.__brb.boxOpen = () => { try { return Object.keys(window[all](boxId) || {}).length > 0; } catch (e) { return false; } };
+      [, destroy] = /(\w+)\(\s*\w+,\s*\d+\s*\)/.exec(s) || [];
+      [, shadow] = new RegExp(`(\\w+)\\(\\s*\\w+\\.${N.my_shadow}\\s*\\)`).exec(s) || [];
+      break;
+    }
+    if (!all || !destroy) console.warn('[brb] players can not be removed: practice always has a full defense');
+    // The function that lines up one offensive player and picks his route.
+    const lineUp = Object.keys(window).find((k) => {
+      const fn = read(window, k);
+      return typeof fn === 'function' && fn.length === 2 && source(fn).includes('"route_fb_flat2"');
+    });
+    if (!lineUp || !N.te_blocking) console.warn('[brb] routes not found: tight ends may stay in to block in 7 on 7');
+    // A tight end blocks when a running back lines up on his side. Line him up again as if none did.
+    function sendOut(end, players) {
+      if (!lineUp || !N.te_blocking || !end[N.te_blocking]) return;
+      const backs = players.filter((p) => p[N.offense] !== false && p[N.position] === POS_RB);
+      backs.forEach((p) => { p[N.position] = 0; });
+      try { end[N.te_blocking] = false; window[lineUp](end, end); } finally { backs.forEach((p) => { p[N.position] = POS_RB; }); }
+    }
+    return () => {
+      practice.blitzers = new Set();
+      if (!all || !destroy || !practice.defense) return;
+      const inLine = (p) => (p[N.offense] === false ? p[N.position] === POS_LINE_RUSHER : p[N.inum] >= 4 && p[N.inum] <= 7);
+      const players = Object.values(window[all](Number(playerId))).filter(Boolean);
+      if (practice.defense === SEVEN) {
+        players.filter((p) => p[N.offense] !== false && (p[N.inum] === 8 || p[N.inum] === 10)).forEach((end) => sendOut(end, players));
+        const backers = players.filter((p) => p[N.offense] === false && p[N.position] === POS_LINEBACKER);
+        const count = Math.random() < BLITZ_CHANCE ? (Math.random() < DOUBLE_BLITZ ? 2 : 1) : 0;
+        while (backers.length && practice.blitzers.size < count) practice.blitzers.add(backers.splice(Math.floor(Math.random() * backers.length), 1)[0]);
+      }
+      for (const p of players) {
+        if (practice.defense === NO_DEFENSE ? p[N.offense] !== false : !inLine(p)) {
+          // Linebackers without a man blitz. In 7 on 7 they cover the nearest receiver, like a cornerback.
+          if (practice.defense === SEVEN && !practice.blitzers.has(p) && p[N.offense] === false && p[N.position] === POS_LINEBACKER) p[N.position] = POS_CORNER;
+          continue;
+        }
+        try { if (shadow) window[shadow](p[N.my_shadow]); } catch (e) { /* it had none */ }
+        window[destroy](p);
+      }
+      // The game's linemen can only block line rushers, so a blitzer becomes one.
+      for (const p of practice.blitzers) p[N.position] = POS_LINE_RUSHER;
+    };
+  }
+
+  // BONUS CC: coaching credits you earn count double on Extreme and triple on LEGEND. Every credit the game hands out while
+  // you play (after a game, for the title, when a maxed out player levels up) flies across the screen as a coin worth so much,
+  // and is added when it lands. So the coin is made worth more, and nothing in the career is touched directly.
+  const CREDIT_COIN = 1, BONUS_EXTREME = 2, BONUS_LEGEND = 3;      // the other kind of coin is half a star for a coach
+
+  function installBonusCredits(N, hooks, legend) {
+    const parts = [N.des_x, N.des_y, N.value, N.type, N.pmap].map((name) => `.${name} = `);
+    const key = Object.keys(window).find((k) => {
+      const fn = read(window, k);
+      return typeof fn === 'function' && fn.length === 10 && parts.every((part) => source(fn).includes(part));
+    });
+    if (!key) { console.warn('[brb] BONUS CC not available: credit coins not found'); return; }
+    const practice = (window.__brb && window.__brb.practice) || {};
+    const times = () => {
+      if (!on('bonus') || practice.active) return 1;
+      if (legend.active()) return BONUS_LEGEND;
+      return Number(hooks.game()[N.op_difficulty]) === EXTREME ? BONUS_EXTREME : 1;
+    };
+    const coin = window[key];                                   // (self, other, x, y, to x, to y, worth, kind, record, sound)
+    window[key] = function (...args) {
+      if (Number(args[7]) === CREDIT_COIN) args[6] = Number(args[6]) * hooks.safe(times, 1);
+      return coin.apply(this, args);
+    };
+  }
+
+
+  // CLUTCH: late in a close game the other team's drives lean toward an ending that leaves the result up to you. Their drives
+  // are dice rolls, a few plays each. This rolls once more when a drive starts, and then bends the plays that go against it:
+  //   hold   behind or tied: they don't score out of reach, and don't run out the clock
+  //   push   ahead by one score: they keep moving, as long as you would have time to answer
+  // A drive that isn't picked goes the game's own way, so a stop or a dagger can still happen.
+  const CLUTCH_PLAYOFFS = 1, CLUTCH_SEASON = 2;                  // the setting: these, or 3 for both
+  const LATE = 120;                                              // seconds left in the 4th quarter
+  const HOLD_ODDS = { behind: 0.7, ahead: 0.45, overtime: 0.55 }, PUSH_ODDS = 0.4;
+  const ONE_SCORE = 8, NEED_KICK = 25, NEED_TOUCHDOWN = 40, KEEP_BALL = 45;   // seconds you need to answer with, and to get the ball back with
+  const KICK = 6, QUICK_STOP = 6;                                // the step before a field goal, and seconds a stop takes
+  const NO_DEFENDER = -4, FIELD_END = 50;
+
+  function installClutch(N, hooks) {
+    const names = ['quarter', 'minutes', 'seconds', 'time_subtract', 'team_score', 'drives', 'week', 'last_week_regular', 'comm_defender', 'had_ot_possession', 'scrimmage'];
+    const lost = names.filter((name) => typeof N[name] !== 'string');
+    const original = hooks.drive && window[hooks.drive];
+    if (!original || lost.length) { console.warn('[brb] CLUTCH not available:', lost.join(', ') || 'no drives'); return; }
+
+    let plan = null;                                             // for one drive of theirs: { match, drive, hold, push }
+    const theirs = (match) => Number(match[N.possession]) !== Number(match[N.human_team]);
+    const lead = (match) => { const me = Number(match[N.human_team]), s = match[N.team_score]; return Number(s[me]) - Number(s[1 - me]); };
+    const left = (match) => Number(match[N.minutes]) * 60 + Number(match[N.seconds]) - Number(match[N.time_subtract] || 0);
+    function wanted() {
+      const setting = window.__brb && window.__brb.clutch ? window.__brb.clutch() : 0, game = hooks.game();
+      const practice = window.__brb && window.__brb.practice;
+      if (!setting || !game || (practice && practice.active)) return false;
+      return (setting & (Number(game[N.week]) > Number(game[N.last_week_regular]) ? CLUTCH_PLAYOFFS : CLUTCH_SEASON)) > 0;
+    }
+    function planFor(match) {
+      const quarter = Number(match[N.quarter]), ahead = lead(match);
+      if (!theirs(match) || !wanted() || Math.abs(ahead) > ONE_SCORE) return null;
+      const overtime = quarter >= 5;
+      if (!overtime && (quarter !== 4 || left(match) > LATE)) return null;
+      const drive = `${quarter}|${match[N.drives]}|${match[N.team_score].join()}`;
+      if (!plan || plan.match !== match || plan.drive !== drive) {
+        const odds = overtime ? HOLD_ODDS.overtime : ahead > 0 ? HOLD_ODDS.ahead : HOLD_ODDS.behind;
+        plan = { match, drive, hold: Math.random() < odds, push: !overtime && ahead > 0 && Math.random() < PUSH_ODDS };
+      }
+      return plan;
+    }
+    // Would you still have a real chance if they scored this many now?
+    function answerable(match, points) {
+      const after = lead(match) - points;
+      if (after >= 0) return true;
+      if (Number(match[N.quarter]) >= 5) return !match[N.had_ot_possession] || !Number(match[N.had_ot_possession][Number(match[N.human_team])]);
+      return after >= -ONE_SCORE && left(match) >= (after >= -3 ? NEED_KICK : NEED_TOUCHDOWN);
+    }
+    const giveUp = (match) => { match[N.comm_defender] = NO_DEFENDER; match[N.comm_stage] = LOST_IT; };     // a fumble, a sack or a pick
+    function bend(match, now, spot, clock) {
+      const end = Number(match[N.comm_stage]), reached = spot + Number(match[N.comm_gain]);
+      const gained = [NEW_SPOT, SCORED, ...BEAT_A_DEFENDER].includes(end), touchdown = end === SCORED || (gained && reached >= FIELD_END);
+      if (gained && now.hold) {
+        const bleeding = Number(match[N.quarter]) === 4 && lead(match) < 0 && left(match) < KEEP_BALL;       // you'd never see the ball again
+        if (touchdown ? answerable(match, 7) : !bleeding) return;
+        match[N.scrimmage] = spot;
+        match[N.time_subtract] = Math.min(Number(match[N.time_subtract] || 0), clock + QUICK_STOP);
+        // Close enough to kick: only a turnover keeps them from a field goal you couldn't answer.
+        if (spot > 0 && !answerable(match, 3)) giveUp(match);
+        else { match[N.comm_defender] = NO_DEFENDER; match[N.comm_stage] = STOPPED; }
+      } else if (now.push && (end === STOPPED || end === LOST_IT)) {
+        const score = reached >= FIELD_END;
+        if (!answerable(match, 7)) return;                       // no time left for you: they have to earn it
+        match[N.comm_defender] = NO_DEFENDER;
+        if (!score) match[N.scrimmage] = reached;
+        match[N.comm_stage] = score ? SCORED : NEW_SPOT;
+      }
+    }
+    window[hooks.drive] = function (match) {
+      const before = hooks.safe(() => {
+        const now = planFor(match), step = Number(match[N.comm_stage]);
+        if (now && now.hold && step === KICK && !answerable(match, 3)) giveUp(match);
+        return now && step === SERIES ? { now, spot: Number(match[N.scrimmage]), clock: Number(match[N.time_subtract] || 0) } : null;
+      }, null);
+      const result = original.apply(this, arguments);
+      if (before) hooks.safe(() => { if (theirs(match)) bend(match, before.now, before.spot, before.clock); });
+      return result;
+    };
+    if (window.__brb) window.__brb.clutchPlan = () => plan;
+  }
+
+  // RECEIVING and RUSHING on a tight end's or receiver's page, the way the game does it for a running back. The game has
+  // always counted their runs, it just never showed them. RECEIVING is what opens first.
+  const TAB_LEFT = 316, TAB_RIGHT = 397, TAB_TOP = 232;       // where the game keeps the two buttons
+  const KINDS = ['stat_', 'season_', 'career_'];              // the page's three columns
+
+  function installReceiverRushing(N, hooks, team) {
+    const mod = window.__brb, words = hooks.words && window[hooks.words];
+    if (!words || !hooks.newList || !hooks.addRow || !hooks.shownKey || !team.read || !['lines', 'stat_type', 'stat_view'].every((name) => typeof N[name] === 'string')) {
+      console.warn('[brb] stats page not found: no rushing stats for receivers');
+      return;
+    }
+    let tabs = [], shown = null;
+    // The player on the page, if he is a tight end or a receiver.
+    const receiver = () => {
+      const game = hooks.game(), map = game ? game[N.player_profile] : -1;
+      return map >= 0 && [3, 4].includes(Number(window[team.read](map, 'position'))) ? { game, map } : null;
+    };
+    // Someone new on the page: start with what he caught. The game makes the columns first, then the buttons.
+    const open = () => {
+      const his = receiver(), game = hooks.game(), now = game ? game[N.player_profile] : null;
+      if (his && shown !== now) game[N.stat_view] = 1;
+      shown = now;
+      return his;
+    };
+    const tab = (self) => self && self.y === TAB_TOP && (self.x === TAB_LEFT || self.x === TAB_RIGHT);
+    // The column the game is writing, up to its fumbles, with his runs in place of his catches.
+    const rewrite = (self, map) => {
+      const say = (key) => words(self, self, key), of = (key) => Number(window[team.read](map, KINDS[self[N.stat_type]] + key)) || 0;
+      const old = [], runs = of('rush_attempts'), yards = of('rush_yards');
+      for (let i = 0; i < 12; i++) { const row = window[hooks.at](self[N.lines], i); if (typeof row !== 'string') break; old.push(row); }
+      const list = window[hooks.newList](), row = (key, value) => window[hooks.addRow](list, `${say(key)}: ${value}`);
+      window[hooks.addRow](list, `shad_${say('ui_Rushing')}`);
+      for (const line of old.slice(1, -5)) window[hooks.addRow](list, line);          // this week's opponent, or the games played
+      row('ui_stat_attempts', runs);
+      row('ui_stat_yards', Math.round(yards));
+      row('ui_stat_average', (runs ? yards / runs : 0).toFixed(1));
+      row('ui_stat_longest', Math.round(of('rush_longest')));
+      row('ui_stat_touchdowns', of('rush_touchdowns'));
+      row('ui_stat_fumbles', of('fumbles'));
+      self[N.lines] = list;                                    // the game's own next rows, his returns, go on this one
+    };
+    window[hooks.words] = function (self, other, key) {
+      if (key === 'ui_Passing' || key === 'ui_Rushing') {
+        const swap = tab(self) && hooks.safe(() => {
+          if (!open()) return false;
+          tabs = tabs.filter((t) => t.x !== self.x).concat(self);
+          return key === 'ui_Passing';
+        });
+        if (swap) return words.call(this, self, other, 'ui_Receiving');
+      } else if (key === 'ui_stat_fumbles' && self && self[N.lines] >= 0 && self[N.stat_type] >= 0) {
+        hooks.safe(() => { const his = open(); if (his && his.game[N.stat_view] === 2) rewrite(self, his.map); });
+      }
+      return words.apply(this, arguments);
+    };
+    // Told by src/menu/90-placement.js after a frame: is a player's stats page open? The game hides the two buttons as it makes them.
+    mod.statTabs = (onPage) => {
+      if (onPage && receiver()) for (const t of tabs) t[hooks.shownKey] = true;
+      if (!onPage) { shown = null; tabs = []; }
+    };
+  }
+  // The other side in practice is the scout team: called PRC, white from helmet to socks, skin too.
+  // Its colours are changed where the match keeps them, so every defender picks them up. All of it
+  // is in memory only, and leaving practice reloads the page.
+  const KIT = ['helmet', 'shirt', 'sleeve', 'pants', 'logo', 'stripe', 'socks1', 'socks2'];
+  function scoutKit(N, game) {
+    const side = game[N.playerteamindex] === 1 ? 'away' : 'home';   // the kit the defense is given
+    const names = [...KIT.map((part) => `col_${part}_${side}`), `col_pants_${side}_b`];
+    for (const name of names) {
+      const colour = game[N[name]];
+      if (Array.isArray(colour)) colour[0] = colour[1] = colour[2] = 1;
+    }
+  }
+
+  // Facemasks are a fixed grey in the sprites, which no kit colour reaches. The scout team's few mask
+  // pixels are drawn once more, with the game's recolouring told to turn that grey into the (white) logo.
+  const MASK = 158;
+  const NEAR = 12;         // some browsers add a little noise to pixels a page reads; no other colour is this close
+  // Joins neighbouring pixels into as few rectangles as possible: [left, top, width, height].
+  function joinPixels(pixels) {
+    const rows = [], done = [];
+    for (const [x, y] of pixels) {                 // they come row by row, left to right
+      const last = rows[rows.length - 1];
+      if (last && last[1] === y && last[0] + last[2] === x) last[2]++; else rows.push([x, y, 1, 1]);
+    }
+    for (const row of rows) {
+      const above = done.find((d) => d[0] === row[0] && d[2] === row[2] && d[1] + d[3] === row[1]);
+      if (above) above[3]++; else done.push(row);
+    }
+    return done;
+  }
+  function whiteMasks(N, practice) {
+    const S = window.__brb.sprites && window.__brb.sprites();
+    let recolour = null;
+    const uses = new RegExp(`(\\w+)\\(\\s*global\\.${N.colorLogo},\\s*0\\.5,\\s*0,\\s*0\\s*\\)`);
+    for (const k of Object.keys(window)) {
+      const m = uses.exec(source(read(window, k)));
+      if (m) { recolour = m[1]; break; }
+    }
+    if (!S || !N.colorLogo || !recolour) { console.warn('[brb] facemasks keep their colour'); return; }
+    const cache = new Map();
+    const maskOf = (sprite, frame) => {
+      const id = `${sprite}:${Math.floor(frame)}`;
+      if (!cache.has(id)) {
+        const spots = [];
+        let loaded = false;
+        try {
+          const p = S.pixels(sprite, frame);
+          for (let i = 0; i < p.data.length; i += 4) {
+            if (p.data[i + 3] > 0) loaded = true;
+            if ([0, 1, 2].every((c) => Math.abs(p.data[i + c] - MASK) <= NEAR)) spots.push([p.x + i / 4 % p.w, p.y + Math.floor(i / 4 / p.w)]);
+          }
+        } catch (e) { /* unreadable art: leave the masks alone */ loaded = true; }
+        if (!loaded) return spots;                 // the art is still loading: look again next frame
+        if (!cache.size) {                         // read the art of the other player sprites now, not mid-play
+          for (let near = sprite - 15; near <= sprite + 15; near++) try { S.pixels(near, 0); } catch (e) { /* no such sprite */ }
+        }
+        cache.set(id, joinPixels(spots));
+      }
+      return cache.get(id);
+    };
+    const whole = window[S.draw];
+    window[S.draw] = function (self, sprite, frame, x, y, sx, sy, angle, colour, alpha) {
+      const result = whole.apply(this, arguments);
+      if (!practice.active || !self || self[N.offense] !== false || sprite !== self[N.sprite_index] || angle) return result;
+      const spots = maskOf(sprite, frame);
+      if (!spots.length) return result;
+      const logo = window.global[N.colorLogo], set = window[recolour];
+      set(logo, MASK / 255, MASK / 255, MASK / 255);
+      for (const [left, top, w, h] of spots) S.part(self, sprite, frame, left, top, w, h, x, y, sx, sy, alpha, 0.3 / Math.max(w, h));
+      set(logo, 0.5, 0, 0);
+      return result;
+    };
+  }
+
+  // The game's camera can't show a very long throw. While one is being aimed, and while it is in the
+  // air, slide the view downfield (and widen it a little: any more shows blank space above the field).
+  const MAX_ZOOM = 1.06;
+  const AHEAD = 0.6;       // share of the view's width that is normally downfield of the QB
+  const MAX_SLIDE = 0.3;   // share of the width the view can slide before the QB leaves the screen
+  const DIME_ZOOM = 1.5, FAR_EDGE = 0.045, NEAR_EDGE = 0.035;   // with the DIME badge both the landing spot and the QB have to be in view, this far from the sides
+  function installCamera({ N, lookupKey, controllerId }) {
+    let names = null;
+    for (const k of Object.keys(window)) {
+      const fn = read(window, k);
+      if (typeof fn !== 'function') continue;
+      const s = source(fn);
+      if (!s.includes('"op_zoom"')) continue;
+      const size = /(\w+)\(\s*[\w.]+\[[^\]]*\]\s*,\s*\w+\(960,/.exec(s);
+      const getX = /(\w+)\(\s*[\w.]+\[[^\]]*\]\s*\)\s*,/.exec(s);
+      const setPos = [...s.matchAll(/(\w+)\(\s*[\w.]+\[[^\]]*\]\s*,\s*\w+\s*,\s*\w+\s*\)/g)].pop();
+      if (size && getX && setPos) { names = { size: size[1], getX: getX[1], setPos: setPos[1] }; break; }
+    }
+    if (!names || Object.values(names).some((n) => typeof read(window, n) !== 'function')) {
+      console.warn('[brb] camera not found, long throws keep the normal view');
+      return;
+    }
+    const view = { x: 0, y: 0, w: 480, h: 270 };      // what the camera shows, for signs over players
+    let zoom = 1, slide = 0, targetZoom = 1, targetSlide = 0, applied = 0, camera = null, dir = 1, gameX = 0;
+    const real = { size: window[names.size], getX: window[names.getX], setPos: window[names.setPos] };
+
+    // Called once per frame by the match camera, before it reads and moves the view.
+    window[names.size] = function (cam, w, h) {
+      try {
+        const inst = (id) => window[lookupKey](null, null, id);
+        const ball = window.global[N.master_ball] > 0 ? inst(window.global[N.master_ball]) : null;
+        const state = ball ? ball[N.state] : -1;
+        if (state === BALL_WITH_QB && ball[N.holder] > 0 && on('longThrow')) {
+          const need = carry((ball[N.dragdist] || 0) * inst(ball[N.holder])[N.my_throw_power]) + 30;
+          const spot = window.__brb.dime && window.__brb.dime();
+          dir = inst(controllerId)[N.drivedir];
+          if (spot) {
+            // Widening the view adds room on its right, whichever way the offense goes, so work out where its left side has to be.
+            const qbX = inst(ball[N.holder]).x;
+            targetZoom = clamp(Math.abs(spot.x - qbX) / (w * (1 - FAR_EDGE - NEAR_EDGE)), 1, DIME_ZOOM);
+            const wide = w * targetZoom;
+            const left = dir > 0 ? Math.min(spot.x - wide * (1 - FAR_EDGE), qbX - wide * NEAR_EDGE) : Math.max(spot.x - wide * FAR_EDGE, qbX - wide * (1 - NEAR_EDGE));
+            targetSlide = Math.max(0, (left - gameX) * dir);
+          } else {
+            targetZoom = clamp(need / (w * (AHEAD + MAX_SLIDE)), 1, MAX_ZOOM);
+            targetSlide = clamp(need - w * targetZoom * AHEAD, 0, w * targetZoom * MAX_SLIDE);
+          }
+        } else if (state !== 3) { targetZoom = 1; targetSlide = 0; }   // 3 = ball in the air: keep the view
+        // Slow on purpose: a glide, not a jump. Quicker with the DIME badge, whose circle is no use off the screen.
+        const ease = state === BALL_WITH_QB && targetSlide > slide && window.__brb.dime && window.__brb.dime() ? 0.07 : 0.025;
+        zoom += (targetZoom - zoom) * ease;
+        slide += (targetSlide - slide) * ease;
+        camera = cam;
+        if (window.__brb) { view.w = w * zoom; view.h = h * zoom; window.__brb.view = view; }
+        if (Math.abs(zoom - 1) > 0.005) return real.size.call(this, cam, w * zoom, h * zoom);
+      } catch (e) { targetZoom = 1; targetSlide = 0; }
+      return real.size.apply(this, arguments);
+    };
+    // The game eases the view from where it was, so hide the slide from it and add it back on the way out.
+    window[names.getX] = function (cam) {
+      const x = real.getX.apply(this, arguments);
+      return cam === camera ? x - applied : x;
+    };
+    window[names.setPos] = function (cam, x, y) {
+      if (cam !== camera) return real.setPos.apply(this, arguments);
+      gameX = x;
+      const shown = Math.abs(slide) > 0.5 ? Math.max(0, x + slide * dir) : x;
+      applied = shown - x;
+      view.x = shown;
+      view.y = y;
+      return real.setPos.call(this, cam, shown, y);
+    };
+    installStands();
+    console.log('[brb] long-throw camera installed');
+  }
+
+  // Above the crowd the game has nothing, which left a black block when the camera pulls back for a very long throw.
+  // Stack more rows of the same crowd up there, getting darker toward the top.
+  const TIER = 64, TIERS = 5;                 // px one more copy of the crowd adds, and the most copies
+  const DARK_FROM = 10, DARK_TO = 250, DARKEST = 0.92, BAND = 8;   // px above the crowd where it starts and ends getting dark, in steps this tall
+  function installStands() {
+    const S = window.__brb && window.__brb.sprites && window.__brb.sprites();
+    if (!S) { console.warn('[brb] stands not found, long throws show black above the crowd'); return; }
+    const draw = window[S.draw], known = new Map();
+    let rows = 0;                               // copies drawn since the last shading
+    const isCrowd = (sprite) => {
+      if (!known.has(sprite)) try { const [w, h] = S.size(sprite); known.set(sprite, w === 1300 && h === 33); } catch (e) { return false; }   // not loaded yet
+      return known.get(sprite);
+    };
+    window[S.draw] = function (self, sprite, frame, x, y, sx, sy, angle, colour, alpha) {
+      const view = window.__brb.view;
+      if (y === 0 && x === 0 && sx === 2 && view && view.y < -1 && isCrowd(sprite)) {
+        try {
+          // The game is in the middle of colouring the shirts, so these get the team's colours too. Top row first: each covers the ledge of the one behind it.
+          const tiers = rows = Math.min(TIERS, Math.ceil(-view.y / TIER));
+          for (let i = tiers; i > 0; i--) {
+            const left = -i * 208;            // or the same fan sits in the same column all the way up
+            draw.call(this, self, sprite, frame, left, -i * TIER, sx, sy, angle, colour, alpha);
+            draw.call(this, self, sprite, frame, left + 2600, -i * TIER, sx, sy, angle, colour, alpha);
+          }
+          window.__brb.stands = true;           // the plain black cover (src/menu/74-badges.js) can go
+        } catch (e) { known.set(sprite, false); rows = 0; window.__brb.stands = false; console.warn('[brb] could not draw the stands', e); }
+      }
+      return draw.apply(this, arguments);
+    };
+    // The shirt colouring can't draw anything see-through, so the shading waits until the game is done with the field.
+    // Found by its code: it draws one of three crowd pictures at 0, 0. (The pictures themselves aren't loaded yet here.)
+    const crowd = (frame, sprite) => `\\b${S.draw.replace(/\$/g, '\\$')}\\(\\s*\\w+,\\s*${sprite},\\s*${frame},\\s*0,\\s*0,\\s*2,\\s*2,`;
+    const call = new RegExp(`${crowd(0, '(\\d+)')}[^]*${crowd(2, '\\1')}`);
+    for (const k of Object.keys(window)) {
+      const field = read(window, k), found = typeof field === 'function' && call.test(source(field));
+      if (!found) continue;
+      window[k] = function (self) {
+        const result = field.apply(this, arguments);
+        if (rows) try {
+          const view = window.__brb.view;
+          for (let up = DARK_FROM; up < rows * TIER; up += BAND) {
+            S.fill(self, view.x - 20, -up - BAND, view.w + 40, BAND, 0, clamp((up - DARK_FROM) / (DARK_TO - DARK_FROM), 0, 1) * DARKEST);
+          }
+        } catch (e) { console.warn('[brb] could not shade the stands', e); }
+        rows = 0;
+        return result;
+      };
+      return;
+    }
+    console.warn('[brb] field drawing not found, the extra stands are not shaded');
+  }
+
+  // The phone game's instant replay is still in the web game: it records every player, plays it back, and can be
+  // dragged or skipped. Three "is this a browser" checks turn it off, so answer no during just those calls.
+  const BIG_GAIN = 20;           // yards a play has to beat for a dynamic replay
+  const BALL_DOWN = [4, 8];      // ball states: tackled or out of bounds
+  const TAP_SLOP = 6;            // a press that moves less than this is a tap
+  const PLAYING = 2, REPLAYING = 3;   // what the match is doing
+  function installReplay(N, inst, controllerId) {
+    const find = (n, ...parts) => Object.keys(window).find((k) => {
+      const fn = read(window, k);
+      return typeof fn === 'function' && fn.length === n && parts.every((part) => source(fn).includes(part));
+    });
+    const need = ['browser', 'my_replay', 'replay_frame', 'replay_do', 'replay_drag_x', 'state', 'master_ball', 'x_scrim', 'drivedir', 'xdead', 'down', 'kicking'];
+    const start = find(3, '"s_start_replay"'), end = find(2, '"s_end_replay"');
+    const show = N.my_replay && find(2, `.${N.my_replay}`, `.${N.replay_frame}`, `.${N.browser}`);
+    const record = N.my_replay && find(2, `.${N.my_replay}`, `.${N.browser}`, '300');
+    const options = find(2, 'is not a valid map reference'), list = find(2, '(ds_list_find_value)');
+    const count = show && (new RegExp(`= (\\w+)\\(\\s*\\w+\\.${N.my_replay}\\s*\\)`).exec(source(window[show])) || [])[1];   // the length of a list
+    const lost = need.find((name) => typeof N[name] !== 'string');
+    if (lost || !start || !end || !show || !record || !options || !list || !count) { console.warn('[brb] replays not found', lost || ''); return; }
+    const mode = () => (window.__brb && window.__brb.replays ? window.__brb.replays() : 0);
+    const world = window.global;
+    const as = (browser, key) => {
+      const original = window[key];
+      return function () {
+        const was = world[N.browser];
+        world[N.browser] = browser;
+        try { return original.apply(this, arguments); } finally { world[N.browser] = was; }
+      };
+    };
+    // Dynamic: the game flags touchdowns, turnovers, and long or off-the-post kicks itself. Its own mark for gains is
+    // 15 yards on a run and 25 on a pass, so measure those here.
+    function big(reason) {
+      if (reason === 1) return true;               // a touchdown or a good 2 point conversion
+      const ball = inst(world[N.master_ball]), match = inst(controllerId);
+      if (reason === 0 && !isReturn(match) && BALL_DOWN.includes(Number(ball[N.state]))) {
+        return (ball[N.xdead] - match[N.x_scrim]) * match[N.drivedir] / 20 > BIG_GAIN;
+      }
+      return !!world[N.replay_do];
+    }
+    const isReturn = (match) => Number(match[N.down]) === 99 || Number(match[N.kicking]) === 3;
+    const on = as(false, start), off = window[start], shown = as(false, show), rec = as(false, record), over = as(true, end);
+    const skipShow = window[show], skipRecord = window[record];
+    // The mod draws the QB's running legs itself, so record him the way he looks, with his throwing arm on the side.
+    const ARM = 'brbArm', REACH = 'brbReach', arms = new Map(), reaches = new Map();
+    let recorded = 0, ending = false;
+    const finish = () => { const match = inst(controllerId); window[end](match, match); };
+    window[record] = function (self) {
+      if (!mode()) return skipRecord.apply(this, arguments);
+      recorded++;
+      const mod = window.__brb, pose = mod.poseOf && mod.poseOf(self), reach = mod.reachOf && mod.reachOf(self);
+      if (!pose && !reach) return rec.apply(this, arguments);
+      const result = pose ? mod.posed(self, pose, () => rec.apply(this, arguments)) : rec.apply(this, arguments);
+      const frame = window[list](self[N.my_replay], window[count](self[N.my_replay]) - 1);
+      if (frame && pose && pose.wind) frame[ARM] = pose.wind;
+      if (frame && reach) frame[REACH] = reach;              // a one handed catch
+      return result;
+    };
+    window[show] = function (self) {
+      if (!mode() && !playing()) return skipShow.apply(this, arguments);
+      // The game plays it over and over until you tap, which looks like a freeze. Once is enough.
+      if (!ending && playing() && world[N.replay_frame] >= window[count](self[N.my_replay]) && window[count](self[N.my_replay]) > 0) {
+        ending = true;
+        setTimeout(() => { ending = false; if (playing()) finish(); }, 0);   // not halfway through a frame
+      }
+      // Playback asks for frames like 12.75. Phones cut that to 12, but browsers round it to 13, which makes players
+      // jitter and crashes on the first and last frames.
+      const get = window[list];
+      window[list] = (id, index) => get(id, Math.trunc(index));
+      try {
+        const now = window[count](self[N.my_replay]) > 0 && window[list](self[N.my_replay], world[N.replay_frame]);
+        reaches.set(self, now && now[REACH]);
+        const result = shown.apply(this, arguments);
+        const frame = window[count](self[N.my_replay]) > 0 && window[list](self[N.my_replay], world[N.replay_frame]);
+        arms.set(self, frame && frame[ARM]);
+        return result;
+      } finally { window[list] = get; }
+    };
+    const playing = () => { try { return Number(inst(controllerId)[N.state]) === REPLAYING; } catch (e) { return false; } };
+    if (window.__brb) window.__brb.replaying = () => (playing() ? arms : null);
+    if (window.__brb) window.__brb.replayedReach = (self) => reaches.get(self);
+    window[end] = over;                            // it sets up the next play, which should see a browser again
+    window[start] = function (self, other, reason) {
+      let play = false;
+      try { play = mode() === 2 || (mode() === 1 && big(Number(reason))); } catch (e) { console.warn('[brb] replay skipped', e); }
+      if (!recorded) play = false;                 // nothing to show: the replay would sit still forever
+      recorded = 0;
+      arms.clear();
+      reaches.clear();
+      if (!play) return off.apply(this, arguments);
+      const lookUp = window[options];              // the game asks for its own setting here: say "every play"
+      window[options] = (map, key) => (key === 'op_replays' ? 2 : lookUp(map, key));
+      try { return on.apply(this, arguments); } finally { window[options] = lookUp; }
+    };
+    // On phones a tap skips the replay and a sideways drag rewinds or speeds it up. Browsers never send the game those
+    // gestures, so pass them on. The game reads the drag in its own pixels, 480 across.
+    let press = null;
+    window.addEventListener('pointerdown', (e) => {
+      press = playing() && e.target.tagName === 'CANVAS' && e.isPrimary ? { x: e.clientX, y: e.clientY, at: performance.now(), dragged: false, wide: e.target.getBoundingClientRect().width } : null;
+    }, true);
+    window.addEventListener('pointermove', (e) => {
+      if (!press || !e.isPrimary) return;
+      const dx = (e.clientX - press.x) * 480 / press.wide;
+      if (Math.abs(dx) > TAP_SLOP) press.dragged = true;
+      if (playing()) world[N.replay_drag_x] = dx;
+    }, true);
+    const release = (e) => {
+      if (!press || !e.isPrimary) return;
+      const tap = e.type === 'pointerup' && !press.dragged && performance.now() - press.at < 400;
+      press = null;
+      world[N.replay_drag_x] = 0;
+      if (tap && playing()) finish();
+    };
+    window.addEventListener('pointerup', release, true);
+    window.addEventListener('pointercancel', release, true);
+    console.log('[brb] replays installed');
+  }
+
+  // The game leaks: a new drawing layer for every depth a player passes through, and a hole in a list for everything
+  // it removes. It walks through all of it several times a frame, so it gets slower the longer you play.
+  // Clean both up between frames.
+  function installTidy() {
+    const W = '(\\w+)';
+    let k = null, list = null;
+    for (const name of Object.keys(window)) {
+      const o = read(window, name);
+      if (!o || typeof o !== 'object' || o === window) continue;
+      let keys; try { keys = Object.keys(o).concat(Object.keys(Object.getPrototypeOf(o) || {})); } catch (e) { continue; }
+      for (const key of keys) {
+        const fn = read(o, key);
+        if (typeof fn !== 'function') continue;
+        // "make a layer for this depth": var a = new L(); a.id = ...; a.depth = d; a.dynamic = true; room.layers.add(a)
+        const m = new RegExp(`var ${W} = new \\w+\\(\\);\\s*\\1\\.\\w+ = [^;]+;\\s*\\1\\.\\w+ = \\w+;\\s*\\1\\.${W} = true;\\s*${W}\\.${W}\\.\\w+\\(\\1\\)`).exec(source(fn));
+        if (m) { k = { dynamic: m[2], room: m[3], layers: m[4] }; break; }
+      }
+      if (k) break;
+    }
+    if (!k) { console.warn('[brb] drawing layers not found: the game may slow down over time'); return; }
+    // An item list: "next free slot" names its two arrays, and "add" names its counter.
+    function learn(items) {
+      for (const key in items) {
+        const s = typeof items[key] === 'function' ? source(items[key]) : '';
+        const m = /if \(this\.(\w+)\.length == 0\)\s*\{?\s*return this\.(\w+)\.length;?\s*\}?\s*return this\.\1\.pop\(\)/.exec(s);
+        if (m) return { free: m[1], slots: m[2] };
+      }
+      return null;
+    }
+    const itemsOf = (layer) => Object.keys(layer).map((key) => layer[key]).find((v) => v && typeof v === 'object' && Array.isArray(v[list.free]) && Array.isArray(v[list.slots]));
+    function tidy() {
+      const room = read(window, k.room), layers = room && room[k.layers];
+      if (!layers) return;
+      const all = Object.keys(layers).map((key) => layers[key]).find(Array.isArray);
+      if (!all || !all.length) return;
+      if (!list) for (const v of Object.values(all.find(Boolean) || {})) if (v && typeof v === 'object' && (list = learn(v))) break;
+      if (!list) return;
+      for (let i = all.length - 1; i >= 0; i--) {
+        const items = all[i] && itemsOf(all[i]);
+        if (!items) continue;
+        const slots = items[list.slots];
+        if (items[list.free].length) {
+          let n = 0;
+          for (const item of slots) if (item !== null && item !== undefined) slots[n++] = item;
+          slots.length = n;
+          items[list.free] = [];
+          items.length = n;
+        }
+        if (all[i][k.dynamic] === true && !slots.length) {
+          for (const key of Object.keys(layers)) if (key !== 'length' && layers[key] === all.length) layers[key]--;   // its counter
+          all.splice(i, 1);
+          layers.length = all.length;
+        }
+      }
+    }
+    setInterval(() => { try { tidy(); } catch (e) { /* try again next time */ } }, 1000);
+    console.log('[brb] drawing cleanup installed');
+  }
+
+  if (window.__brbField) return;
+  window.__brbField = true;
+  const started = Date.now();
+  (function attempt() {
+    const found = document.querySelector('canvas') ? discover() : 'canvas';
+    // Nearly everything shown on players needs the game's drawing, so give it a little time to be there.
+    const drawing = window.__brb && window.__brb.sprites && window.__brb.sprites();
+    if (typeof found === 'object' && !drawing && Date.now() - started < 10000) setTimeout(attempt, 500);
+    else if (typeof found === 'object') { install(found); installCamera(found); installTidy(); }
+    else if (Date.now() - started < 60000) setTimeout(attempt, 500);
+    else if (found !== 'canvas') console.warn('[brb] could not find:', found);
+  })();
+})();

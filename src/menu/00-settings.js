@@ -1,0 +1,101 @@
+  if (window.__brb) return;
+  const KEY = 'brb.settings';        // the mod's own storage; the game save is never touched
+  const FEATURES = [
+    ['qbMove', 'KEYS QB', 'MOVE YOUR QB WITH WASD OR THE ARROW KEYS. YOU CAN AIM WHILE MOVING. PAST THE LINE HE CAN NOT THROW.'],
+    ['pocket', 'POCKET', 'ON PASS PLAYS THE LINE AND BLOCKING TIGHT ENDS FORM A POCKET YOU CAN STEP UP INTO. EDGE RUSHERS GET PUSHED PAST THE QB. BLOCKERS STAY UP FOR 3.5 SECONDS.'],
+    ['runBlock', 'RUN BLOCK', 'AFTER A HANDOFF THE LINEMEN DRIVE DEFENDERS FORWARD AND AWAY FROM THE RUNNING BACK TO OPEN A LANE.'],
+    ['longThrow', 'LONG PASS', 'A FULL DRAG THROWS FARTHER, UP TO ABOUT 50 YARDS WITH A 10 ARM. WEAKER WHILE MOVING BACK OR SIDEWAYS. THE CAMERA SLIDES DOWNFIELD. RECEIVERS USE THE WHOLE END ZONE.'],
+    ['plays', 'NEW PLAYS', 'REAL FORMATIONS LIKE TRIPS, BUNCH, EMPTY AND I FORMATION, WITH NEW ROUTES. TIGHT ENDS AND RECEIVERS CAN LINE UP IN THE BACKFIELD. TAP ANYONE WITH A BLUE ROUTE TO HAND OFF.'],
+    ['myPlays', 'MY PLAYS', 'DRAW UP TO 3 PLAYS OF YOUR OWN IN THE PLAYBOOK AND CALL EACH ONE ONCE PER GAME, BEFORE THE SNAP. PLAY 1 NEEDS A 4 STAR OFFENSIVE COORDINATOR, PLAY 2 A 4 STAR QB, PLAY 3 BOTH AT 5 STARS.'],
+    ['legend', 'LEGEND', 'ADDS A LEVEL PAST EXTREME. TURN THIS ON, THEN PICK LEGEND ON THE DIFFICULTY BUTTON. A FASTER, TIGHTER DEFENSE THAT LEARNS: IT DOUBLES YOUR FAVORITE TARGET, JUMPS THE RUN IF YOU RUN A LOT AND CHASES A QB WHO LEAVES THE POCKET.'],
+    ['weather', 'ACCURATE\nWEATHER', 'MORE GAMES WITH WEATHER, BY CITY AND TIME OF YEAR. RAIN: SHORTER, WILDER THROWS AND MANY DROPS. SNOW: BOTH TEAMS SLOW DOWN AND TIRE FAST, SHORTER THROWS, SOME DROPS. WIND BENDS HIGH THROWS. HURTS THE OTHER OFFENSE TOO. STARTS NEXT GAME.'],
+    ['badges', 'BADGES', 'A 5 STAR PLAYER ON OFFENSE, OR A KICKER, WEARS 1 OF 3 BADGES, AND 2 AT 6 STARS. CHANGE THEM ANY TIME ON HIS PAGE. WITH A TALENT SPOTTER ON OFFENSE, 5 STAR POTENTIAL BECOMES 6 WHILE HE IS YOUR COACH, WITH RATINGS UP TO 12.'],
+    ['bonus', 'BONUS CC', 'HARDER GAMES PAY MORE. THE COACHING CREDITS YOU EARN COUNT DOUBLE ON EXTREME AND TRIPLE ON LEGEND.'],
+    ['clutch', 'CLUTCH', 'CLOSE GAMES COME DOWN TO YOU. LATE IN THE 4TH AND IN OVERTIME THE OTHER TEAM IS LESS LIKELY TO PUT IT OUT OF REACH OR RUN OUT THE CLOCK. IF YOU LEAD BY ONE SCORE THEY SCORE MORE, BUT LEAVE YOU TIME. PICK PLAYOFFS, SEASON OR BOTH.'],
+  ];
+  const REPLAYS = ['OFF', 'DYNAMIC', 'ALL'];
+  const REPLAY_INFO = 'WATCH THE PLAY AGAIN. DYNAMIC SHOWS TOUCHDOWNS, TURNOVERS, 2 POINT CONVERSIONS, BIG KICKS AND GAINS OVER 20 YARDS. CLICK TO SKIP. HOLD FOR SLOW MOTION. DRAG LEFT OR RIGHT TO REWIND OR SPEED UP.';
+  // Each career has its own options and drawn plays. KEY holds the ones a career starts from until you change something in it.
+  const SAVES_KEY = 'brb.saves';
+  const readStored = (key) => { try { const v = JSON.parse(localStorage.getItem(key)); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (e) { return {}; } };
+  let settings = readStored(KEY), career = null, asked = null;
+  // Called all the time with the career that is loaded, null for none. Switches once it has heard the same one twice.
+  function openCareer(id) {
+    if (id !== null && id === asked && id !== career) {
+      const own = readStored(SAVES_KEY)[id];
+      career = id;
+      settings = own && typeof own === 'object' ? own : readStored(KEY);
+    }
+    asked = id;
+  }
+  const practice = { active: false, started: false, playing: false, ready: false, mode: 'static', defense: 0, readout: true, thrown: null, blitzers: new Set(), fresh: true, spot: 25, down: 1, togo: 10, stats: null };
+  const CLUTCH = ['OFF', 'PLAYOFFS', 'SEASON', 'BOTH'];
+  const clutch = () => (CLUTCH[settings.clutch] ? settings.clutch : 0);
+  const replays = () => (REPLAYS[settings.replays] ? settings.replays : 0);
+  window.__brb = { on: (name) => settings[name] === true, replays, clutch, practice };
+  // Badges, by player. Kept apart from the game's save and from the settings above.
+  const CAREER_KEY = 'brb.badges';
+  let careers = {};
+  try { careers = JSON.parse(localStorage.getItem(CAREER_KEY)) || {}; } catch (e) { /* start clean */ }
+  const tidy = (c) => (c && typeof c === 'object' && Array.isArray(c.badges) ? { badges: c.badges.filter((b) => typeof b === 'string').map((b) => ({ sticky: 'moss', seal: 'wreck' }[b] || b)).slice(0, 2) } : null);
+  for (const id of Object.keys(careers)) { careers[id] = tidy(careers[id]); if (!careers[id]) delete careers[id]; }
+  window.__brb.careers = () => careers;
+  window.__brb.keepCareer = (id, career) => {
+    careers[id] = tidy(career);
+    try { localStorage.setItem(CAREER_KEY, JSON.stringify(careers)); } catch (err) { console.warn('[brb] could not save badges', err); }
+  };
+  // Ratings above 10, by player: a second copy, because the game cuts them to 10 when it runs without the mod.
+  const EXTRA_KEY = 'brb.extras';
+  let extras = {};
+  try { extras = JSON.parse(localStorage.getItem(EXTRA_KEY)) || {}; } catch (e) { /* start clean */ }
+  for (const id of Object.keys(extras)) {
+    const e = extras[id];
+    if (!e || typeof e !== 'object' || Object.entries(e).some(([key, v]) => !/^(max_)?(skill|speed|strength|stamina)$/.test(key) || ![11, 12].includes(v))) delete extras[id];
+  }
+  window.__brb.extras = () => extras;
+  window.__brb.keepExtras = (team) => {              // [[id, { rating: value }]], everyone on the team
+    const was = JSON.stringify(extras);
+    for (const [id, over] of team) if (Object.keys(over).length) extras[id] = over; else delete extras[id];
+    if (JSON.stringify(extras) !== was) try { localStorage.setItem(EXTRA_KEY, JSON.stringify(extras)); } catch (err) { console.warn('[brb] could not save ratings', err); }
+  };
+  // Careers with cheats switched on, and how many games each had played. Nothing ever takes one off this list.
+  const CHEAT_KEY = 'brb.cheats';
+  let cheaters = {};
+  try { cheaters = JSON.parse(localStorage.getItem(CHEAT_KEY)) || {}; } catch (e) { /* start clean */ }
+  for (const id of Object.keys(cheaters)) if (!Number.isFinite(cheaters[id])) delete cheaters[id];
+  window.__brb.cheaters = () => cheaters;
+  window.__brb.keepCheater = (id, games) => {
+    cheaters[id] = games;
+    try { localStorage.setItem(CHEAT_KEY, JSON.stringify(cheaters)); } catch (err) { console.warn('[brb] could not save cheats', err); }
+  };
+  // Careers playing on LEGEND, and how many games each had played.
+  const LEGEND_KEY = 'brb.legend';
+  let legends = {};
+  try { legends = JSON.parse(localStorage.getItem(LEGEND_KEY)) || {}; } catch (e) { /* start clean */ }
+  for (const id of Object.keys(legends)) if (!Number.isFinite(legends[id])) delete legends[id];
+  window.__brb.legends = () => legends;
+  window.__brb.keepLegend = (id, games) => {         // games: null takes it off the list
+    if (games === null) delete legends[id]; else legends[id] = games;
+    try { localStorage.setItem(LEGEND_KEY, JSON.stringify(legends)); } catch (err) { console.warn('[brb] could not save the difficulty', err); }
+  };
+  // The talent spotter's work, by player: lent: 6 star potential that goes when he does. raised: who each coach took up to 5.
+  const SPOTTER_KEY = 'brb.spotter';
+  const spotter = { lent: {}, raised: {}, ...readStored(SPOTTER_KEY) };
+  for (const part of ['lent', 'raised']) if (!spotter[part] || typeof spotter[part] !== 'object') spotter[part] = {};
+  for (const id of Object.keys(spotter.raised)) if (!Array.isArray(spotter.raised[id])) delete spotter.raised[id];
+  window.__brb.spotter = spotter;
+  window.__brb.keepSpotter = () => { try { localStorage.setItem(SPOTTER_KEY, JSON.stringify(spotter)); } catch (err) { console.warn('[brb] could not save the talent spotter', err); } };
+  // A copy of every career file, made before cheats change one: brb.backup.<the game's name for it>.
+  window.__brb.backUp = (first) => {                 // first: keep an older copy if there is one
+    try {
+      const files = Object.keys(localStorage).filter((name) => /^RetroBowl.*savedata/.test(name));
+      for (const name of files) if (!first || localStorage.getItem(`brb.backup.${name}`) === null) localStorage.setItem(`brb.backup.${name}`, localStorage.getItem(name));
+      return files.length > 0;
+    } catch (err) { console.warn('[brb] could not back up the career, so cheats stay off', err); return false; }
+  };
+  function save() {
+    try {
+      if (career === null) localStorage.setItem(KEY, JSON.stringify(settings));
+      else localStorage.setItem(SAVES_KEY, JSON.stringify({ ...readStored(SAVES_KEY), [career]: settings }));
+    } catch (err) { console.warn('[brb] could not save settings', err); }
+  }
