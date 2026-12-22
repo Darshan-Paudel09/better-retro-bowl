@@ -7,8 +7,17 @@
     const inst = (id) => window[lookupKey](null, null, id);
     const touch = installPullBack();
     const edges = {};            // the outside rusher on each side
-    const defenders = new Set(); // everyone on defense this play
-    let badges = { has: () => false, helped() {} }, legend = { active: () => false, cover() {}, receiver() {}, chase() {} };   // until installed below
+    const defenders = new Set(); // everyone on defense while the QB drops back
+    // Everyone on defense who is moving right now, for the men who block for a runner. (On a quick handoff the list above
+    // starts empty: the QB never drops back.)
+    const seen = new Map();
+    const spot = (self) => { if (self[N.offense] === false) seen.set(self, performance.now()); };
+    function tacklers() {
+      const now = performance.now();
+      for (const [d, at] of seen) if (now - at > 100) seen.delete(d);
+      return seen.keys();
+    }
+    let badges = { has: () => false, helped() {} }, legend = { active: () => false, cover() {}, receiver() {}, chase() {}, coverKick() {} };   // until installed below
     let weather = { long: () => on('longThrow'), arm: () => 1, drops: () => null };
     let elapsed = 0, last = 0;   // time since the snap, not counting pauses
 
@@ -153,7 +162,7 @@
       }
       if (!CAN_MOVE.includes(self[N.anim])) return;
       let man = null, best = 260;
-      for (const d of defenders) {
+      for (const d of tacklers()) {
         if (d[N.tackling] > 0 || !CAN_MOVE.includes(d[N.anim]) || f.depthOf(d) > f.depthOf(rb) + 5) continue;    // the runner is already past him
         const run = Math.hypot(d.x - self.x, d.y - self.y), threat = Math.hypot(d.x - rb.x, d.y - rb.y);
         if (threat > 130 && run > 45) continue;                                 // no danger yet: stay with the runner
@@ -166,6 +175,55 @@
       const ahead = Math.min(gap / 5, 12);
       const early = f.depthOf(rb) - f.depthOf(self) > LEASH && gap > 50;       // too far in front: let the runner catch up
       run(self, { x: man.x + man[N.hspeed] * ahead, y: man.y + man[N.vspeed] * ahead }, early ? 0.5 : LEAD_SPEED);
+    }
+
+    // Receivers and tight ends block for a run, and so does a man whose job this play is to block. Left to the game, a
+    // receiver lets go of any block until his route is over, goes for the closest defender even if he is already blocked,
+    // and stands still after his first one.
+    const claims = new Map();        // defender -> { by, at }: who is on his way to him, so two don't take the same man
+    const held = new WeakMap();      // blocker -> { man, since }: the block he is in
+    // The ball carrier they block for: the back, a quarterback who runs, or for a blocking man, whoever has it.
+    function carrier(self) {
+      const back = runner();
+      if (back) return back;
+      const ball = inst(window.global[N.master_ball]), p = ball[N.state] === BALL_CARRIED && ball[N.holder] > 0 ? inst(ball[N.holder]) : null;
+      return p && p !== self && p[N.offense] === self[N.offense] && (p[N.position] === POS_QB || self[N.position] === POS_BLOCKER) ? p : null;
+    }
+    const isEnd = (self) => self[N.inum] === 8 || self[N.inum] === 10;
+    const canStalk = (self) => STALKERS.includes(self[N.inum]) && !self.brbLead && !sevenOnSeven() && [POS_TE, POS_WR, POS_BLOCKER].includes(self[N.position]);
+    function stalk(self, ballman, reachOut = STALK_RANGE) {
+      const f = field(), now = performance.now(), past = (d) => f.depthOf(d) > f.depthOf(ballman) + 5;
+      self[N.my_route] = NO_ROUTE;
+      if (self[N.anim] === ANIM_ENGAGED && self[N.tackling] > 0) {
+        const d = inst(self[N.tackling]);
+        let block = held.get(self);
+        if (!block || block.man !== d) held.set(self, block = { man: d, since: now });
+        const { hold, push } = STALK[isEnd(self) ? 'end' : 'receiver'];
+        brace(self, now - block.since < hold);
+        const side = d.y >= ballman.y ? 1 : -1;
+        slide(d, { x: d.x, y: clamp(d.y + side * 12, 125, 475) }, push);         // away from the runner
+        slide(self, { x: d.x - Math.sign(d.x - ballman.x) * 4, y: d.y - side * 7 }, push * 1.5);
+        return true;
+      }
+      brace(self, false);
+      if (!CAN_MOVE.includes(self[N.anim])) return true;
+      let man = null, best = Infinity;
+      for (const d of tacklers()) {
+        const claim = claims.get(d);
+        if (d[N.tackling] > 0 || !CAN_MOVE.includes(d[N.anim]) || past(d) || (claim && claim.by !== self && now - claim.at < 120)) continue;
+        const far = Math.hypot(d.x - self.x, d.y - self.y);
+        if (far > reachOut) continue;
+        const cost = far + Math.hypot(d.x - ballman.x, d.y - ballman.y) * 0.4 - (claim && claim.by === self ? 25 : 0);      // he keeps the man he picked
+        if (cost < best) { man = d; best = cost; }
+      }
+      if (!man) return false;
+      claims.set(man, { by: self, at: now });
+      // Get between him and the runner, where he is about to be.
+      const ahead = Math.min(Math.hypot(man.x - self.x, man.y - self.y) / 5, 14);
+      const mx = man.x + man[N.hspeed] * ahead, my = man.y + man[N.vspeed] * ahead, dx = ballman.x - mx, dy = ballman.y - my, d = Math.hypot(dx, dy) || 1;
+      const lead = Math.min(8, d / 2) / d;
+      run(self, { x: mx + dx * lead, y: my + dy * lead }, 1);
+      return true;
     }
 
     // Open a hole on the running path: drive each man forward and off to his side of it.
@@ -361,6 +419,7 @@
 
     const quickest = (...positions) => Math.max(0, ...[...defenders].filter((d) => positions.includes(Number(d[N.position]))).map((d) => d[N.my_accel]));
 
+    const isWide = (self) => Math.abs(self[N.my_route_starty] - inst(controllerId)[N.y_scrim]) > 85;
     function block(self) {
       const thrower = passer();
       if (thrower) armUp(thrower);                 // here too: with no defense there are no rushers to do it
@@ -369,6 +428,17 @@
       runDeep(self);
       if (self.brbBadges) badges.tick(self, field().depthOf(self), runner(), field().depthOf, quickest);
       if (self[N.position] === POS_RB && !runner()) notePath(self);
+      const inLine = self[N.position] === POS_BLOCKER && SLOTS[self[N.inum]] && !isWide(self);
+      if (canStalk(self) && (!inLine || runner())) {
+        const ballman = carrier(self);
+        if (ballman) {
+          if (on('runBlock') && !stalk(self, ballman)) run(self, { x: self.x + inst(controllerId)[N.drivedir] * 40, y: self.y }, 0.7);
+          return;
+        }
+        // Split out and told to block: get on his man from the snap.
+        const qb = self[N.position] === POS_BLOCKER && passer();
+        if (qb) { if (!stalk(self, qb, STALK_EARLY)) self[N.jforce] = 0; return; }
+      }
       if (self[N.position] !== POS_BLOCKER) return;
       const lead = !sevenOnSeven() && self.brbLead, slot = SLOTS[self[N.inum]] || (lead && ['tightEnd', 1]), qb = passer();
       if (!slot) return;
@@ -378,8 +448,7 @@
       if (rb) { brace(self, false); if (on('runBlock')) runBlock(self, rb); return; }
       const seven = sevenOnSeven();                // here the center blocks alone, with or without the pocket option
       if (!on('pocket') && !seven) { brace(self, false); return; }
-      // Split out wide he blocks for a screen, the game's own way.
-      if (slot[0] === 'tightEnd' && Math.abs(self[N.my_route_starty] - inst(controllerId)[N.y_scrim]) > 85) { brace(self, false); return; }
+      if (slot[0] === 'tightEnd' && isWide(self)) { brace(self, false); return; }
       const time = legend.active() ? LEGEND_HOLD : HOLD_TIME, wall = badges.has(self, 'wall');
       const holding = !!qb && elapsed < time + (wall ? 2500 : 0);
       if (wall && holding && elapsed > time && self[N.anim] === ANIM_ENGAGED) badges.helped(self, 'wall');
@@ -494,8 +563,8 @@
     installOneHand(N, hooks);
     installCatching(N, inst, hooks, legend, badges, weather);
     installSnap();
-    after(rushKey, (self) => { rush(self); hooks.safe(() => legend.cover(self)); });
-    if (carryKey) after(carryKey, (self) => { aimPastGoal(self); hooks.safe(() => legend.chase(self)); if (runner()) block(self); });
+    after(rushKey, (self) => { spot(self); rush(self); hooks.safe(() => legend.cover(self)); });
+    if (carryKey) after(carryKey, (self) => { spot(self); aimPastGoal(self); hooks.safe(() => { legend.chase(self); legend.coverKick(self); }); if (runner()) block(self); else if (on('runBlock') && canStalk(self)) { const p = carrier(self); if (p) stalk(self, p); } });
     else console.warn('[brb] ball-carrier movement function not found: run blocking is off');
     log('installed');
   }

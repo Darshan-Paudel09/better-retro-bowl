@@ -5,7 +5,12 @@
   // keep throwing to, and its linebackers jump the run if you run a lot. The other team scores as much as on Extreme.
   const EXTREME = 4;
   const QUICKER = { 6: 1.24, 7: 1.2, 8: 1.12, 9: 1.12 };      // defensive line, linebackers, backs
-  const RETURN = 3, COVERAGE = 1.1;                              // a kickoff coming back to you, and how much quicker they get there
+  // A kickoff coming back to you: how much quicker they get there, and how much stronger they are against blocks and your runner.
+  const RETURN = 3, COVERAGE = 1.16, GUNNER = 12, SHED = 1.3;
+  const OUTSIDE = 55, CLOSE_IN = 110, LAST_MAN = 190;            // px: how far outside you the end men stay, until how close, and how deep the last man waits
+  // The spy: a spare linebacker who sits short and mirrors your quarterback. How often there is one, how often he blitzes
+  // late, when (ms after the snap), and how deep he sits (px).
+  const SPY = 0.45, LATE_BLITZ = 0.55, BLITZ_FROM = 900, BLITZ_FOR = 1100, SPY_DEEP = 80;
   const LEGEND_HOLD = 2000;                                      // ms the pocket holds, instead of 3500
   const TRAIL = 22;                                              // px: he stays this close to his man. Any closer and nobody ever gets open
   const REMATCH = 150, SWITCH = 40;                              // ms between looks at who covers whom, and px a new man has to be closer by
@@ -94,7 +99,7 @@
     hooks.after(hooks.setUpPlayer, (p) => {
       if (p[N.offense] !== false || !active()) return;
       const match = hooks.match(), kick = Number(match[N.kicking]);
-      if (kick === RETURN || Number(match[N.down]) === 99) p[N.my_accel] *= COVERAGE;
+      if (kick === RETURN || Number(match[N.down]) === 99) { p[N.my_accel] *= COVERAGE; p[N.strength] *= SHED; }
       else if (!kick) p[N.my_accel] *= QUICKER[p[N.position]] || 1;
     });
 
@@ -147,8 +152,9 @@
       match[N.comm_stage] = Math.random() < 0.15 ? LOST_IT : STOPPED;
     }
     // What the defense has seen this game. Older plays count for less, so it can be fooled again.
-    let seen = null, before = 0, play = null;
-    const newPlay = () => ({ at: performance.now(), men: new Set(), defense: new Set(), run: false, thrown: false, target: null, near: Infinity, favorite: null, helper: null, matched: 0, spy: null, on: new Map() });
+    let seen = null, before = 0, play = null, watched = 0;
+    const newPlay = () => ({ at: performance.now(), men: new Set(), defense: new Set(), run: false, thrown: false, target: null, near: Infinity, favorite: null, helper: null, matched: 0, spy: null, sneaky: Math.random() < SPY, hunting: false,
+      blitzAt: Math.random() < LATE_BLITZ ? performance.now() + BLITZ_FROM + Math.random() * BLITZ_FOR : Infinity, on: new Map() });
     const share = (counts, key) => { const all = Object.values(counts).reduce((a, b) => a + b, 0); return all ? (counts[key] || 0) / all : 0; };
     function remember(counts, key) {
       for (const k of Object.keys(counts)) counts[k] *= FORGET;
@@ -158,6 +164,9 @@
     function watch() {                                           // every step, before anyone moves
       const match = hooks.match(), state = Number(hooks.ball()[N.state]);
       if (!seen || seen.match !== match) { seen = { match, targets: {}, calls: {}, throws: 0, plays: 0 }; play = null; before = -1; }
+      const now = performance.now();
+      if (now - watched > 700) before = -1;                      // after a sack the next play starts in the same state: it is still a new one
+      watched = now;
       if (state === before) return;
       if (play && before === 3 && play.target !== null) { remember(seen.targets, play.target); seen.throws++; }
       if (state === BALL_WITH_QB) play = newPlay();
@@ -183,7 +192,14 @@
       const upfield = (p) => (p.x - field[N.x_scrim]) * field[N.drivedir];
       const blitz = Number(field[N.defensive_cover]) === 0;       // the linebackers are rushing
       const men = [...play.men].filter((p) => !p[N.te_blocking] && (Number(p[N.position]) !== POS_RB || upfield(p) > 0 || Math.abs(p.y - field[N.y_scrim]) > POCKET_WIDE)).slice(0, 6);
-      const free = [...play.defense].filter((d) => { const job = Number(d[N.position]); return job >= (blitz ? 8 : 7) && job <= 9 && CAN_MOVE.includes(d[N.anim]) && d !== play.spy; }).slice(0, 8);
+      const able = [...play.defense].filter((d) => { const job = Number(d[N.position]); return job >= (blitz ? 8 : 7) && job <= 9 && CAN_MOVE.includes(d[N.anim]); }).slice(0, 8);
+      // A spy only when there is a man to spare for it.
+      if (play.sneaky && blitz) play.sneaky = false;
+      if (play.sneaky && !play.spy && able.length > men.length && now - play.at > 60) {      // by now everyone has been counted
+        const middle = (d) => Math.abs(d.y - field[N.y_scrim]);
+        play.spy = able.filter((d) => Number(d[N.position]) === 7).reduce((a, b) => (a && middle(a) <= middle(b) ? a : b), null);
+      }
+      const free = able.filter((d) => d !== play.spy);
       const cost = men.map((p) => free.map((d) => {
         const run = Math.hypot(p.x - d.x, p.y - d.y) + (LAST_RESORT[d[N.position]] || 0) - (play.on.get(d) === p ? SWITCH : 0);
         return Math.max(run, 1) ** 1.5;                          // one very long run is worse than two short ones
@@ -207,17 +223,54 @@
       play.helper = spare.length ? spare.reduce((a, b) => (far(b) < far(a) ? b : a)) : null;
     }
     const toward = (d, x, y) => { d[N.jdir] = Math.atan2(d.y - y, x - d.x) * 180 / Math.PI; d[N.jforce] = 1; };
-    // The linebacker closest to a quarterback who has left the pocket goes after him.
+    const passer = () => { const ball = hooks.ball(), qb = ball[N.holder] > 0 ? hooks.inst(ball[N.holder]) : null; return qb && Number(qb[N.position]) === POS_QB ? qb : null; };
+    const running = (qb, field) => (field[N.x_scrim] - qb.x) * field[N.drivedir] <= 6 || Math.abs(qb.y - field[N.y_scrim]) >= POCKET_WIDE;
+    // The spy waits in the short middle, straight across from the quarterback. Once he goes, he doesn't stop.
+    function sneak(d, field) {
+      const qb = passer();
+      if (!qb) return false;
+      if (!play.hunting) play.hunting = performance.now() > play.blitzAt || running(qb, field);
+      if (play.hunting) { toward(d, qb.x + qb[N.hspeed] * 8, qb.y + qb[N.vspeed] * 8); return true; }
+      const x = field[N.x_scrim] + field[N.drivedir] * SPY_DEEP, y = field[N.y_scrim] + (qb.y - field[N.y_scrim]) * 0.8;
+      toward(d, x, y);
+      const far = Math.hypot(x - d.x, y - d.y);
+      d[N.jforce] = far < 6 ? 0 : clamp(far / 40, 0.15, 0.8);
+      return true;
+    }
+    // Without a spy, the linebacker closest to a quarterback who has left the pocket goes after him.
     function spies(d, field) {
-      const ball = hooks.ball(), qb = ball[N.holder] > 0 ? hooks.inst(ball[N.holder]) : null;
-      if (!qb || Number(qb[N.position]) !== POS_QB) return false;
-      const depth = (field[N.x_scrim] - qb.x) * field[N.drivedir];
-      if (depth > 6 && Math.abs(qb.y - field[N.y_scrim]) < POCKET_WIDE) return false;
+      if (play.sneaky && play.spy) return d === play.spy && sneak(d, field);
+      if (play.sneaky && performance.now() - play.at < 200) return false;
+      const qb = passer();
+      if (!qb || !running(qb, field)) return false;
       const far = (p) => Math.hypot(p.x - qb.x, p.y - qb.y);
       for (const other of play.defense) if (other !== d && Number(other[N.position]) === 7 && CAN_MOVE.includes(other[N.anim]) && far(other) < far(d)) return false;
       play.spy = d;                                              // someone else has to take his man
       toward(d, qb.x + qb[N.hspeed] * 8, qb.y + qb[N.vspeed] * 8);
       return true;
+    }
+    // Your kickoff return. The game has everyone far away run straight down the field and then trail you, so one cut beats
+    // them all. Here the end men keep you inside, the last man waits behind the rest, and the others run to where you are going.
+    let lanes = { at: 0, first: null, last: null, deep: null };
+    function coverKick(d) {
+      const field = hooks.match();
+      if (Number(field[N.down]) !== 99 || field[N.kicking] || Number(d[N.position]) !== GUNNER || !CAN_MOVE.includes(d[N.anim]) || !active()) return;
+      const ball = hooks.ball(), runner = ball[N.holder] > 0 ? hooks.inst(ball[N.holder]) : null;
+      if (!runner || runner[N.offense] === d[N.offense] || Number(field[N.possession]) !== Number(field[N.human_team])) return;
+      const way = runner[N.facing], ahead = (p) => (p.x - runner.x) * way, now = performance.now();
+      if (!lanes.men || now - lanes.at > 1000) lanes.men = new Set();
+      lanes.men.add(d);
+      if (now - lanes.at > 100) {
+        const front = [...lanes.men].filter((p) => !p[N.dead] && ahead(p) > 0 && CAN_MOVE.includes(p[N.anim])).sort((a, b) => a.y - b.y);
+        lanes = { at: now, men: new Set([d]), first: front[0], last: front[front.length - 1], deep: front.length > 3 ? front.reduce((a, b) => (ahead(b) > ahead(a) ? b : a)) : null };
+      }
+      const gap = Math.hypot(runner.x - d.x, runner.y - d.y), front = ahead(d);
+      if (front < -10) return;                                   // you are past him: the game's own chase
+      let x = runner.x + runner[N.hspeed] * clamp(gap / 6, 0, 45), y = runner.y + runner[N.vspeed] * clamp(gap / 5, 0, 35);
+      if (d === lanes.deep && front < LAST_MAN + 60) x = runner.x + way * LAST_MAN;
+      else if (gap > CLOSE_IN && d === lanes.first) y = Math.min(y, runner.y) - OUTSIDE;
+      else if (gap > CLOSE_IN && d === lanes.last) y = Math.max(y, runner.y) + OUTSIDE;
+      toward(d, x, clamp(y, 150, 450));
     }
     // They expect a run: the linebackers get to the back sooner.
     function chase(d) {
@@ -237,7 +290,7 @@
       if (job < 7 || job > 9 || !CAN_MOVE.includes(d[N.anim])) return;
       if (state === BALL_WITH_QB) {
         if (job === 7 && spies(d, field)) return;
-        if (d === play.spy) play.spy = null;
+        if (d === play.spy && !play.sneaky) play.spy = null;
       } else if (d[N.bouncedist] < 100) {                        // the game has him going to the ball
         if (d[N.bouncedist] > 10) d[N.jforce] = Math.max(d[N.jforce], 0.9);
         return;
@@ -261,5 +314,5 @@
       if (key === 'info_Options_Difficulty' && on('legend')) return `${line}\n\n${LEVEL_INFO}`;       // the i next to the difficulty button
       return key === 'ui_Extreme' && hooks.safe(() => active() && Number(hooks.match()[N.state]) === REPLAYING, false) ? 'Legend' : line;
     };
-    return { active, cover, receiver, chase };
+    return { active, cover, receiver, chase, coverKick };
   }

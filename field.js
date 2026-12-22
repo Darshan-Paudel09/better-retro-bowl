@@ -33,6 +33,11 @@
   const RUN_HOLD = 1200;         // ms after the handoff that run blockers can't be knocked down
   const LEAD_WAIT = 1000;        // ms after the snap a lead blocker heads for the hole, then he stays home and protects the QB
   const LEAD_REACH = 26, LEAD_SPEED = 1.3, LEAD_PUSH = 1.1, LEASH = 60;   // how close his big hit lands, his run at his man, his push on the next one, how far ahead he gets
+  // Receivers and tight ends blocking for a run: their line-up numbers, how far away they pick a man (px; before the ball is
+  // handed off or thrown too). hold: how long a block is sure to last (ms). push: px per tick he moves his man off the runner's path.
+  // The line holds for RUN_HOLD and pushes with RUN_PUSH: keep these below that, and receivers below tight ends.
+  const POS_WR = 4, STALKERS = [8, 9, 10, 11], STALK_RANGE = 280, STALK_EARLY = 150;
+  const STALK = { end: { hold: 950, push: 0.3 }, receiver: { hold: 600, push: 0.12 } };
   const BACKWARD = 0.85, SIDEWAYS = 0.92;   // throw power while the QB moves that way
   const ANIM_ENGAGED = 3, ANIM_DOWN = 4;
   const MAX_DRAG = 100;          // the game's longest pull back
@@ -174,8 +179,17 @@
     const inst = (id) => window[lookupKey](null, null, id);
     const touch = installPullBack();
     const edges = {};            // the outside rusher on each side
-    const defenders = new Set(); // everyone on defense this play
-    let badges = { has: () => false, helped() {} }, legend = { active: () => false, cover() {}, receiver() {}, chase() {} };   // until installed below
+    const defenders = new Set(); // everyone on defense while the QB drops back
+    // Everyone on defense who is moving right now, for the men who block for a runner. (On a quick handoff the list above
+    // starts empty: the QB never drops back.)
+    const seen = new Map();
+    const spot = (self) => { if (self[N.offense] === false) seen.set(self, performance.now()); };
+    function tacklers() {
+      const now = performance.now();
+      for (const [d, at] of seen) if (now - at > 100) seen.delete(d);
+      return seen.keys();
+    }
+    let badges = { has: () => false, helped() {} }, legend = { active: () => false, cover() {}, receiver() {}, chase() {}, coverKick() {} };   // until installed below
     let weather = { long: () => on('longThrow'), arm: () => 1, drops: () => null };
     let elapsed = 0, last = 0;   // time since the snap, not counting pauses
 
@@ -320,7 +334,7 @@
       }
       if (!CAN_MOVE.includes(self[N.anim])) return;
       let man = null, best = 260;
-      for (const d of defenders) {
+      for (const d of tacklers()) {
         if (d[N.tackling] > 0 || !CAN_MOVE.includes(d[N.anim]) || f.depthOf(d) > f.depthOf(rb) + 5) continue;    // the runner is already past him
         const run = Math.hypot(d.x - self.x, d.y - self.y), threat = Math.hypot(d.x - rb.x, d.y - rb.y);
         if (threat > 130 && run > 45) continue;                                 // no danger yet: stay with the runner
@@ -333,6 +347,55 @@
       const ahead = Math.min(gap / 5, 12);
       const early = f.depthOf(rb) - f.depthOf(self) > LEASH && gap > 50;       // too far in front: let the runner catch up
       run(self, { x: man.x + man[N.hspeed] * ahead, y: man.y + man[N.vspeed] * ahead }, early ? 0.5 : LEAD_SPEED);
+    }
+
+    // Receivers and tight ends block for a run, and so does a man whose job this play is to block. Left to the game, a
+    // receiver lets go of any block until his route is over, goes for the closest defender even if he is already blocked,
+    // and stands still after his first one.
+    const claims = new Map();        // defender -> { by, at }: who is on his way to him, so two don't take the same man
+    const held = new WeakMap();      // blocker -> { man, since }: the block he is in
+    // The ball carrier they block for: the back, a quarterback who runs, or for a blocking man, whoever has it.
+    function carrier(self) {
+      const back = runner();
+      if (back) return back;
+      const ball = inst(window.global[N.master_ball]), p = ball[N.state] === BALL_CARRIED && ball[N.holder] > 0 ? inst(ball[N.holder]) : null;
+      return p && p !== self && p[N.offense] === self[N.offense] && (p[N.position] === POS_QB || self[N.position] === POS_BLOCKER) ? p : null;
+    }
+    const isEnd = (self) => self[N.inum] === 8 || self[N.inum] === 10;
+    const canStalk = (self) => STALKERS.includes(self[N.inum]) && !self.brbLead && !sevenOnSeven() && [POS_TE, POS_WR, POS_BLOCKER].includes(self[N.position]);
+    function stalk(self, ballman, reachOut = STALK_RANGE) {
+      const f = field(), now = performance.now(), past = (d) => f.depthOf(d) > f.depthOf(ballman) + 5;
+      self[N.my_route] = NO_ROUTE;
+      if (self[N.anim] === ANIM_ENGAGED && self[N.tackling] > 0) {
+        const d = inst(self[N.tackling]);
+        let block = held.get(self);
+        if (!block || block.man !== d) held.set(self, block = { man: d, since: now });
+        const { hold, push } = STALK[isEnd(self) ? 'end' : 'receiver'];
+        brace(self, now - block.since < hold);
+        const side = d.y >= ballman.y ? 1 : -1;
+        slide(d, { x: d.x, y: clamp(d.y + side * 12, 125, 475) }, push);         // away from the runner
+        slide(self, { x: d.x - Math.sign(d.x - ballman.x) * 4, y: d.y - side * 7 }, push * 1.5);
+        return true;
+      }
+      brace(self, false);
+      if (!CAN_MOVE.includes(self[N.anim])) return true;
+      let man = null, best = Infinity;
+      for (const d of tacklers()) {
+        const claim = claims.get(d);
+        if (d[N.tackling] > 0 || !CAN_MOVE.includes(d[N.anim]) || past(d) || (claim && claim.by !== self && now - claim.at < 120)) continue;
+        const far = Math.hypot(d.x - self.x, d.y - self.y);
+        if (far > reachOut) continue;
+        const cost = far + Math.hypot(d.x - ballman.x, d.y - ballman.y) * 0.4 - (claim && claim.by === self ? 25 : 0);      // he keeps the man he picked
+        if (cost < best) { man = d; best = cost; }
+      }
+      if (!man) return false;
+      claims.set(man, { by: self, at: now });
+      // Get between him and the runner, where he is about to be.
+      const ahead = Math.min(Math.hypot(man.x - self.x, man.y - self.y) / 5, 14);
+      const mx = man.x + man[N.hspeed] * ahead, my = man.y + man[N.vspeed] * ahead, dx = ballman.x - mx, dy = ballman.y - my, d = Math.hypot(dx, dy) || 1;
+      const lead = Math.min(8, d / 2) / d;
+      run(self, { x: mx + dx * lead, y: my + dy * lead }, 1);
+      return true;
     }
 
     // Open a hole on the running path: drive each man forward and off to his side of it.
@@ -528,6 +591,7 @@
 
     const quickest = (...positions) => Math.max(0, ...[...defenders].filter((d) => positions.includes(Number(d[N.position]))).map((d) => d[N.my_accel]));
 
+    const isWide = (self) => Math.abs(self[N.my_route_starty] - inst(controllerId)[N.y_scrim]) > 85;
     function block(self) {
       const thrower = passer();
       if (thrower) armUp(thrower);                 // here too: with no defense there are no rushers to do it
@@ -536,6 +600,17 @@
       runDeep(self);
       if (self.brbBadges) badges.tick(self, field().depthOf(self), runner(), field().depthOf, quickest);
       if (self[N.position] === POS_RB && !runner()) notePath(self);
+      const inLine = self[N.position] === POS_BLOCKER && SLOTS[self[N.inum]] && !isWide(self);
+      if (canStalk(self) && (!inLine || runner())) {
+        const ballman = carrier(self);
+        if (ballman) {
+          if (on('runBlock') && !stalk(self, ballman)) run(self, { x: self.x + inst(controllerId)[N.drivedir] * 40, y: self.y }, 0.7);
+          return;
+        }
+        // Split out and told to block: get on his man from the snap.
+        const qb = self[N.position] === POS_BLOCKER && passer();
+        if (qb) { if (!stalk(self, qb, STALK_EARLY)) self[N.jforce] = 0; return; }
+      }
       if (self[N.position] !== POS_BLOCKER) return;
       const lead = !sevenOnSeven() && self.brbLead, slot = SLOTS[self[N.inum]] || (lead && ['tightEnd', 1]), qb = passer();
       if (!slot) return;
@@ -545,8 +620,7 @@
       if (rb) { brace(self, false); if (on('runBlock')) runBlock(self, rb); return; }
       const seven = sevenOnSeven();                // here the center blocks alone, with or without the pocket option
       if (!on('pocket') && !seven) { brace(self, false); return; }
-      // Split out wide he blocks for a screen, the game's own way.
-      if (slot[0] === 'tightEnd' && Math.abs(self[N.my_route_starty] - inst(controllerId)[N.y_scrim]) > 85) { brace(self, false); return; }
+      if (slot[0] === 'tightEnd' && isWide(self)) { brace(self, false); return; }
       const time = legend.active() ? LEGEND_HOLD : HOLD_TIME, wall = badges.has(self, 'wall');
       const holding = !!qb && elapsed < time + (wall ? 2500 : 0);
       if (wall && holding && elapsed > time && self[N.anim] === ANIM_ENGAGED) badges.helped(self, 'wall');
@@ -661,8 +735,8 @@
     installOneHand(N, hooks);
     installCatching(N, inst, hooks, legend, badges, weather);
     installSnap();
-    after(rushKey, (self) => { rush(self); hooks.safe(() => legend.cover(self)); });
-    if (carryKey) after(carryKey, (self) => { aimPastGoal(self); hooks.safe(() => legend.chase(self)); if (runner()) block(self); });
+    after(rushKey, (self) => { spot(self); rush(self); hooks.safe(() => legend.cover(self)); });
+    if (carryKey) after(carryKey, (self) => { spot(self); aimPastGoal(self); hooks.safe(() => { legend.chase(self); legend.coverKick(self); }); if (runner()) block(self); else if (on('runBlock') && canStalk(self)) { const p = carrier(self); if (p) stalk(self, p); } });
     else console.warn('[brb] ball-carrier movement function not found: run blocking is off');
     log('installed');
   }
@@ -1282,7 +1356,12 @@
   // keep throwing to, and its linebackers jump the run if you run a lot. The other team scores as much as on Extreme.
   const EXTREME = 4;
   const QUICKER = { 6: 1.24, 7: 1.2, 8: 1.12, 9: 1.12 };      // defensive line, linebackers, backs
-  const RETURN = 3, COVERAGE = 1.1;                              // a kickoff coming back to you, and how much quicker they get there
+  // A kickoff coming back to you: how much quicker they get there, and how much stronger they are against blocks and your runner.
+  const RETURN = 3, COVERAGE = 1.16, GUNNER = 12, SHED = 1.3;
+  const OUTSIDE = 55, CLOSE_IN = 110, LAST_MAN = 190;            // px: how far outside you the end men stay, until how close, and how deep the last man waits
+  // The spy: a spare linebacker who sits short and mirrors your quarterback. How often there is one, how often he blitzes
+  // late, when (ms after the snap), and how deep he sits (px).
+  const SPY = 0.45, LATE_BLITZ = 0.55, BLITZ_FROM = 900, BLITZ_FOR = 1100, SPY_DEEP = 80;
   const LEGEND_HOLD = 2000;                                      // ms the pocket holds, instead of 3500
   const TRAIL = 22;                                              // px: he stays this close to his man. Any closer and nobody ever gets open
   const REMATCH = 150, SWITCH = 40;                              // ms between looks at who covers whom, and px a new man has to be closer by
@@ -1371,7 +1450,7 @@
     hooks.after(hooks.setUpPlayer, (p) => {
       if (p[N.offense] !== false || !active()) return;
       const match = hooks.match(), kick = Number(match[N.kicking]);
-      if (kick === RETURN || Number(match[N.down]) === 99) p[N.my_accel] *= COVERAGE;
+      if (kick === RETURN || Number(match[N.down]) === 99) { p[N.my_accel] *= COVERAGE; p[N.strength] *= SHED; }
       else if (!kick) p[N.my_accel] *= QUICKER[p[N.position]] || 1;
     });
 
@@ -1424,8 +1503,9 @@
       match[N.comm_stage] = Math.random() < 0.15 ? LOST_IT : STOPPED;
     }
     // What the defense has seen this game. Older plays count for less, so it can be fooled again.
-    let seen = null, before = 0, play = null;
-    const newPlay = () => ({ at: performance.now(), men: new Set(), defense: new Set(), run: false, thrown: false, target: null, near: Infinity, favorite: null, helper: null, matched: 0, spy: null, on: new Map() });
+    let seen = null, before = 0, play = null, watched = 0;
+    const newPlay = () => ({ at: performance.now(), men: new Set(), defense: new Set(), run: false, thrown: false, target: null, near: Infinity, favorite: null, helper: null, matched: 0, spy: null, sneaky: Math.random() < SPY, hunting: false,
+      blitzAt: Math.random() < LATE_BLITZ ? performance.now() + BLITZ_FROM + Math.random() * BLITZ_FOR : Infinity, on: new Map() });
     const share = (counts, key) => { const all = Object.values(counts).reduce((a, b) => a + b, 0); return all ? (counts[key] || 0) / all : 0; };
     function remember(counts, key) {
       for (const k of Object.keys(counts)) counts[k] *= FORGET;
@@ -1435,6 +1515,9 @@
     function watch() {                                           // every step, before anyone moves
       const match = hooks.match(), state = Number(hooks.ball()[N.state]);
       if (!seen || seen.match !== match) { seen = { match, targets: {}, calls: {}, throws: 0, plays: 0 }; play = null; before = -1; }
+      const now = performance.now();
+      if (now - watched > 700) before = -1;                      // after a sack the next play starts in the same state: it is still a new one
+      watched = now;
       if (state === before) return;
       if (play && before === 3 && play.target !== null) { remember(seen.targets, play.target); seen.throws++; }
       if (state === BALL_WITH_QB) play = newPlay();
@@ -1460,7 +1543,14 @@
       const upfield = (p) => (p.x - field[N.x_scrim]) * field[N.drivedir];
       const blitz = Number(field[N.defensive_cover]) === 0;       // the linebackers are rushing
       const men = [...play.men].filter((p) => !p[N.te_blocking] && (Number(p[N.position]) !== POS_RB || upfield(p) > 0 || Math.abs(p.y - field[N.y_scrim]) > POCKET_WIDE)).slice(0, 6);
-      const free = [...play.defense].filter((d) => { const job = Number(d[N.position]); return job >= (blitz ? 8 : 7) && job <= 9 && CAN_MOVE.includes(d[N.anim]) && d !== play.spy; }).slice(0, 8);
+      const able = [...play.defense].filter((d) => { const job = Number(d[N.position]); return job >= (blitz ? 8 : 7) && job <= 9 && CAN_MOVE.includes(d[N.anim]); }).slice(0, 8);
+      // A spy only when there is a man to spare for it.
+      if (play.sneaky && blitz) play.sneaky = false;
+      if (play.sneaky && !play.spy && able.length > men.length && now - play.at > 60) {      // by now everyone has been counted
+        const middle = (d) => Math.abs(d.y - field[N.y_scrim]);
+        play.spy = able.filter((d) => Number(d[N.position]) === 7).reduce((a, b) => (a && middle(a) <= middle(b) ? a : b), null);
+      }
+      const free = able.filter((d) => d !== play.spy);
       const cost = men.map((p) => free.map((d) => {
         const run = Math.hypot(p.x - d.x, p.y - d.y) + (LAST_RESORT[d[N.position]] || 0) - (play.on.get(d) === p ? SWITCH : 0);
         return Math.max(run, 1) ** 1.5;                          // one very long run is worse than two short ones
@@ -1484,17 +1574,54 @@
       play.helper = spare.length ? spare.reduce((a, b) => (far(b) < far(a) ? b : a)) : null;
     }
     const toward = (d, x, y) => { d[N.jdir] = Math.atan2(d.y - y, x - d.x) * 180 / Math.PI; d[N.jforce] = 1; };
-    // The linebacker closest to a quarterback who has left the pocket goes after him.
+    const passer = () => { const ball = hooks.ball(), qb = ball[N.holder] > 0 ? hooks.inst(ball[N.holder]) : null; return qb && Number(qb[N.position]) === POS_QB ? qb : null; };
+    const running = (qb, field) => (field[N.x_scrim] - qb.x) * field[N.drivedir] <= 6 || Math.abs(qb.y - field[N.y_scrim]) >= POCKET_WIDE;
+    // The spy waits in the short middle, straight across from the quarterback. Once he goes, he doesn't stop.
+    function sneak(d, field) {
+      const qb = passer();
+      if (!qb) return false;
+      if (!play.hunting) play.hunting = performance.now() > play.blitzAt || running(qb, field);
+      if (play.hunting) { toward(d, qb.x + qb[N.hspeed] * 8, qb.y + qb[N.vspeed] * 8); return true; }
+      const x = field[N.x_scrim] + field[N.drivedir] * SPY_DEEP, y = field[N.y_scrim] + (qb.y - field[N.y_scrim]) * 0.8;
+      toward(d, x, y);
+      const far = Math.hypot(x - d.x, y - d.y);
+      d[N.jforce] = far < 6 ? 0 : clamp(far / 40, 0.15, 0.8);
+      return true;
+    }
+    // Without a spy, the linebacker closest to a quarterback who has left the pocket goes after him.
     function spies(d, field) {
-      const ball = hooks.ball(), qb = ball[N.holder] > 0 ? hooks.inst(ball[N.holder]) : null;
-      if (!qb || Number(qb[N.position]) !== POS_QB) return false;
-      const depth = (field[N.x_scrim] - qb.x) * field[N.drivedir];
-      if (depth > 6 && Math.abs(qb.y - field[N.y_scrim]) < POCKET_WIDE) return false;
+      if (play.sneaky && play.spy) return d === play.spy && sneak(d, field);
+      if (play.sneaky && performance.now() - play.at < 200) return false;
+      const qb = passer();
+      if (!qb || !running(qb, field)) return false;
       const far = (p) => Math.hypot(p.x - qb.x, p.y - qb.y);
       for (const other of play.defense) if (other !== d && Number(other[N.position]) === 7 && CAN_MOVE.includes(other[N.anim]) && far(other) < far(d)) return false;
       play.spy = d;                                              // someone else has to take his man
       toward(d, qb.x + qb[N.hspeed] * 8, qb.y + qb[N.vspeed] * 8);
       return true;
+    }
+    // Your kickoff return. The game has everyone far away run straight down the field and then trail you, so one cut beats
+    // them all. Here the end men keep you inside, the last man waits behind the rest, and the others run to where you are going.
+    let lanes = { at: 0, first: null, last: null, deep: null };
+    function coverKick(d) {
+      const field = hooks.match();
+      if (Number(field[N.down]) !== 99 || field[N.kicking] || Number(d[N.position]) !== GUNNER || !CAN_MOVE.includes(d[N.anim]) || !active()) return;
+      const ball = hooks.ball(), runner = ball[N.holder] > 0 ? hooks.inst(ball[N.holder]) : null;
+      if (!runner || runner[N.offense] === d[N.offense] || Number(field[N.possession]) !== Number(field[N.human_team])) return;
+      const way = runner[N.facing], ahead = (p) => (p.x - runner.x) * way, now = performance.now();
+      if (!lanes.men || now - lanes.at > 1000) lanes.men = new Set();
+      lanes.men.add(d);
+      if (now - lanes.at > 100) {
+        const front = [...lanes.men].filter((p) => !p[N.dead] && ahead(p) > 0 && CAN_MOVE.includes(p[N.anim])).sort((a, b) => a.y - b.y);
+        lanes = { at: now, men: new Set([d]), first: front[0], last: front[front.length - 1], deep: front.length > 3 ? front.reduce((a, b) => (ahead(b) > ahead(a) ? b : a)) : null };
+      }
+      const gap = Math.hypot(runner.x - d.x, runner.y - d.y), front = ahead(d);
+      if (front < -10) return;                                   // you are past him: the game's own chase
+      let x = runner.x + runner[N.hspeed] * clamp(gap / 6, 0, 45), y = runner.y + runner[N.vspeed] * clamp(gap / 5, 0, 35);
+      if (d === lanes.deep && front < LAST_MAN + 60) x = runner.x + way * LAST_MAN;
+      else if (gap > CLOSE_IN && d === lanes.first) y = Math.min(y, runner.y) - OUTSIDE;
+      else if (gap > CLOSE_IN && d === lanes.last) y = Math.max(y, runner.y) + OUTSIDE;
+      toward(d, x, clamp(y, 150, 450));
     }
     // They expect a run: the linebackers get to the back sooner.
     function chase(d) {
@@ -1514,7 +1641,7 @@
       if (job < 7 || job > 9 || !CAN_MOVE.includes(d[N.anim])) return;
       if (state === BALL_WITH_QB) {
         if (job === 7 && spies(d, field)) return;
-        if (d === play.spy) play.spy = null;
+        if (d === play.spy && !play.sneaky) play.spy = null;
       } else if (d[N.bouncedist] < 100) {                        // the game has him going to the ball
         if (d[N.bouncedist] > 10) d[N.jforce] = Math.max(d[N.jforce], 0.9);
         return;
@@ -1538,7 +1665,7 @@
       if (key === 'info_Options_Difficulty' && on('legend')) return `${line}\n\n${LEVEL_INFO}`;       // the i next to the difficulty button
       return key === 'ui_Extreme' && hooks.safe(() => active() && Number(hooks.match()[N.state]) === REPLAYING, false) ? 'Legend' : line;
     };
-    return { active, cover, receiver, chase };
+    return { active, cover, receiver, chase, coverKick };
   }
 
   // WEATHER: more games with rain, snow or wind, decided by the city and the week as the game does, and it matters more.
