@@ -5,8 +5,8 @@
   const KNOCKED_DOWN = 0.35;           // LEGEND: how many of the defense's interceptions become a broken up pass instead
   const NORMAL_REACH = 19;             // px: about how far anyone catches from
   const OVERHEAD = 30, HIGHEST = 90;   // px: a ball above this is too high for anyone, and above the second even with a badge
-  const MOSS_WINS = 0.4;               // how many 50/50 balls he takes from the man on him that he would have lost
-  const ONE_HAND_HOLDS = 0.6;          // how many one hand catches nobody can break up
+  const MOSS_WINS = 0.8;               // how many 50/50 balls he takes from the man on him that he would have lost
+  const ONE_HAND_HOLDS = 0.3;          // how many one hand catches nobody can break up
   const TOO_LOW = 12, DIVING = 5;      // px and the game's number for a dive: not a ball he can go up for
   const SWAT = 3;                      // px a tick: how hard a broken up pass is hit down
   const LEAP = 10;                     // the game's number for jumping

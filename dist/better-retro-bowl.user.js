@@ -22,7 +22,7 @@
     ['myPlays', 'MY PLAYS', 'DRAW UP TO 3 PLAYS OF YOUR OWN IN THE PLAYBOOK AND CALL EACH ONE ONCE PER GAME, BEFORE THE SNAP. PLAY 1 NEEDS A 4 STAR OFFENSIVE COORDINATOR, PLAY 2 A 4 STAR QB, PLAY 3 BOTH AT 5 STARS.'],
     ['legend', 'LEGEND', 'ADDS A LEVEL PAST EXTREME. TURN THIS ON, THEN PICK LEGEND ON THE DIFFICULTY BUTTON. A FASTER, TIGHTER DEFENSE THAT LEARNS: IT DOUBLES YOUR FAVORITE TARGET, JUMPS THE RUN IF YOU RUN A LOT AND CHASES A QB WHO LEAVES THE POCKET.'],
     ['weather', 'WEATHER', 'ACCURATE WEATHER BY CITY AND SEASON, AND IT MATTERS. RAIN: SHORTER, WILDER THROWS, A FEW DROPS, MISSED TACKLES AND DROPPED INTERCEPTIONS. SNOW: BOTH TEAMS SLOW DOWN AND TIRE, AND THE SAME AS RAIN BUT LESS. WIND PUSHES THROWS THE WAY THE ARROW POINTS. HURTS THE OTHER OFFENSE TOO. STARTS NEXT GAME.'],
-    ['badges', 'BADGES', 'A 5 STAR PLAYER ON OFFENSE, OR A KICKER, WEARS 1 OF 3 BADGES, AND 2 AT 6 STARS. CHANGE THEM ANY TIME ON HIS PAGE. WITH A TALENT SPOTTER ON OFFENSE, 5 STAR POTENTIAL BECOMES 6 WHILE HE IS YOUR COACH, WITH RATINGS UP TO 12.'],
+    ['badges', 'BADGES', 'A 5 STAR PLAYER ON OFFENSE, OR A KICKER, WEARS 1 OF 3 BADGES, AND 2 AT 6 STARS. CHANGE THEM ANY TIME ON HIS PAGE. WITH A TALENT SPOTTER ON OFFENSE, 5 STAR POTENTIAL BECOMES 6 WHILE HE IS YOUR COACH, WITH RATINGS UP TO 12. STAMINA PAST 10: HE GETS STRONGER EVERY QUARTER.'],
     ['bonus', 'BONUS', 'HARDER GAMES PAY MORE: DOUBLE ON EXTREME, TRIPLE ON LEGEND. CC IS THE COACHING CREDITS YOU EARN. XP IS WHAT YOUR PLAYERS AND COORDINATORS LEARN FROM A GAME. PICK ONE OR BOTH.'],
     ['nflOt', 'NFL OT', 'OVERTIME BY THE NFL RULES. CALL THE COIN TOSS. BOTH TEAMS GET THE BALL, EVEN AFTER A TOUCHDOWN. STILL TIED AFTER THAT, THE NEXT SCORE WINS. A SEASON GAME CAN END IN A TIE, A PLAYOFF GAME PLAYS ON.'],
     ['clutch', 'CLUTCH', 'CLOSE GAMES COME DOWN TO YOU. LATE IN THE 4TH AND IN OVERTIME THE OTHER TEAM IS LESS LIKELY TO PUT IT OUT OF REACH OR RUN OUT THE CLOCK. IF YOU LEAD BY ONE SCORE THEY SCORE MORE, BUT LEAVE YOU TIME: ABOUT 45 SECONDS, 35 ON EXTREME, 30 ON LEGEND. HAPPENS ABOUT 2 TIMES IN 3. PICK PLAYOFFS, SEASON OR BOTH.'],
@@ -3966,8 +3966,8 @@
   const KNOCKED_DOWN = 0.35;           // LEGEND: how many of the defense's interceptions become a broken up pass instead
   const NORMAL_REACH = 19;             // px: about how far anyone catches from
   const OVERHEAD = 30, HIGHEST = 90;   // px: a ball above this is too high for anyone, and above the second even with a badge
-  const MOSS_WINS = 0.4;               // how many 50/50 balls he takes from the man on him that he would have lost
-  const ONE_HAND_HOLDS = 0.6;          // how many one hand catches nobody can break up
+  const MOSS_WINS = 0.8;               // how many 50/50 balls he takes from the man on him that he would have lost
+  const ONE_HAND_HOLDS = 0.3;          // how many one hand catches nobody can break up
   const TOO_LOW = 12, DIVING = 5;      // px and the game's number for a dive: not a ball he can go up for
   const SWAT = 3;                      // px a tick: how hard a broken up pass is hit down
   const LEAP = 10;                     // the game's number for jumping
@@ -4964,7 +4964,7 @@
     1: [['run', 'ON THE RUN', 'FULL POWER THROWS ON THE MOVE AND QUICKER LEGS'], ['dime', 'DIME', 'SEE WHERE THE BALL LANDS. WEATHER DOES NOT MOVE HIS PASSES'], ['escape', 'ESCAPE ARTIST', 'SHAKES OFF ABOUT 1 IN 3 SACKS']],
     2: [['truck', 'TRUCK', 'ALWAYS BREAKS THE FIRST TACKLE, BUT IT SLOWS HIM FOR A MOMENT'], ['burst', 'BURST', 'EXTRA SPEED CARRYING A HANDOFF, UNTIL 10 YARDS PAST THE LINE'], ['grip', 'BALL SECURITY', 'NEVER FUMBLES OR DROPS A PASS, EVEN IN RAIN OR SNOW']],
     3: [['deep', 'DEEP THREAT', 'FASTER PAST 10 YARDS, AND STAYS FAST WITH THE BALL. WITH 10 SPEED HE OUTRUNS LINEBACKERS, EVEN ON LEGEND'], ['wreck', 'WRECKING BALL', 'ONCE A PLAY, FLATTENS A DEFENDER IN THE FIRST 10 YARDS OF HIS ROUTE'], ['truck', 'TRUCK', 'ALWAYS BREAKS THE FIRST TWO TACKLES, BUT EACH SLOWS HIM FOR A MOMENT']],
-    4: [['onehand', 'ONE HAND', 'CATCHES FROM TWICE AS FAR AWAY, EVEN OVER HIS HEAD, AND THOSE CATCHES ARE HARD TO BREAK UP'], ['deep', 'DEEP THREAT', 'FASTER PAST 10 YARDS. WITH 10 SPEED HE OUTRUNS DEFENSIVE BACKS, EVEN ON LEGEND'], ['moss', 'MOSS', 'WINS MORE 50/50 BALLS OVER THE DEFENDER. NEEDS A GOOD THROW: NO HELP ON LOW BALLS OR DIVES']],
+    4: [['onehand', 'ONE HAND', 'CATCHES FROM FARTHER AWAY, EVEN OVER HIS HEAD, AND THOSE ARE HARDER TO BREAK UP'], ['deep', 'DEEP THREAT', 'FASTER PAST 10 YARDS. WITH 10 SPEED HE OUTRUNS DEFENSIVE BACKS, EVEN ON LEGEND'], ['moss', 'MOSS', 'WINS MORE 50/50 BALLS OVER THE DEFENDER. NEEDS A GOOD THROW: NO HELP ON LOW BALLS OR DIVES']],
     5: [['wall', 'BRICK WALL', 'HOLDS HIS PASS BLOCKS MUCH LONGER'], ['grader', 'ROAD GRADER', 'A STRONGER AND QUICKER BLOCKER, BEST ON RUNS'], ['pancake', 'PANCAKE', 'FLATTENS HIS MAN ON 1 IN 4 RUNS']],
     10: [['bigleg', 'BIG LEG', 'HIS LONGEST KICK IS ABOUT 10 YARDS LONGER'], ['onside', 'ONSIDE KING', 'ONSIDE KICKS WORK ABOUT HALF THE TIME'], ['ice', 'ICE', 'WIND DOES NOT MOVE HIS KICKS']],
   };
@@ -4973,6 +4973,7 @@
   const BURST = 1.2, BURST_FOR = 200;    // speed, and px past the line
   const SHED_TIME = 700, TRUCK_TIME = 120;   // ms nobody else can bring him down
   const TRUCK_SLOWS = 0.35, TRUCK_BACK = 0.65 / 180, TRUCK_BACK_TE = 0.65 / 60, TRUCKS_TE = 2, TRUCK_TIRES = 8;   // what running a man over costs him: speed, which comes back bit by bit in about 3 seconds (a tight end 1, and he gets two of them), and points of stamina
+  const SECOND_WIND = 0.01, SECOND_WIND_LEG = 0.005;   // per point above 10 and quarter played. 12 stamina in the 4th: 6% faster, a kicker's leg 3%
   const DEEP_FROM = 200;               // px past the line where DEEP THREAT starts
   const FIVE_STARS = 10;                 // in half stars
   const NOBODY = -4;
@@ -5055,7 +5056,7 @@
       let result;
       settingUp = on('badges');
       try { result = setUp.apply(this, arguments); } finally { settingUp = false; }
-      hooks.safe(() => { if (on('badges') && hooks.mine(p)) { armOf(p); equip(p); } });
+      hooks.safe(() => { if (on('badges') && hooks.mine(p)) { armOf(p); lateGame(p); equip(p); } });
       return result;
     };
     // The game works out a passer's arm and a kicker's leg with a limit of 10. The same sums without it: he tires with every attempt.
@@ -5066,6 +5067,18 @@
       const left = (full, cost) => extra(strength) - Math.max(0, full - stamina) * cost * tries;
       p[N.my_throw_power] = Math.max(p[N.my_throw_power], 0.08 + 0.004 * left(10, 0.05));
       p[N.my_kick_power] = Math.max(p[N.my_kick_power], 0.065 + 0.001235 * left(11, 0.2));
+    }
+    // STAMINA above 10: stronger every quarter after the first. Speed does nothing for a kicker, so his points above 10 count here too.
+    function lateGame(p) {
+      if (practice.active) return;
+      const map = p[N.pmap], quarters = clamp(Number(hooks.match()[N.quarter]) || 1, 1, 5) - 1;
+      const above = (key) => Math.max(0, Math.min(Number(field(map, key)) || 0, six.limit(map)) - 10);
+      if (Number(field(map, 'position')) === 10) p[N.my_kick_power] *= 1 + SECOND_WIND_LEG * quarters * (above('stamina') + above('speed'));
+      else {
+        const more = SECOND_WIND * quarters * above('stamina');
+        p[N.my_accel] *= 1 + more;
+        p[N.strength] *= 1 + more;
+      }
     }
     function equip(p) {
       const map = p[N.pmap], picks = picksOf(map), job = Number(p[N.position]);
@@ -5197,7 +5210,7 @@
       say,
       helped,
       six,
-      reach: (p) => (has(p, 'onehand') ? 2 : 1),                             // times the normal distance
+      reach: (p) => (has(p, 'onehand') ? 1.5 : 1),                             // times the normal distance
       // He has it. stretch: only a badge got him there. save: the badge that beat the defender.
       caught(p, stretch, save) {
         if (!p.brbBadges) return;
