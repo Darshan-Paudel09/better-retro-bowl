@@ -561,12 +561,16 @@
   const cheatsOn = () => !!cheats() && cheats().on();
   const TURN_ON = [248, 380, 224, 68], CANCEL = [488, 380, 224, 68];
   const CREDITS = [130, 84, 700, 130], PLUS_10 = [398, 132, 194, 68], PLUS_100 = [608, 132, 194, 68];
-  const PLAYERS = [130, 238, 340, 80], COACHES = [490, 238, 340, 80],
-    EXPORT = [130, 342, 340, 80], IMPORT = [490, 342, 340, 80], MAX = [406, 464, 148, 68];
+  const PLAYERS = [130, 224, 340, 68], COACHES = [490, 224, 340, 68],
+    EXPORT = [130, 300, 340, 68], IMPORT = [490, 300, 340, 68], HURT = [310, 376, 340, 68], MAX = [406, 464, 148, 68];
   const EARLIER_MAN = [90, 72, 64, 56], LATER_MAN = [806, 72, 64, 56];
   const valueCard = (i) => [i === 6 ? 290 : i % 2 ? 490 : 90, 142 + Math.floor(i / 2) * 79, 380, 74];
   const down = (i) => { const [x, y] = valueCard(i); return [x + 12, y + 14, 64, 46]; };
   const up = (i) => { const [x, y, w] = valueCard(i); return [x + w - 79, y + 14, 64, 46]; };
+
+  const INJURIES = ['ON', 'FEWER', 'OFF'];         // kept with this career's options, and only for one with cheats on
+  const injuries = () => (INJURIES.includes(settings.injuries) ? settings.injuries : 'ON');
+  window.__brb.injuries = injuries;
 
   let teamNote = '';                               // what the last export or import did
   const teamFile = document.createElement('input');
@@ -598,7 +602,7 @@
       text(g, 'CHEATS', 480, 60, 0.5, 2);
       const ready = c && c.loaded();
       (!c ? ['CHEATS ARE NOT AVAILABLE HERE.'] : !ready ? ['LOAD A CAREER FIRST.']
-        : ['FREE COACHING CREDITS, AND CHANGE ANY', 'PLAYER OR COACH ON YOUR TEAM.', '', 'THIS IS FOR GOOD. ONCE ON, CHEATS CAN', 'NEVER BE TURNED OFF FOR THIS SAVE.'])
+        : ['FREE COACHING CREDITS, NO INJURIES, AND', 'CHANGE ANY PLAYER OR COACH ON YOUR TEAM.', '', 'THIS IS FOR GOOD. ONCE ON, CHEATS CAN', 'NEVER BE TURNED OFF FOR THIS SAVE.'])
         .forEach((line, i) => text(g, line, 480, 150 + i * 36, 0.5));
       if (ready) button(g, TURN_ON, RED, 'TURN ON');
       button(g, CANCEL, BLUE, 'CANCEL');
@@ -615,8 +619,9 @@
       button(g, COACHES, RED, 'EDIT COACHES');
       button(g, EXPORT, BLUE, 'EXPORT TEAM');
       button(g, IMPORT, RED, 'IMPORT TEAM');
-      text(g, teamNote || 'EXPORT SAVES EVERY RATING AND BADGE', 480, teamNote ? 474 : 456, 0.5);
-      if (!teamNote) text(g, 'TO A FILE. IMPORT PUTS THEM BACK.', 480, 484, 0.5);
+      button(g, HURT, injuries() === 'ON' ? BLUE : RED, `INJURIES: ${injuries()}`);
+      text(g, teamNote || 'EXPORT SAVES EVERY RATING AND BADGE', 480, teamNote ? 480 : 466, 0.5);
+      if (!teamNote) text(g, 'TO A FILE. IMPORT PUTS THEM BACK.', 480, 494, 0.5);
       button(g, BACK, RED, '<');
       return;
     }
@@ -652,6 +657,7 @@
     if (onCheats === 'menu') {
       if (hit(PLUS_10)) c.addCredits(10);
       else if (hit(PLUS_100)) c.addCredits(100);
+      else if (hit(HURT)) { settings.injuries = INJURIES[(INJURIES.indexOf(injuries()) + 1) % INJURIES.length]; save(); }
       else if (hit(EXPORT)) saveTeam();
       else if (hit(IMPORT)) teamFile.click();
       else if (hit(PLAYERS) || hit(COACHES)) { onCheats = hit(PLAYERS) ? 'players' : 'coaches'; person = 0; }
@@ -1659,6 +1665,7 @@
     paused = on;
     if (film) film.recorder[on ? 'pause' : 'resume']();
     if (!on) held.splice(0).forEach(nextFrame);
+    update();                                        // the game's frames stand still, so nothing else would show it at once
   }
   pause.addEventListener('click', () => setPaused(true));
   redo.addEventListener('click', resetPlay);
@@ -1816,9 +1823,10 @@
   afterGame = () => {
     if (!room) return;
     followFilm();
-    const now = `${room()}|${boxUp()}|${favoriteUp()}|${ready.length > 0 && bookOf().snapped()}`;
+    const now = `${room()}|${pageOpen}|${badgesOpen}|${boxUp()}|${favoriteUp()}|${ready.length > 0 && bookOf().snapped()}`;
     if (now !== before) { before = now; update(); }
   };
+  gateFrames();                                      // from the start: without it the buttons only follow the timer above
   // The page moved or changed size: put everything back over the game at once.
   const moved = () => { whereAt = -1000; update(); };
   window.addEventListener('resize', moved);
@@ -3285,6 +3293,7 @@
     installBonuses(N, hooks, team, legend);
     installClutch(N, hooks);
     installOvertime(N, hooks);
+    installExit(hooks);
     installReceiverRushing(N, hooks, team);
     installOneHand(N, hooks);
     installCatching(N, inst, hooks, legend, badges, weather);
@@ -3317,6 +3326,7 @@
       if (fn.length === 3 && /return 10\b/.test(s)) for (const side of ['offense', 'defense']) {
         if (new RegExp(`\\(\\w+, "${side}", \\w+\\)`).test(s)) g[`${side}Stars`] = k;                // (self, other, team): its rating
       }
+      if (fn.length === 3 && s.includes('"news_PlayerInjured"')) g.injured = k;   // (self, other, record): true if a tired player got hurt, rolled after each game
       if (s.includes('"s_update_stats"')) g.gameOver = k;                           // counts the game for your roster
       if (fn.length === 3 && s.includes(`.${N.velocity}`) && s.includes('0.9995')) g.fly = k;       // (ball, other, preview): one tick in the air
       if (s.includes('"ui_stat_fga"')) {                                            // writes one column of a player's stats
@@ -5040,6 +5050,7 @@
   const TRAITS = ['NONE', 'EXPERIENCE', 'TALENT SPOTTER', 'MOTIVATOR', 'NEGOTIATOR', 'FAN FAVORITE', 'PHYSIO', 'LIKEABLE', 'POSITIVE', 'SCOUT'];
   const JOBS = { 1: 'QB', 2: 'RB', 3: 'TE', 4: 'WR', 5: 'OL', 6: 'DL', 7: 'LB', 8: 'DB', 9: 'DB', 10: 'K', 100: 'HEAD COACH', 101: 'DEFENSE COACH', 102: 'OFFENSE COACH' };
   const MOST_CREDITS = 999, TEAM_FILE = 'better-bowl-team';
+  const INJURIES = ['ON', 'FEWER', 'OFF'], FEWER_INJURIES = 1 / 3;       // the setting, and how many of them FEWER leaves
   // What can be changed: the game's name for it, ours, lowest, highest, step.
   const PLAYER = [['speed', 'SPEED', 1, 10, 1], ['strength', 'STRENGTH', 1, 10, 1], ['skill', 'SKILL', 1, 10, 1], ['stamina', 'STAMINA', 1, 10, 1], ['attitude', 'MORALE', 0, 100, 10], ['condition', 'CONDITION', 0, 100, 10], ['potential', 'POTENTIAL', 1, 10, 1]];
   const COACH = [['rating', 'STARS', 1, 10, 1], ['trait', 'TRAIT', 0, 9, 1], ['attitude', 'MORALE', 0, 100, 10], ['age', 'AGE', 35, 70, 1]];
@@ -5128,6 +5139,14 @@
       saveNow(loaded());
       return `${done} OF ${data.players.length} PLAYERS UPDATED.`;
     }
+    // Injuries: off, or most of them passed over. Someone already hurt heals as usual.
+    const roll = hooks.injured && window[hooks.injured];
+    if (roll) window[hooks.injured] = function () {
+      const level = change(() => (isOn() ? INJURIES.indexOf(mod.injuries()) : 0), 0);
+      if (level === 2 || (level === 1 && Math.random() >= FEWER_INJURIES)) return false;
+      return roll.apply(this, arguments);
+    };
+    else console.warn('[brb] injuries not found: that cheat does nothing');
     mod.cheats = {
       exportTeam: () => change(() => JSON.stringify(exportTeam(), null, 1), ''),
       importTeam: (text) => change(() => (isOn() ? importTeam(text) : 'TURN CHEATS ON FIRST.'), 'THAT DID NOT WORK.'),
@@ -5707,6 +5726,23 @@
     };
   }
 
+  // EXIT GAME on the options screen. In a browser the game asks to start a new game there, and CONFIRM wipes the career. In
+  // the app the same button saves and goes back to the list of saves. Make it do that here too.
+  // The button keeps its own copy of what it runs, so the question is what gets caught: instead of asking, run the button's
+  // code once more as the app would.
+  function installExit(hooks) {
+    const key = Object.keys(window).find((k) => { const fn = read(window, k); return typeof fn === 'function' && source(fn).includes('"msg_NewGame"'); });
+    const s = key ? source(window[key]) : '', flag = /global\.(\w+)/.exec(s), asks = /(\w+)\(\s*\w+,\s*\w+,\s*"",\s*\w+\(\w+,\s*\w+,\s*"msg_NewGame"\)/.exec(s);
+    const ask = asks && read(window, asks[1]), words = hooks.words && read(window, hooks.words);
+    if (!flag || typeof ask !== 'function' || typeof words !== 'function') { console.warn('[brb] EXIT GAME button not found: it still starts a new game'); return; }
+    const exit = window[key], name = flag[1];
+    window[asks[1]] = function (self, other, title, question) {
+      const wipes = hooks.safe(() => window.global[name] && question === words(self, other, 'msg_NewGame'), false);
+      if (!wipes) return ask.apply(this, arguments);
+      window.global[name] = false;
+      try { return exit.call(this, self, other); } finally { window.global[name] = true; }
+    };
+  }
   // The game's camera can't show a very long throw. While one is being aimed, and while it is in the
   // air, slide the view downfield (and widen it a little: any more shows blank space above the field).
   const MAX_ZOOM = 1.06;

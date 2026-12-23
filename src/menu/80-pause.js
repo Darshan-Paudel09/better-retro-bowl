@@ -107,6 +107,7 @@
     paused = on;
     if (film) film.recorder[on ? 'pause' : 'resume']();
     if (!on) held.splice(0).forEach(nextFrame);
+    update();                                        // the game's frames stand still, so nothing else would show it at once
   }
   pause.addEventListener('click', () => setPaused(true));
   redo.addEventListener('click', resetPlay);

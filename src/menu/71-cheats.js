@@ -4,12 +4,16 @@
   const cheatsOn = () => !!cheats() && cheats().on();
   const TURN_ON = [248, 380, 224, 68], CANCEL = [488, 380, 224, 68];
   const CREDITS = [130, 84, 700, 130], PLUS_10 = [398, 132, 194, 68], PLUS_100 = [608, 132, 194, 68];
-  const PLAYERS = [130, 238, 340, 80], COACHES = [490, 238, 340, 80],
-    EXPORT = [130, 342, 340, 80], IMPORT = [490, 342, 340, 80], MAX = [406, 464, 148, 68];
+  const PLAYERS = [130, 224, 340, 68], COACHES = [490, 224, 340, 68],
+    EXPORT = [130, 300, 340, 68], IMPORT = [490, 300, 340, 68], HURT = [310, 376, 340, 68], MAX = [406, 464, 148, 68];
   const EARLIER_MAN = [90, 72, 64, 56], LATER_MAN = [806, 72, 64, 56];
   const valueCard = (i) => [i === 6 ? 290 : i % 2 ? 490 : 90, 142 + Math.floor(i / 2) * 79, 380, 74];
   const down = (i) => { const [x, y] = valueCard(i); return [x + 12, y + 14, 64, 46]; };
   const up = (i) => { const [x, y, w] = valueCard(i); return [x + w - 79, y + 14, 64, 46]; };
+
+  const INJURIES = ['ON', 'FEWER', 'OFF'];         // kept with this career's options, and only for one with cheats on
+  const injuries = () => (INJURIES.includes(settings.injuries) ? settings.injuries : 'ON');
+  window.__brb.injuries = injuries;
 
   let teamNote = '';                               // what the last export or import did
   const teamFile = document.createElement('input');
@@ -41,7 +45,7 @@
       text(g, 'CHEATS', 480, 60, 0.5, 2);
       const ready = c && c.loaded();
       (!c ? ['CHEATS ARE NOT AVAILABLE HERE.'] : !ready ? ['LOAD A CAREER FIRST.']
-        : ['FREE COACHING CREDITS, AND CHANGE ANY', 'PLAYER OR COACH ON YOUR TEAM.', '', 'THIS IS FOR GOOD. ONCE ON, CHEATS CAN', 'NEVER BE TURNED OFF FOR THIS SAVE.'])
+        : ['FREE COACHING CREDITS, NO INJURIES, AND', 'CHANGE ANY PLAYER OR COACH ON YOUR TEAM.', '', 'THIS IS FOR GOOD. ONCE ON, CHEATS CAN', 'NEVER BE TURNED OFF FOR THIS SAVE.'])
         .forEach((line, i) => text(g, line, 480, 150 + i * 36, 0.5));
       if (ready) button(g, TURN_ON, RED, 'TURN ON');
       button(g, CANCEL, BLUE, 'CANCEL');
@@ -58,8 +62,9 @@
       button(g, COACHES, RED, 'EDIT COACHES');
       button(g, EXPORT, BLUE, 'EXPORT TEAM');
       button(g, IMPORT, RED, 'IMPORT TEAM');
-      text(g, teamNote || 'EXPORT SAVES EVERY RATING AND BADGE', 480, teamNote ? 474 : 456, 0.5);
-      if (!teamNote) text(g, 'TO A FILE. IMPORT PUTS THEM BACK.', 480, 484, 0.5);
+      button(g, HURT, injuries() === 'ON' ? BLUE : RED, `INJURIES: ${injuries()}`);
+      text(g, teamNote || 'EXPORT SAVES EVERY RATING AND BADGE', 480, teamNote ? 480 : 466, 0.5);
+      if (!teamNote) text(g, 'TO A FILE. IMPORT PUTS THEM BACK.', 480, 494, 0.5);
       button(g, BACK, RED, '<');
       return;
     }
@@ -95,6 +100,7 @@
     if (onCheats === 'menu') {
       if (hit(PLUS_10)) c.addCredits(10);
       else if (hit(PLUS_100)) c.addCredits(100);
+      else if (hit(HURT)) { settings.injuries = INJURIES[(INJURIES.indexOf(injuries()) + 1) % INJURIES.length]; save(); }
       else if (hit(EXPORT)) saveTeam();
       else if (hit(IMPORT)) teamFile.click();
       else if (hit(PLAYERS) || hit(COACHES)) { onCheats = hit(PLAYERS) ? 'players' : 'coaches'; person = 0; }

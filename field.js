@@ -841,6 +841,7 @@
     installBonuses(N, hooks, team, legend);
     installClutch(N, hooks);
     installOvertime(N, hooks);
+    installExit(hooks);
     installReceiverRushing(N, hooks, team);
     installOneHand(N, hooks);
     installCatching(N, inst, hooks, legend, badges, weather);
@@ -873,6 +874,7 @@
       if (fn.length === 3 && /return 10\b/.test(s)) for (const side of ['offense', 'defense']) {
         if (new RegExp(`\\(\\w+, "${side}", \\w+\\)`).test(s)) g[`${side}Stars`] = k;                // (self, other, team): its rating
       }
+      if (fn.length === 3 && s.includes('"news_PlayerInjured"')) g.injured = k;   // (self, other, record): true if a tired player got hurt, rolled after each game
       if (s.includes('"s_update_stats"')) g.gameOver = k;                           // counts the game for your roster
       if (fn.length === 3 && s.includes(`.${N.velocity}`) && s.includes('0.9995')) g.fly = k;       // (ball, other, preview): one tick in the air
       if (s.includes('"ui_stat_fga"')) {                                            // writes one column of a player's stats
@@ -2596,6 +2598,7 @@
   const TRAITS = ['NONE', 'EXPERIENCE', 'TALENT SPOTTER', 'MOTIVATOR', 'NEGOTIATOR', 'FAN FAVORITE', 'PHYSIO', 'LIKEABLE', 'POSITIVE', 'SCOUT'];
   const JOBS = { 1: 'QB', 2: 'RB', 3: 'TE', 4: 'WR', 5: 'OL', 6: 'DL', 7: 'LB', 8: 'DB', 9: 'DB', 10: 'K', 100: 'HEAD COACH', 101: 'DEFENSE COACH', 102: 'OFFENSE COACH' };
   const MOST_CREDITS = 999, TEAM_FILE = 'better-bowl-team';
+  const INJURIES = ['ON', 'FEWER', 'OFF'], FEWER_INJURIES = 1 / 3;       // the setting, and how many of them FEWER leaves
   // What can be changed: the game's name for it, ours, lowest, highest, step.
   const PLAYER = [['speed', 'SPEED', 1, 10, 1], ['strength', 'STRENGTH', 1, 10, 1], ['skill', 'SKILL', 1, 10, 1], ['stamina', 'STAMINA', 1, 10, 1], ['attitude', 'MORALE', 0, 100, 10], ['condition', 'CONDITION', 0, 100, 10], ['potential', 'POTENTIAL', 1, 10, 1]];
   const COACH = [['rating', 'STARS', 1, 10, 1], ['trait', 'TRAIT', 0, 9, 1], ['attitude', 'MORALE', 0, 100, 10], ['age', 'AGE', 35, 70, 1]];
@@ -2684,6 +2687,14 @@
       saveNow(loaded());
       return `${done} OF ${data.players.length} PLAYERS UPDATED.`;
     }
+    // Injuries: off, or most of them passed over. Someone already hurt heals as usual.
+    const roll = hooks.injured && window[hooks.injured];
+    if (roll) window[hooks.injured] = function () {
+      const level = change(() => (isOn() ? INJURIES.indexOf(mod.injuries()) : 0), 0);
+      if (level === 2 || (level === 1 && Math.random() >= FEWER_INJURIES)) return false;
+      return roll.apply(this, arguments);
+    };
+    else console.warn('[brb] injuries not found: that cheat does nothing');
     mod.cheats = {
       exportTeam: () => change(() => JSON.stringify(exportTeam(), null, 1), ''),
       importTeam: (text) => change(() => (isOn() ? importTeam(text) : 'TURN CHEATS ON FIRST.'), 'THAT DID NOT WORK.'),
@@ -3263,6 +3274,23 @@
     };
   }
 
+  // EXIT GAME on the options screen. In a browser the game asks to start a new game there, and CONFIRM wipes the career. In
+  // the app the same button saves and goes back to the list of saves. Make it do that here too.
+  // The button keeps its own copy of what it runs, so the question is what gets caught: instead of asking, run the button's
+  // code once more as the app would.
+  function installExit(hooks) {
+    const key = Object.keys(window).find((k) => { const fn = read(window, k); return typeof fn === 'function' && source(fn).includes('"msg_NewGame"'); });
+    const s = key ? source(window[key]) : '', flag = /global\.(\w+)/.exec(s), asks = /(\w+)\(\s*\w+,\s*\w+,\s*"",\s*\w+\(\w+,\s*\w+,\s*"msg_NewGame"\)/.exec(s);
+    const ask = asks && read(window, asks[1]), words = hooks.words && read(window, hooks.words);
+    if (!flag || typeof ask !== 'function' || typeof words !== 'function') { console.warn('[brb] EXIT GAME button not found: it still starts a new game'); return; }
+    const exit = window[key], name = flag[1];
+    window[asks[1]] = function (self, other, title, question) {
+      const wipes = hooks.safe(() => window.global[name] && question === words(self, other, 'msg_NewGame'), false);
+      if (!wipes) return ask.apply(this, arguments);
+      window.global[name] = false;
+      try { return exit.call(this, self, other); } finally { window.global[name] = true; }
+    };
+  }
   // The game's camera can't show a very long throw. While one is being aimed, and while it is in the
   // air, slide the view downfield (and widen it a little: any more shows blank space above the field).
   const MAX_ZOOM = 1.06;

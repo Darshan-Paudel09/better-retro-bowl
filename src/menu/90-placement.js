@@ -92,9 +92,10 @@
   afterGame = () => {
     if (!room) return;
     followFilm();
-    const now = `${room()}|${boxUp()}|${favoriteUp()}|${ready.length > 0 && bookOf().snapped()}`;
+    const now = `${room()}|${pageOpen}|${badgesOpen}|${boxUp()}|${favoriteUp()}|${ready.length > 0 && bookOf().snapped()}`;
     if (now !== before) { before = now; update(); }
   };
+  gateFrames();                                      // from the start: without it the buttons only follow the timer above
   // The page moved or changed size: put everything back over the game at once.
   const moved = () => { whereAt = -1000; update(); };
   window.addEventListener('resize', moved);

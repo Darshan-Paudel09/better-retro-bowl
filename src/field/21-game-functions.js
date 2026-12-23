@@ -19,6 +19,7 @@
       if (fn.length === 3 && /return 10\b/.test(s)) for (const side of ['offense', 'defense']) {
         if (new RegExp(`\\(\\w+, "${side}", \\w+\\)`).test(s)) g[`${side}Stars`] = k;                // (self, other, team): its rating
       }
+      if (fn.length === 3 && s.includes('"news_PlayerInjured"')) g.injured = k;   // (self, other, record): true if a tired player got hurt, rolled after each game
       if (s.includes('"s_update_stats"')) g.gameOver = k;                           // counts the game for your roster
       if (fn.length === 3 && s.includes(`.${N.velocity}`) && s.includes('0.9995')) g.fly = k;       // (ball, other, preview): one tick in the air
       if (s.includes('"ui_stat_fga"')) {                                            // writes one column of a player's stats

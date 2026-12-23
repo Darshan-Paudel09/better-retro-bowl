@@ -27,7 +27,7 @@ Don't edit `menu.js`, `qb.js`, `field.js` or anything in `dist/`: the build over
 | `src/field/27-catching.js` | Contested catches and wet balls: one roll per throw |
 | `src/field/28-legend.js` | LEGEND, the level above Extreme, and its stars before a match (drawn in `16-legend-star.js`) |
 | `src/field/29-weather.js` | Weather: how often, and what rain, snow and wind do |
-| `src/field/33-cheats.js` | Cheats: credits, attributes, and the team as a file (export and import) |
+| `src/field/33-cheats.js` | Cheats: credits, attributes, injuries, and the team as a file (export and import) |
 | `src/menu/85-crash-note.js` | A box with the error if the game itself stops |
 | `src/menu/71-cheats.js` | The cheat screens |
 | `src/field/31-six-stars.js` | The 6th star: ratings to 12, saving them, and losing them after 30 |
@@ -36,6 +36,7 @@ Don't edit `menu.js`, `qb.js`, `field.js` or anything in `dist/`: the build over
 | `src/field/34-catch-poses.js` | The one-handed catch and the MOSS leap |
 | `src/field/35-weather-looks.js` | What weather looks like on a play: wind streaks, a wet or frosted ball, snow at the feet |
 | `src/field/37-clutch.js` | CLUTCH: late in close games the other team's drives leave the result up to you |
+| `src/field/41-exit-game.js` | EXIT GAME saves and goes back to the saves instead of wiping the career |
 | `src/field/39-overtime.js` | NFL OT: both teams get the ball in overtime |
 | `src/menu/77-coin-toss.js` | The coin toss before NFL overtime |
 | `38-receiver-rushing.js` | The RUSHING page for tight ends and receivers |

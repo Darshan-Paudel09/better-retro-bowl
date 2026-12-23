@@ -4,6 +4,7 @@
   const TRAITS = ['NONE', 'EXPERIENCE', 'TALENT SPOTTER', 'MOTIVATOR', 'NEGOTIATOR', 'FAN FAVORITE', 'PHYSIO', 'LIKEABLE', 'POSITIVE', 'SCOUT'];
   const JOBS = { 1: 'QB', 2: 'RB', 3: 'TE', 4: 'WR', 5: 'OL', 6: 'DL', 7: 'LB', 8: 'DB', 9: 'DB', 10: 'K', 100: 'HEAD COACH', 101: 'DEFENSE COACH', 102: 'OFFENSE COACH' };
   const MOST_CREDITS = 999, TEAM_FILE = 'better-bowl-team';
+  const INJURIES = ['ON', 'FEWER', 'OFF'], FEWER_INJURIES = 1 / 3;       // the setting, and how many of them FEWER leaves
   // What can be changed: the game's name for it, ours, lowest, highest, step.
   const PLAYER = [['speed', 'SPEED', 1, 10, 1], ['strength', 'STRENGTH', 1, 10, 1], ['skill', 'SKILL', 1, 10, 1], ['stamina', 'STAMINA', 1, 10, 1], ['attitude', 'MORALE', 0, 100, 10], ['condition', 'CONDITION', 0, 100, 10], ['potential', 'POTENTIAL', 1, 10, 1]];
   const COACH = [['rating', 'STARS', 1, 10, 1], ['trait', 'TRAIT', 0, 9, 1], ['attitude', 'MORALE', 0, 100, 10], ['age', 'AGE', 35, 70, 1]];
@@ -92,6 +93,14 @@
       saveNow(loaded());
       return `${done} OF ${data.players.length} PLAYERS UPDATED.`;
     }
+    // Injuries: off, or most of them passed over. Someone already hurt heals as usual.
+    const roll = hooks.injured && window[hooks.injured];
+    if (roll) window[hooks.injured] = function () {
+      const level = change(() => (isOn() ? INJURIES.indexOf(mod.injuries()) : 0), 0);
+      if (level === 2 || (level === 1 && Math.random() >= FEWER_INJURIES)) return false;
+      return roll.apply(this, arguments);
+    };
+    else console.warn('[brb] injuries not found: that cheat does nothing');
     mod.cheats = {
       exportTeam: () => change(() => JSON.stringify(exportTeam(), null, 1), ''),
       importTeam: (text) => change(() => (isOn() ? importTeam(text) : 'TURN CHEATS ON FIRST.'), 'THAT DID NOT WORK.'),
