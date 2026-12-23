@@ -6,7 +6,7 @@
     const mod = window.__brb, S = mod && mod.sprites && mod.sprites(), practice = mod && mod.practice;
     if (!S) { console.warn('[brb] sprites not found: weather only shows as signs'); return; }
     const draw = window[S.draw];
-    let splash = null, wasUp = false, blownAt = 0;
+    let splash = null, wasUp = false, blownAt = 0, blown = 0;
     const inReplay = () => !!(mod.replaying && mod.replaying());
     // A gust drifts along with the wind and curls over once in a while. How far along and how far aside it is after s px,
     // when its loops are so big (px), start every so many px and take so many px.
@@ -15,15 +15,19 @@
       return [s + size * Math.sin(turn), size * (1 - Math.cos(turn))];
     };
     // Curling gusts crossing the whole screen, more and faster in a stronger wind. Drawn once a frame, with the first player.
+    // They blow over the field at one speed, whatever the camera does: the same patch of gusts, WIDE by HIGH, again and again.
+    const WIDE = 1120, HIGH = 700;
     function wind(self, sky, now) {
       const view = mod.view, force = Number(sky[N.wind]);
-      if (now - blownAt < 8 || !(force > 0) || !view) return;
+      if (now - blownAt < 5 || !(force > 0) || !view) return;
+      blown += Math.min(50, now - blownAt) / 1000;             // a pause or a hitch doesn't make them jump
       blownAt = now;
-      const angle = Number(sky[N.wind_dir]) * Math.PI / 4, dx = Math.cos(angle), dy = -Math.sin(angle), wrap = (v) => ((v % 1) + 1) % 1;
+      const angle = Number(sky[N.wind_dir]) * Math.PI / 4, dx = Math.cos(angle), dy = -Math.sin(angle), wrap = (v, size) => ((v % size) + size) % size;
       const long = 26 + force * 2, size = 13 + force * 0.4;
       for (let i = 0; i < 2 + force * 1.2; i++) {
-        const gone = now / 1000 * (60 + force * 24) * (0.8 + (i % 4) * 0.15), from = gone + i * 57, side = i % 2 ? 1 : -1;
-        const x = view.x + wrap(i * 0.618 + gone * dx / (view.w + 160)) * (view.w + 160) - 80, y = view.y + wrap(i * 0.381 + 0.13 + gone * dy / (view.h + 160)) * (view.h + 160) - 80;
+        const gone = blown * (60 + force * 24) * (0.9 + (i % 4) * 0.07), from = gone + i * 57, side = i % 2 ? 1 : -1;
+        const left = view.x - 80 + wrap(i * 0.618 * WIDE + gone * dx - view.x, WIDE), top = view.y - 80 + wrap((i * 0.381 + 0.13) * HIGH + gone * dy - view.y, HIGH);
+        for (let x = left; x < view.x + view.w + 80; x += WIDE) for (let y = top; y < view.y + view.h + 80; y += HIGH)
         for (let n = 0; n < long; n++) {
           const [along, aside] = curl(from - n * 3, size, 125, 95), on = along - from, off = aside * side + Math.sin((from - n * 3) / 22) * 5, thick = n < long * 0.4 ? 3 : n < long * 0.75 ? 2 : 1;    // thinner toward its tail
           S.fill(self, x + dx * on - dy * off, y + dy * on + dx * off, thick, thick, FLAKE, 1);

@@ -23,7 +23,7 @@
       shown = now;
       return his;
     };
-    const tab = (self) => self && self.y === TAB_TOP && (self.x === TAB_LEFT || self.x === TAB_RIGHT);
+    const tab = (self) => self && (tabs.includes(self) || (self.y === TAB_TOP && (self.x === TAB_LEFT || self.x === TAB_RIGHT)));     // 43-button-rows.js moves them
     // The column the game is writing, up to its fumbles, with his runs in place of his catches.
     const rewrite = (self, map) => {
       const say = (key) => words(self, self, key), of = (key) => Number(window[team.read](map, KINDS[self[N.stat_type]] + key)) || 0;

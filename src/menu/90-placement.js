@@ -17,7 +17,7 @@
 
   // Where the game is on the page. Asking makes the browser work out the page again, and some signs move every frame.
   let where = null, whereAt = -1000;
-  const boxUp = () => !!(window.__brb.boxOpen && window.__brb.boxOpen());      // one of the game's own messages is up
+  const boxUp = () => !!((window.__brb.boxOpen && window.__brb.boxOpen()) || (window.__brb.editing && window.__brb.editing()));      // one of the game's own messages is up, or its EDITOR
   function gameRect(canvas) {
     const now = performance.now();
     if (now - whereAt > 250) { where = canvas.getBoundingClientRect(); whereAt = now; }
@@ -36,11 +36,9 @@
     [node.style.left, node.style.top, node.style.width, node.style.height] = spot;
   }
   drawOpen();
-  loadArt(() => { drawOpen(); openShown = null; drawBadgeOpen(); if (badgesOpen) drawBadges(); drawSeasonOpen(); if (seasonsUp) drawSeasons(); drawTitle(); if (pageOpen) drawPage(); });
+  loadArt(() => { drawOpen(); drawBadgeOpen(); wornShown = ''; if (badgesOpen) drawBadges(); drawSeasonOpen(); if (seasonsUp) drawSeasons(); drawTitle(); if (pageOpen) drawPage(); });
   practice.show = drawThrown;
   moveRing();
-  const BADGE_SPOT = [39, 128, 105, 19];           // on a player's profile, in the gap under VALUE
-  const SEASON_SPOT = [339, 204, 105, 16];         // on his stats page, at the bottom of CAREER STATS
   let playing = false;
   const started = Date.now();
   function update() {
@@ -74,14 +72,18 @@
     if (!inMatch) clearPops();
     if (window.__brb.statTabs) window.__brb.statTabs(name === 'rm_stats_player');
     const his = name === 'rm_profile_player' ? profileOf() : null, onProfile = !!his;
-    if (his && !badgesOpen) drawBadgeOpen(his.picked);
+    if (his) drawWorn(his);
+    place(badgeWorn, canvas, ...WORN_SPOT, onProfile && !badgesOpen && !boxed);
     if (!onProfile) badgesOpen = false;
-    place(badgeOpen, canvas, ...BADGE_SPOT, onProfile && !badgesOpen && !boxed);
+    const badgeAt = onProfile && window.__brb.badgeSpot && window.__brb.badgeSpot();      // src/field/43-button-rows.js makes the room
+    place(badgeOpen, canvas, ...(badgeAt || [0, 0, 1, 1]), !!badgeAt && !badgesOpen && !boxed);
     place(badgePage, canvas, 0, 0, 480, 270, badgesOpen);
     const shown = name === 'rm_stats_player' && window.__brb.bySeason ? window.__brb.bySeason() : null, onStats = !!shown;
     if (!onStats) seasonsUp = false;
     else if (seasonsUp && shown.id !== seasonOf) drawSeasons();
-    place(seasonOpen, canvas, ...SEASON_SPOT, onStats && !seasonsUp && !boxed);
+    const seasonAtRow = onStats && window.__brb.seasonSpot && window.__brb.seasonSpot();
+    if (seasonAtRow && seasonOpen.width !== seasonAtRow[2] * 2) drawSeasonOpen(seasonAtRow[2] * 2);
+    place(seasonOpen, canvas, ...(seasonAtRow || [0, 0, 1, 1]), !!seasonAtRow && !seasonsUp && !boxed);
     place(seasonPage, canvas, 0, 0, 480, 270, seasonsUp);
     place(pauseMenu, canvas, 0, 0, 480, 270, paused);
     place(tossPage, canvas, 0, 0, 480, 270, !!toss);

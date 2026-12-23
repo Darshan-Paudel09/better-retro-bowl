@@ -1,23 +1,30 @@
   // The BADGES screen, opened from a player's profile, and the weather sign before the snap.
   // What each badge does is in src/field/32-badges.js.
-  const badgeOpen = surface(210, 38, 'cursor:pointer;');
+  const badgeOpen = surface(148, 68, 'cursor:pointer;');
   const badgePage = surface(960, 540, 'cursor:pointer;');
   const PICKS = [0, 1, 2].map((i) => [40 + i * 300, 128, 280, 300]);
   const pickOf = ([x, y, w]) => [x + (w - 180) / 2, y + 232, 180, 54];
   let badgesOpen = false;
   const profileOf = () => (window.__brb.badges ? window.__brb.badges.profile() : null);
-  // The button on a player's page, with the badges he is wearing next to it.
-  let openShown = null;
-  function drawBadgeOpen(picked = []) {
-    if (openShown === picked.join()) return;
-    openShown = picked.join();
-    const g = badgeOpen.getContext('2d');
-    g.imageSmoothingEnabled = false;
-    g.clearRect(0, 0, 210, 38);
-    button(g, [0, 0, 126, 38], RED, 'BADGES');
-    picked.forEach((id, i) => { if (BADGE_ART[id]) drawIcon(g, BADGE_ART[id], 136 + i * 38, 2, 2); });
-  }
+  // The button in the row under a player's page.
+  function drawBadgeOpen() { const g = badgeOpen.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, 148, 68); button(g, [0, 0, 148, 68], RED, 'BADGES'); }
   drawBadgeOpen();
+  // The badges he is wearing, in the gap under VALUE. Two long names don't fit, then it is only the pictures.
+  const badgeWorn = surface(380, 38, 'pointer-events:none;'), WORN_SPOT = [39, 128, 190, 19];
+  let wornShown = '';
+  function drawWorn(his) {
+    if (wornShown === his.picked.join()) return;
+    wornShown = his.picked.join();
+    const g = badgeWorn.getContext('2d'), named = his.picked.map((id) => [id, (his.list.find(([one]) => one === id) || [])[1] || '']);
+    const wide = ([, name]) => 42 + measure(name, 1) + 16, names = named.reduce((sum, one) => sum + wide(one), 0) <= 396;
+    g.clearRect(0, 0, 380, 38);
+    let x = 0;
+    for (const one of named) {
+      if (BADGE_ART[one[0]]) drawIcon(g, BADGE_ART[one[0]], x, 2, 2);
+      if (names) text(g, one[1], x + 42, 12);
+      x += names ? wide(one) : 44;
+    }
+  }
   function wrap(line, width) {
     const out = [''];
     for (const word of line.split(' ')) {

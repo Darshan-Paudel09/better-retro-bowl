@@ -84,7 +84,7 @@
           RATINGS.forEach((key, i) => {
             const now = get(map, key), value = had[i] > 10 && (now < had[i] || !spared) ? had[i] - 1 : now;
             if (value !== now) window[hooks.set](map, key, value);
-            if (get(map, `max_${key}`) > 10) window[hooks.set](map, `max_${key}`, Math.max(10, value));     // no climbing back
+            if (get(map, `max_${key}`) > 10) window[hooks.set](map, `max_${key}`, Math.max(10, value));     // no climbing back, unless there is a talent spotter
           });
         }
       });
@@ -122,7 +122,7 @@
       for (const map of hooks.team()) {
         if (!canReach(map)) continue;
         const id = idOf(map), potential = potentialOf(map);
-        if (coach && potential >= 10 && potential < 12 && get(map, 'age') <= PRIME && !done.includes(id)) {
+        if (coach && potential >= 10 && potential < 12 && !done.includes(id)) {
           if (!mod.backUp(true)) return;
           raise(map);
           spotter.lent[id] = changed = true;

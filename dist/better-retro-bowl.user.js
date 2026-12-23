@@ -992,24 +992,31 @@
 
   // The BADGES screen, opened from a player's profile, and the weather sign before the snap.
   // What each badge does is in src/field/32-badges.js.
-  const badgeOpen = surface(210, 38, 'cursor:pointer;');
+  const badgeOpen = surface(148, 68, 'cursor:pointer;');
   const badgePage = surface(960, 540, 'cursor:pointer;');
   const PICKS = [0, 1, 2].map((i) => [40 + i * 300, 128, 280, 300]);
   const pickOf = ([x, y, w]) => [x + (w - 180) / 2, y + 232, 180, 54];
   let badgesOpen = false;
   const profileOf = () => (window.__brb.badges ? window.__brb.badges.profile() : null);
-  // The button on a player's page, with the badges he is wearing next to it.
-  let openShown = null;
-  function drawBadgeOpen(picked = []) {
-    if (openShown === picked.join()) return;
-    openShown = picked.join();
-    const g = badgeOpen.getContext('2d');
-    g.imageSmoothingEnabled = false;
-    g.clearRect(0, 0, 210, 38);
-    button(g, [0, 0, 126, 38], RED, 'BADGES');
-    picked.forEach((id, i) => { if (BADGE_ART[id]) drawIcon(g, BADGE_ART[id], 136 + i * 38, 2, 2); });
-  }
+  // The button in the row under a player's page.
+  function drawBadgeOpen() { const g = badgeOpen.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, 148, 68); button(g, [0, 0, 148, 68], RED, 'BADGES'); }
   drawBadgeOpen();
+  // The badges he is wearing, in the gap under VALUE. Two long names don't fit, then it is only the pictures.
+  const badgeWorn = surface(380, 38, 'pointer-events:none;'), WORN_SPOT = [39, 128, 190, 19];
+  let wornShown = '';
+  function drawWorn(his) {
+    if (wornShown === his.picked.join()) return;
+    wornShown = his.picked.join();
+    const g = badgeWorn.getContext('2d'), named = his.picked.map((id) => [id, (his.list.find(([one]) => one === id) || [])[1] || '']);
+    const wide = ([, name]) => 42 + measure(name, 1) + 16, names = named.reduce((sum, one) => sum + wide(one), 0) <= 396;
+    g.clearRect(0, 0, 380, 38);
+    let x = 0;
+    for (const one of named) {
+      if (BADGE_ART[one[0]]) drawIcon(g, BADGE_ART[one[0]], x, 2, 2);
+      if (names) text(g, one[1], x + 42, 12);
+      x += names ? wide(one) : 44;
+    }
+  }
   function wrap(line, width) {
     const out = [''];
     for (const word of line.split(' ')) {
@@ -1351,30 +1358,64 @@
   });
   // BY SEASON: a page with a player's stats one season to a row, opened from his stats page, on the roster and in the hall
   // of fame. What is in it comes from src/field/38-season-stats.js.
-  const seasonOpen = surface(210, 32, 'cursor:pointer;');
+  const seasonOpen = surface(120, 68, 'cursor:pointer;');
   const seasonPage = surface(960, 540, 'cursor:pointer;');
-  const SEASON_ROWS = 11, SEASON_TOP = 104, SEASON_LINE = 27;
-  const SEASON_BACK = [780, 464, 68, 68], SEASON_NEXT = [872, 464, 68, 68], PER = [586, 464, 186, 68];
+  const SEASON_ROWS = 9, SEASON_TOP = 170, SEASON_LINE = 27;
+  const SEASON_UP = [780, 464, 68, 68], SEASON_DOWN = [872, 464, 68, 68], PER_WIDE = 186;
+  const FACT = '#a9c4ff';
   // The game's own arrows to the player before and after, and where they are on its page underneath.
-  const PLAYER_ARROWS = [[[16, 10, 56, 44], '<', 26], [[888, 10, 56, 44], '>', 933]];
-  const tableButton = (i) => [98 + i * 162, 464, 158, 68];
-  let per = 0, seasonsUp = false, seasonTable = 0, seasonAt = 0, seasonOf = '';     // seasonAt: which page of seasons, 0 is the latest
-  function drawSeasonOpen() { const g = seasonOpen.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, 210, 32); button(g, [0, 0, 210, 32], RED, 'BY SEASON'); }
+  const PLAYER_ARROWS = [[[16, 10, 56, 44], '<', 26, -1], [[888, 10, 56, 44], '>', 933, 1]];
+  const tableButton = (i) => [98 + i * 162, 464, 158, 68], perButton = (his) => [...tableButton(his.tables.length).slice(0, 2), PER_WIDE, 68];     // right after the tables
+  let per = 0, seasonsUp = false, seasonTable = 0, seasonAt = 0, seasonOf = '';     // seasonAt: how many seasons are scrolled away below, 0 shows the latest
+  // Two lines in the row at the bottom, or one where there is more room.
+  function drawSeasonOpen(wide = 120) {
+    const g = seasonOpen.getContext('2d');
+    seasonOpen.width = wide;                                   // also clears it
+    g.imageSmoothingEnabled = false;
+    button(g, [0, 0, wide, 68], RED, wide > 120 ? 'BY SEASON' : '');
+    if (wide <= 120) ['BY', 'SEASON'].forEach((line, i) => text(g, line, wide / 2 + 2, 15 + i * 20, 0.5));
+  }
   drawSeasonOpen();
+  // An arrow of blocks, up (-1) or down (1).
+  function scrollButton(g, box, way, live) {
+    button(g, box, live ? RED : GRAY, '');
+    g.fillStyle = WHITE;
+    for (let i = 0; i < 4; i++) g.fillRect(box[0] + 36 - 4 * (i + 1), box[1] + 22 + (way < 0 ? i : 3 - i) * 4, 8 * (i + 1), 4);
+  }
+  // How far the seasons can scroll.
+  const seasonsAway = (his) => Math.max(0, his.tables[0].rows.length - SEASON_ROWS);
+  function scrollSeasons(to) {
+    const his = window.__brb.bySeason(), at = his ? Math.max(0, Math.min(seasonsAway(his), to)) : seasonAt;
+    if (at !== seasonAt) { seasonAt = at; drawSeasons(); }
+  }
   function drawSeasons() {
     const g = seasonPage.getContext('2d'), his = window.__brb.bySeason([0, 1, window.__brb.seasonGames()][per]);
     if (!his) { seasonsUp = false; return; }
     if (his.id !== seasonOf) { seasonOf = his.id; seasonTable = 0; seasonAt = 0; }
-    const table = his.tables[seasonTable] || his.tables[0], sheets = Math.max(1, Math.ceil(table.rows.length / SEASON_ROWS));
-    seasonAt = Math.min(seasonAt, sheets - 1);
-    const end = table.rows.length - seasonAt * SEASON_ROWS, rows = table.rows.slice(Math.max(0, end - SEASON_ROWS), end);
+    const table = his.tables[seasonTable] || his.tables[0], away = seasonsAway(his);
+    seasonAt = Math.min(seasonAt, away);
+    const end = table.rows.length - seasonAt, rows = table.rows.slice(Math.max(0, end - SEASON_ROWS), end);
     g.imageSmoothingEnabled = false;
     g.fillStyle = BLUE;
     g.fillRect(0, 0, 960, 540);
     text(g, his.name, 480, 19, 0.5, 2);
+    g.fillStyle = PANEL;
+    g.fillRect(12, 60, 936, 72);
+    const wides = his.facts.map((fact) => Math.max(...fact.map((word) => measure(word, 1)))), between = Math.min(70, (912 - wides.reduce((a, b) => a + b, 0)) / (wides.length - 1));
+    his.facts.reduce((x, [what, value], i) => {
+      text(g, what, x, 66, 0, 1, FACT);
+      text(g, value, x, 86);
+      return x + wides[i] + between;
+    }, 24);
+    let at = 24;
+    for (const [what, value] of [['BADGES', his.badges], ['AWARDS', his.awards]]) {
+      text(g, what, at, 110, 0, 1, FACT);
+      text(g, value, at + measure(what, 1) + 14, 110);
+      at = Math.max(420, at + measure(`${what}${value}`, 1) + 50);
+    }
     // Every column as wide as its widest number, and the room that is left shared out.
     const all = [table.heads, ...table.rows, table.total], wide = table.heads.map((_, i) => Math.max(...all.map((row) => measure(row[i], 1))));
-    const gap = Math.min(44, (912 - wide.reduce((a, b) => a + b, 0)) / (wide.length - 1));
+    const gap = Math.min(90, (904 - wide.reduce((a, b) => a + b, 0)) / (wide.length - 1));
     const line = (row, y) => {
       let x = 24;
       row.forEach((cell, i) => {
@@ -1385,7 +1426,7 @@
     };
     line(table.heads, SEASON_TOP - 26);
     rows.forEach((row, i) => {
-      if (i % 2 === 0) { g.fillStyle = PANEL; g.fillRect(12, SEASON_TOP + i * SEASON_LINE - 4, 936, SEASON_LINE); }
+      if ((end - rows.length + i) % 2 === 0) { g.fillStyle = PANEL; g.fillRect(12, SEASON_TOP + i * SEASON_LINE - 4, 936, SEASON_LINE); }
       line(row, SEASON_TOP + i * SEASON_LINE);
     });
     const under = SEASON_TOP + rows.length * SEASON_LINE;
@@ -1395,22 +1436,44 @@
     if (his.earlier && rows.length < SEASON_ROWS) text(g, 'EARLIER: SEASONS FROM BEFORE THE MOD KEPT COUNT.', 480, under + 38, 0.5);
     button(g, BACK, RED, '<');
     for (const [box, sign] of PLAYER_ARROWS) button(g, box, RED, sign);
-    button(g, PER, per ? RED : BLUE, ['TOTALS', 'PER GAME', `PER ${window.__brb.seasonGames()} GAMES`][per]);
+    button(g, perButton(his), per ? RED : BLUE, ['TOTALS', 'PER GAME', `PER ${window.__brb.seasonGames()} GAMES`][per]);
     his.tables.forEach((one, i) => button(g, tableButton(i), one === table ? RED : BLUE, one.title));
-    if (seasonAt < sheets - 1) button(g, SEASON_BACK, RED, '<');
-    if (seasonAt > 0) button(g, SEASON_NEXT, RED, '>');
+    if (away) {
+      scrollButton(g, SEASON_UP, -1, seasonAt < away);
+      scrollButton(g, SEASON_DOWN, 1, seasonAt > 0);
+      const tall = SEASON_ROWS * SEASON_LINE, bar = Math.round(tall * SEASON_ROWS / table.rows.length);
+      g.fillStyle = WHITE;
+      g.fillRect(940, SEASON_TOP - 4 + Math.round((tall - bar) * (away - seasonAt) / away), 8, bar);
+    }
   }
   seasonOpen.addEventListener('click', () => { seasonsUp = true; seasonTable = 0; seasonAt = 0; drawSeasons(); update(); });
+  // The wheel, or dragging the list with a finger or the mouse.
+  let wheeled = 0, dragFrom = null, dragged = false;
+  seasonPage.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    wheeled += e.deltaY * (e.deltaMode ? 30 : 1);
+    const rows = Math.trunc(wheeled / 50);
+    if (rows) { wheeled -= rows * 50; scrollSeasons(seasonAt - rows); }
+  }, { passive: false });
+  seasonPage.addEventListener('pointerdown', (e) => { dragged = false; dragFrom = { y: e.clientY, at: seasonAt }; });
+  seasonPage.addEventListener('pointermove', (e) => {
+    if (!dragFrom || !e.buttons) return;
+    const rows = Math.round((e.clientY - dragFrom.y) * 540 / seasonPage.getBoundingClientRect().height / SEASON_LINE);
+    if (rows) dragged = true;
+    if (dragged) scrollSeasons(dragFrom.at + rows);
+  });
   seasonPage.addEventListener('click', (e) => {
+    dragFrom = null;
+    if (dragged) { dragged = false; return; }
     const r = seasonPage.getBoundingClientRect(), px = (e.clientX - r.left) * 960 / r.width, py = (e.clientY - r.top) * 540 / r.height;
     const hit = ([x, y, w, h]) => px >= x && px <= x + w && py >= y && py <= y + h, his = window.__brb.bySeason();
     if (!his || hit(BACK)) { seasonsUp = false; update(); return; }
-    const table = his.tables.findIndex((_, i) => hit(tableButton(i))), sheets = Math.ceil(his.tables[0].rows.length / SEASON_ROWS);
+    const table = his.tables.findIndex((_, i) => hit(tableButton(i)));
     if (table >= 0) seasonTable = table;
-    for (const [box, , x] of PLAYER_ARROWS) if (hit(box)) tap(x, 37);
-    if (hit(PER)) per = (per + 1) % 3;
-    if (hit(SEASON_BACK) && seasonAt < sheets - 1) seasonAt++;
-    else if (hit(SEASON_NEXT) && seasonAt > 0) seasonAt--;
+    for (const [box, , x, step] of PLAYER_ARROWS) if (hit(box) && !window.__brb.turnPlayer(step)) tap(x, 37);
+    if (hit(perButton(his))) per = (per + 1) % 3;
+    if (hit(SEASON_UP)) seasonAt = Math.min(seasonsAway(his), seasonAt + 3);
+    else if (hit(SEASON_DOWN)) seasonAt = Math.max(0, seasonAt - 3);
     drawSeasons();
   });
 
@@ -1849,7 +1912,7 @@
 
   // Where the game is on the page. Asking makes the browser work out the page again, and some signs move every frame.
   let where = null, whereAt = -1000;
-  const boxUp = () => !!(window.__brb.boxOpen && window.__brb.boxOpen());      // one of the game's own messages is up
+  const boxUp = () => !!((window.__brb.boxOpen && window.__brb.boxOpen()) || (window.__brb.editing && window.__brb.editing()));      // one of the game's own messages is up, or its EDITOR
   function gameRect(canvas) {
     const now = performance.now();
     if (now - whereAt > 250) { where = canvas.getBoundingClientRect(); whereAt = now; }
@@ -1868,11 +1931,9 @@
     [node.style.left, node.style.top, node.style.width, node.style.height] = spot;
   }
   drawOpen();
-  loadArt(() => { drawOpen(); openShown = null; drawBadgeOpen(); if (badgesOpen) drawBadges(); drawSeasonOpen(); if (seasonsUp) drawSeasons(); drawTitle(); if (pageOpen) drawPage(); });
+  loadArt(() => { drawOpen(); drawBadgeOpen(); wornShown = ''; if (badgesOpen) drawBadges(); drawSeasonOpen(); if (seasonsUp) drawSeasons(); drawTitle(); if (pageOpen) drawPage(); });
   practice.show = drawThrown;
   moveRing();
-  const BADGE_SPOT = [39, 128, 105, 19];           // on a player's profile, in the gap under VALUE
-  const SEASON_SPOT = [339, 204, 105, 16];         // on his stats page, at the bottom of CAREER STATS
   let playing = false;
   const started = Date.now();
   function update() {
@@ -1906,14 +1967,18 @@
     if (!inMatch) clearPops();
     if (window.__brb.statTabs) window.__brb.statTabs(name === 'rm_stats_player');
     const his = name === 'rm_profile_player' ? profileOf() : null, onProfile = !!his;
-    if (his && !badgesOpen) drawBadgeOpen(his.picked);
+    if (his) drawWorn(his);
+    place(badgeWorn, canvas, ...WORN_SPOT, onProfile && !badgesOpen && !boxed);
     if (!onProfile) badgesOpen = false;
-    place(badgeOpen, canvas, ...BADGE_SPOT, onProfile && !badgesOpen && !boxed);
+    const badgeAt = onProfile && window.__brb.badgeSpot && window.__brb.badgeSpot();      // src/field/43-button-rows.js makes the room
+    place(badgeOpen, canvas, ...(badgeAt || [0, 0, 1, 1]), !!badgeAt && !badgesOpen && !boxed);
     place(badgePage, canvas, 0, 0, 480, 270, badgesOpen);
     const shown = name === 'rm_stats_player' && window.__brb.bySeason ? window.__brb.bySeason() : null, onStats = !!shown;
     if (!onStats) seasonsUp = false;
     else if (seasonsUp && shown.id !== seasonOf) drawSeasons();
-    place(seasonOpen, canvas, ...SEASON_SPOT, onStats && !seasonsUp && !boxed);
+    const seasonAtRow = onStats && window.__brb.seasonSpot && window.__brb.seasonSpot();
+    if (seasonAtRow && seasonOpen.width !== seasonAtRow[2] * 2) drawSeasonOpen(seasonAtRow[2] * 2);
+    place(seasonOpen, canvas, ...(seasonAtRow || [0, 0, 1, 1]), !!seasonAtRow && !seasonsUp && !boxed);
     place(seasonPage, canvas, 0, 0, 480, 270, seasonsUp);
     place(pauseMenu, canvas, 0, 0, 480, 270, paused);
     place(tossPage, canvas, 0, 0, 480, 270, !!toss);
@@ -3429,6 +3494,7 @@
     installSwitchKick(N, hooks);
     installExit(hooks);
     installReceiverRushing(N, hooks, team);
+    installButtonRows(N, hooks);
     installSeasonStats(N, hooks, team);
     installOneHand(N, hooks);
     installCatching(N, inst, hooks, legend, badges, weather);
@@ -3462,8 +3528,14 @@
         if (new RegExp(`\\(\\w+, "${side}", \\w+\\)`).test(s)) g[`${side}Stars`] = k;                // (self, other, team): its rating
       }
       if (fn.length === 3 && s.includes('"news_PlayerInjured"')) g.injured = k;   // (self, other, record): true if a tired player got hurt, rolled after each game
+      if (s.includes('"s_destroy_match_objects"')) from('all', s, /= (\w+)\(\s*\d+\s*\)/);               // (kind of object): every one there is
+      if (s.includes('"Skill points = "')) from('showLayer', s, /(\w+)\(\w+\.\w+, true\)/);                 // (layer, show)
+      if (s.includes('"s_edit_text"')) from('editorId', s, /\(\s*0,\s*0,\s*"PopUps",\s*(\d+)\s*\)/);      // what the EDITOR of a player's name covers the page with
       if (s.includes('"s_update_stats"')) g.gameOver = k;                           // counts the game for your roster
       if (fn.length === 3 && s.includes(`.${N.velocity}`) && s.includes('0.9995')) g.fly = k;       // (ball, other, preview): one tick in the air
+      if (s.length < 3000 && [`.${N.stat_view} = 1`, `.${N.stat_view} = 2`, `.${N.player_profile} = `, `.${N.roster}`].every((part) => s.includes(part))) {     // the arrows on the stats page
+        if (/yyfplus\([^;]*, 1\)/.test(s)) g.nextPlayer = k; else if (/yyfminus\([^;]*, 1\)/.test(s)) g.lastPlayer = k;
+      }
       if (s.includes('"ui_stat_fga"')) {                                            // writes one column of a player's stats
         from('newList', s, new RegExp(`\\.${N.lines} = (\\w+)\\(\\)`));
         from('shownKey', s, /\)\.(\w+) = false;/);                                       // the switch that hides a button
@@ -3499,6 +3571,9 @@
       from('at', s, new RegExp(`(\\w+)\\(\\w+\\.${N.roster},\\s*\\w+\\)`));                                // (list, index)
     }
     g.extraPoint = ((g.kicks2 || []).find(([, calls]) => calls === g.setUpKick) || [])[0];
+    // Is a layer of the page showing? The runtime's own question, next to the function that sets it.
+    const flag = g.showLayer && /\.(\w+) = yyGetBool\(\w+\)/.exec(source(window[g.showLayer]));
+    if (flag) g.layerShown = Object.keys(window).find((k) => { const fn = read(window, k); return typeof fn === 'function' && fn.length === 1 && new RegExp(`return \\w+\\.${flag[1]}\\b`).test(source(fn)); });
     return g;
   }
 
@@ -4418,9 +4493,9 @@
   const MISSED = { [RAIN]: 0.2, [SNOW]: 0.1 };                                // how often the first tackler slides off the ball carrier
   const LOOSE_TIME = 450;                     // ms he then can't be brought down
   // How far the wind moves a pass each tick, in px: more the higher it is (ALOFT per px), but a low one feels it too (LOW).
-  // BREEZE is what any wind does, GUST what each point adds. Sideways on a 55 yard throw: about 3 yards in a wind of 1, 5 in a
-  // wind of 5. On a 27 yard throw: about 0.7 and 1.3, and 2 in the worst wind (9).
-  const BREEZE = 0.0016, GUST = 0.0004, LOW = 95, ALOFT = 0.6;
+  // BREEZE is what any wind does, GUST what each point adds. Sideways on a 55 yard throw: about 6 yards in a wind of 1, 10 in a
+  // wind of 5. On a 27 yard throw: about 1.5 and 2.5, and 4 in the worst wind (9).
+  const BREEZE = 0.0032, GUST = 0.0008, LOW = 95, ALOFT = 0.6;
   const SLIPPED = 1.6;                 // degrees a pass slipped before a sign says so
   function installWeather(N, hooks, team, badges) {
     const practice = window.__brb && window.__brb.practice;
@@ -4859,7 +4934,7 @@
           RATINGS.forEach((key, i) => {
             const now = get(map, key), value = had[i] > 10 && (now < had[i] || !spared) ? had[i] - 1 : now;
             if (value !== now) window[hooks.set](map, key, value);
-            if (get(map, `max_${key}`) > 10) window[hooks.set](map, `max_${key}`, Math.max(10, value));     // no climbing back
+            if (get(map, `max_${key}`) > 10) window[hooks.set](map, `max_${key}`, Math.max(10, value));     // no climbing back, unless there is a talent spotter
           });
         }
       });
@@ -4897,7 +4972,7 @@
       for (const map of hooks.team()) {
         if (!canReach(map)) continue;
         const id = idOf(map), potential = potentialOf(map);
-        if (coach && potential >= 10 && potential < 12 && get(map, 'age') <= PRIME && !done.includes(id)) {
+        if (coach && potential >= 10 && potential < 12 && !done.includes(id)) {
           if (!mod.backUp(true)) return;
           raise(map);
           spotter.lent[id] = changed = true;
@@ -5600,7 +5675,7 @@
     const mod = window.__brb, S = mod && mod.sprites && mod.sprites(), practice = mod && mod.practice;
     if (!S) { console.warn('[brb] sprites not found: weather only shows as signs'); return; }
     const draw = window[S.draw];
-    let splash = null, wasUp = false, blownAt = 0;
+    let splash = null, wasUp = false, blownAt = 0, blown = 0;
     const inReplay = () => !!(mod.replaying && mod.replaying());
     // A gust drifts along with the wind and curls over once in a while. How far along and how far aside it is after s px,
     // when its loops are so big (px), start every so many px and take so many px.
@@ -5609,15 +5684,19 @@
       return [s + size * Math.sin(turn), size * (1 - Math.cos(turn))];
     };
     // Curling gusts crossing the whole screen, more and faster in a stronger wind. Drawn once a frame, with the first player.
+    // They blow over the field at one speed, whatever the camera does: the same patch of gusts, WIDE by HIGH, again and again.
+    const WIDE = 1120, HIGH = 700;
     function wind(self, sky, now) {
       const view = mod.view, force = Number(sky[N.wind]);
-      if (now - blownAt < 8 || !(force > 0) || !view) return;
+      if (now - blownAt < 5 || !(force > 0) || !view) return;
+      blown += Math.min(50, now - blownAt) / 1000;             // a pause or a hitch doesn't make them jump
       blownAt = now;
-      const angle = Number(sky[N.wind_dir]) * Math.PI / 4, dx = Math.cos(angle), dy = -Math.sin(angle), wrap = (v) => ((v % 1) + 1) % 1;
+      const angle = Number(sky[N.wind_dir]) * Math.PI / 4, dx = Math.cos(angle), dy = -Math.sin(angle), wrap = (v, size) => ((v % size) + size) % size;
       const long = 26 + force * 2, size = 13 + force * 0.4;
       for (let i = 0; i < 2 + force * 1.2; i++) {
-        const gone = now / 1000 * (60 + force * 24) * (0.8 + (i % 4) * 0.15), from = gone + i * 57, side = i % 2 ? 1 : -1;
-        const x = view.x + wrap(i * 0.618 + gone * dx / (view.w + 160)) * (view.w + 160) - 80, y = view.y + wrap(i * 0.381 + 0.13 + gone * dy / (view.h + 160)) * (view.h + 160) - 80;
+        const gone = blown * (60 + force * 24) * (0.9 + (i % 4) * 0.07), from = gone + i * 57, side = i % 2 ? 1 : -1;
+        const left = view.x - 80 + wrap(i * 0.618 * WIDE + gone * dx - view.x, WIDE), top = view.y - 80 + wrap((i * 0.381 + 0.13) * HIGH + gone * dy - view.y, HIGH);
+        for (let x = left; x < view.x + view.w + 80; x += WIDE) for (let y = top; y < view.y + view.h + 80; y += HIGH)
         for (let n = 0; n < long; n++) {
           const [along, aside] = curl(from - n * 3, size, 125, 95), on = along - from, off = aside * side + Math.sin((from - n * 3) / 22) * 5, thick = n < long * 0.4 ? 3 : n < long * 0.75 ? 2 : 1;    // thinner toward its tail
           S.fill(self, x + dx * on - dy * off, y + dy * on + dx * off, thick, thick, FLAKE, 1);
@@ -5852,7 +5931,7 @@
       shown = now;
       return his;
     };
-    const tab = (self) => self && self.y === TAB_TOP && (self.x === TAB_LEFT || self.x === TAB_RIGHT);
+    const tab = (self) => self && (tabs.includes(self) || (self.y === TAB_TOP && (self.x === TAB_LEFT || self.x === TAB_RIGHT)));     // 43-button-rows.js moves them
     // The column the game is writing, up to its fumbles, with his runs in place of his catches.
     const rewrite = (self, map) => {
       const say = (key) => words(self, self, key), of = (key) => Number(window[team.read](map, KINDS[self[N.stat_type]] + key)) || 0;
@@ -5912,6 +5991,8 @@
   const NOT_PER_GAME = ['PCT', 'AVG', 'LNG'];
   const TABLES_OF = { 1: ['PASSING', 'RUSHING'], 2: ['RUSHING', 'RECEIVING', 'RETURNS'], 3: ['RECEIVING', 'RUSHING', 'RETURNS'], 4: ['RECEIVING', 'RUSHING', 'RETURNS'], 5: ['BLOCKING'], 10: ['KICKING'] };
 
+  const POSITIONS = { 1: 'QB', 2: 'RB', 3: 'TE', 4: 'WR', 5: 'OL', 6: 'DL', 7: 'LB', 8: 'DB', 9: 'DB', 10: 'K' };
+
   function installSeasonStats(N, hooks, team) {
     const mod = window.__brb, over = hooks.gameOver && window[hooks.gameOver];
     if (!mod || !mod.seasons || !over || !team.read || !hooks.at || typeof N.hoflist !== 'string') { console.warn('[brb] BY SEASON not available: player records not found'); return; }
@@ -5950,6 +6031,20 @@
       return result;
     };
 
+    // To the next player (1) or the one before (-1), like the arrows of the game's own page, but without the wait for a click.
+    mod.turnPlayer = (step) => {
+      const game = hooks.game(), turn = hooks[step > 0 ? 'nextPlayer' : 'lastPlayer'];
+      if (!turn || !hooks.team().includes(game[N.player_profile])) return false;
+      window[turn](game, game);
+      return true;
+    };
+    // The facts above the table: [what, how much].
+    const factsOf = (map, mine, season) => {
+      const me = {}, stars = (name) => (name && window[name] ? String(window[name](me, me, map) / 2) : '-');
+      const facts = [['AGE', number(map, 'age')], ['SEASON', season], ['RATING', stars(team.stars)]];
+      if (mine) facts.push(['POTENTIAL', stars(hooks.potentialStars)], ['LEVEL', number(map, 'xp_level')], ['CONTRACT', `$${number(map, 'salary')}M (${number(map, 'contract')}Y)`], ['CONDITION', `${Math.round(number(map, 'condition'))}%`]);
+      return facts.map(([what, value]) => [what, String(value)]);
+    };
     // For the page: the player who is open, or null. per: 0 for totals, or what he did for this many games.
     mod.seasonGames = () => (Number(hooks.game()[N.last_week_regular]) || 18) - 1;     // a week each, and one off
     mod.bySeason = (per) => {
@@ -5971,13 +6066,16 @@
           if (!lines.length) for (const key of STAT_KEYS) rest[key] = total[key];
           lines.unshift({ name: 'EARLIER', age: '-', games: missing, stats: rest, won: won(AWARDS.map(() => 0), rows.length ? rows[0].had : awards) });
         }
+        const season = rows.length ? rows[rows.length - 1].year - first + 1 : Math.max(1, Math.ceil(missing / mod.seasonGames()));
+        const badges = mod.badges && mod.badges.profile(), worn = badges ? badges.list.filter(([badge]) => badges.picked.includes(badge)).map(([, badge]) => badge) : [];
         const position = number(map, 'position'), tables = TABLES_OF[position] || ['DEFENSE', 'RETURNS'];
         const cells = (line, table) => [line.name, line.age, per || line.games, ...TABLES[table].map(([head, of]) => {
           const v = of(line.stats);
           return v === -1 ? '-' : per && !NOT_PER_GAME.includes(head) ? rate(v, line.games, per === 1 ? 1 : 0, per) : v;
         }), line.won].map(String);
         return {
-          id, name: `${window[team.read](map, 'fname')} ${window[team.read](map, 'lname')}`.toUpperCase(), earlier: missing > 0,
+          facts: factsOf(map, mine, season), badges: worn.join(', ') || 'NONE', awards: won(AWARDS.map(() => 0), awards) || 'NONE',
+          id, name: `${POSITIONS[position] || ''} - ${window[team.read](map, 'fname')} ${window[team.read](map, 'lname')}`.toUpperCase(), earlier: missing > 0,
           tables: tables.map((table) => ({
             title: table, heads: ['YEAR', 'AGE', 'G', ...TABLES[table].map(([head]) => head), ''], rows: lines.map((line) => cells(line, table)),
             total: cells({ name: 'CAREER', age: '', games, stats: total, won: '' }, table),
@@ -6194,6 +6292,52 @@
     });
   }
 
+  // Room for BADGES and BY SEASON in the row of buttons at the bottom of a player's pages. The game's own buttons move over
+  // and get a little narrower. Everything is in the game's half pixels.
+  const ROW_Y = 232, ROW_H = 34, BACK_ENDS = 41;               // the row, and where its back arrow ends
+  const OWN_ROW = [96, 192, 288, 384];                         // BENCH, STATS, MEETING and TRADE
+  const ROW_OF_FIVE = { left: 48, step: 87, wide: 74 };
+  const STAT_TABS = [316, 397], STAT_TABS_TO = [[327, 78], [408, 67]];  // the two kinds of stats. RECEIVING needs the wide one
+  const MEDALS = [67, 111, 155, 199, 243, 289], MEDALS_TO = [64, 98, 129, 165, 201, 240];     // RINGS to RBMVP, the middle of each
+  const MEDALS_Y = [241, 255], COUNT_X = 3;                    // the names, and the numbers under them, a little to the right
+
+  function installButtonRows(N, hooks) {
+    const mod = window.__brb, none = () => null;
+    mod.editing = () => false;
+    const buttonId = listed('ui_selectable'), textIds = ['obj_text', 'obj_text_exp'].map((name) => listed(name)), narrow = listed('spr_button_74');     // the game's own narrower button
+    mod.badgeSpot = mod.seasonSpot = none;
+    if (!hooks.all || !hooks.shownKey || buttonId < 0 || textIds.includes(-1) || narrow < 0 || typeof N.sprite_index !== 'string' || typeof N.image_xscale !== 'string' || typeof N.layer !== 'string' || !hooks.layerShown) {
+      console.warn('[brb] bottom row not found: no BADGES or BY SEASON button');
+      return;
+    }
+    const editorId = Number(hooks.editorId);
+    mod.editing = () => { try { return editorId > 0 && Object.keys(window[hooks.all](editorId) || {}).length > 0; } catch (e) { return false; } };
+    const every = (id) => Object.values(window[hooks.all](id) || {}).filter((o) => o && typeof o === 'object');
+    // The page holds buttons for every occasion, on layers it shows and hides.
+    const row = () => every(buttonId).filter((b) => b.y === ROW_Y && b.x > BACK_ENDS && b[hooks.shownKey] && window[hooks.layerShown](b[N.layer])).sort((a, b) => a.x - b.x);
+    const at = (list, xs) => list.length === xs.length && list.every((b, i) => b.x === xs[i]);
+    // Where BADGES goes, or null while the row is busy with something else, like spending upgrades.
+    mod.badgeSpot = () => {
+      const buttons = row(), { left, step, wide } = ROW_OF_FIVE, moved = OWN_ROW.map((_, i) => left + (i + 1) * step);
+      if (at(buttons, OWN_ROW)) buttons.forEach((b, i) => { b[N.sprite_index] = narrow; b.x = moved[i]; });
+      else if (buttons.length && buttons[0].x >= left + step) return [buttons[0].x - step, ROW_Y, wide, ROW_H];     // room as it is
+      else if (!at(buttons, moved)) return null;
+      return [left, ROW_Y, wide, ROW_H];
+    };
+    // Where BY SEASON goes: after the awards.
+    mod.seasonSpot = () => {
+      const tabs = row();
+      if (!tabs.length) return [385, ROW_Y, 90, ROW_H];
+      if (at(tabs, STAT_TABS)) {
+        tabs.forEach((b, i) => { const [x, wide] = STAT_TABS_TO[i]; b[N.image_xscale] *= wide / b[N.sprite_width]; b.x = x; });
+        for (const words of textIds.flatMap(every)) {
+          const line = MEDALS_Y.indexOf(words.y), i = line < 0 ? -1 : MEDALS.indexOf(words.x - line * COUNT_X);
+          if (i >= 0) words.x = MEDALS_TO[i] + line * COUNT_X;
+        }
+      } else if (!at(tabs, STAT_TABS_TO.map(([x]) => x))) return null;
+      return [264, ROW_Y, 60, ROW_H];
+    };
+  }
   // The game's camera can't show a very long throw. While one is being aimed, and while it is in the
   // air, slide the view downfield (and widen it a little: any more shows blank space above the field).
   const MAX_ZOOM = 1.06;

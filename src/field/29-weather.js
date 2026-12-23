@@ -19,9 +19,9 @@
   const MISSED = { [RAIN]: 0.2, [SNOW]: 0.1 };                                // how often the first tackler slides off the ball carrier
   const LOOSE_TIME = 450;                     // ms he then can't be brought down
   // How far the wind moves a pass each tick, in px: more the higher it is (ALOFT per px), but a low one feels it too (LOW).
-  // BREEZE is what any wind does, GUST what each point adds. Sideways on a 55 yard throw: about 3 yards in a wind of 1, 5 in a
-  // wind of 5. On a 27 yard throw: about 0.7 and 1.3, and 2 in the worst wind (9).
-  const BREEZE = 0.0016, GUST = 0.0004, LOW = 95, ALOFT = 0.6;
+  // BREEZE is what any wind does, GUST what each point adds. Sideways on a 55 yard throw: about 6 yards in a wind of 1, 10 in a
+  // wind of 5. On a 27 yard throw: about 1.5 and 2.5, and 4 in the worst wind (9).
+  const BREEZE = 0.0032, GUST = 0.0008, LOW = 95, ALOFT = 0.6;
   const SLIPPED = 1.6;                 // degrees a pass slipped before a sign says so
   function installWeather(N, hooks, team, badges) {
     const practice = window.__brb && window.__brb.practice;

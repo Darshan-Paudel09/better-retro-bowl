@@ -20,8 +20,14 @@
         if (new RegExp(`\\(\\w+, "${side}", \\w+\\)`).test(s)) g[`${side}Stars`] = k;                // (self, other, team): its rating
       }
       if (fn.length === 3 && s.includes('"news_PlayerInjured"')) g.injured = k;   // (self, other, record): true if a tired player got hurt, rolled after each game
+      if (s.includes('"s_destroy_match_objects"')) from('all', s, /= (\w+)\(\s*\d+\s*\)/);               // (kind of object): every one there is
+      if (s.includes('"Skill points = "')) from('showLayer', s, /(\w+)\(\w+\.\w+, true\)/);                 // (layer, show)
+      if (s.includes('"s_edit_text"')) from('editorId', s, /\(\s*0,\s*0,\s*"PopUps",\s*(\d+)\s*\)/);      // what the EDITOR of a player's name covers the page with
       if (s.includes('"s_update_stats"')) g.gameOver = k;                           // counts the game for your roster
       if (fn.length === 3 && s.includes(`.${N.velocity}`) && s.includes('0.9995')) g.fly = k;       // (ball, other, preview): one tick in the air
+      if (s.length < 3000 && [`.${N.stat_view} = 1`, `.${N.stat_view} = 2`, `.${N.player_profile} = `, `.${N.roster}`].every((part) => s.includes(part))) {     // the arrows on the stats page
+        if (/yyfplus\([^;]*, 1\)/.test(s)) g.nextPlayer = k; else if (/yyfminus\([^;]*, 1\)/.test(s)) g.lastPlayer = k;
+      }
       if (s.includes('"ui_stat_fga"')) {                                            // writes one column of a player's stats
         from('newList', s, new RegExp(`\\.${N.lines} = (\\w+)\\(\\)`));
         from('shownKey', s, /\)\.(\w+) = false;/);                                       // the switch that hides a button
@@ -57,6 +63,9 @@
       from('at', s, new RegExp(`(\\w+)\\(\\w+\\.${N.roster},\\s*\\w+\\)`));                                // (list, index)
     }
     g.extraPoint = ((g.kicks2 || []).find(([, calls]) => calls === g.setUpKick) || [])[0];
+    // Is a layer of the page showing? The runtime's own question, next to the function that sets it.
+    const flag = g.showLayer && /\.(\w+) = yyGetBool\(\w+\)/.exec(source(window[g.showLayer]));
+    if (flag) g.layerShown = Object.keys(window).find((k) => { const fn = read(window, k); return typeof fn === 'function' && fn.length === 1 && new RegExp(`return \\w+\\.${flag[1]}\\b`).test(source(fn)); });
     return g;
   }
 
