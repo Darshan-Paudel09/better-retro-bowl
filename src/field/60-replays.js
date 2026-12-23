@@ -41,12 +41,17 @@
     const on = as(false, start), off = window[start], shown = as(false, show), rec = as(false, record), over = as(true, end);
     const skipShow = window[show], skipRecord = window[record];
     // The mod draws the QB's running legs itself, so record him the way he looks, with his throwing arm on the side.
-    const ARM = 'brbArm', REACH = 'brbReach', arms = new Map(), reaches = new Map();
+    const ARM = 'brbArm', REACH = 'brbReach', FLYING = 'brbFlying', SIGNS = 'brbSigns', arms = new Map(), reaches = new Map();
     let recorded = 0, ending = false, why = 0, waiting = false;    // waiting: a highlight was just saved, so play on until a tap
     const finish = () => { const match = inst(controllerId); window[end](match, match); };
     window[record] = function (self) {
       if (!mode()) return skipRecord.apply(this, arguments);
       recorded++;
+      if (self === inst(world[N.master_ball])) {               // what the weather draws on the ball, and the signs that came up
+        const result = rec.apply(this, arguments), frame = window[list](self[N.my_replay], window[count](self[N.my_replay]) - 1);
+        if (frame) { frame[FLYING] = Number(self[N.state]) === 3 ? 'flying' : self[N.holder] > 0 ? 'held' : ''; if (signs.length) frame[SIGNS] = signs.splice(0); }
+        return result;
+      }
       const mod = window.__brb, pose = mod.poseOf && mod.poseOf(self), reach = mod.reachOf && mod.reachOf(self);
       if (!pose && !reach) return rec.apply(this, arguments);
       const result = pose ? mod.posed(self, pose, () => rec.apply(this, arguments)) : rec.apply(this, arguments);
@@ -55,6 +60,17 @@
       if (frame && reach) frame[REACH] = reach;              // a one handed catch
       return result;
     };
+    // Signs over players come back at the same moment of the replay. Dragging back shows them again.
+    const pop = window.__brb && window.__brb.pop;
+    let signs = [], seen = -1, ballIs = '';
+    if (pop) window.__brb.pop = (...sign) => { if (mode() && !playing()) signs.push(sign); return pop(...sign); };
+    function followBall(ball, frame) {
+      const at = Math.trunc(world[N.replay_frame]);
+      ballIs = (frame && frame[FLYING]) || '';
+      if (at < seen) seen = at - 1;
+      for (let i = seen + 1; pop && i <= at; i++) { const f = window[list](ball[N.my_replay], i); if (f && f[SIGNS]) f[SIGNS].forEach((sign) => pop(...sign)); }
+      seen = at;
+    }
     window[show] = function (self) {
       if (!mode() && !playing()) return skipShow.apply(this, arguments);
       // The game plays it over and over until you tap, which looks like a freeze. Once is enough.
@@ -79,11 +95,13 @@
         const result = shown.apply(this, arguments);
         const frame = window[count](self[N.my_replay]) > 0 && window[list](self[N.my_replay], world[N.replay_frame]);
         arms.set(self, frame && frame[ARM]);
+        if (self === inst(world[N.master_ball])) followBall(self, frame);
         return result;
       } finally { window[list] = get; }
     };
     const playing = () => { try { return Number(inst(controllerId)[N.state]) === REPLAYING; } catch (e) { return false; } };
     if (window.__brb) window.__brb.replaying = () => (playing() ? arms : null);
+    if (window.__brb) window.__brb.replayedBall = () => ballIs;
     if (window.__brb) window.__brb.replayedReach = (self) => reaches.get(self);
     window[end] = function () {                    // it sets up the next play, which should see a browser again
       const mod = window.__brb;
@@ -104,6 +122,9 @@
       recorded = 0;
       waiting = false;
       arms.clear();
+      signs = [];
+      seen = -1;
+      if (play && window.__brb && window.__brb.clearSigns) window.__brb.clearSigns();      // the ones still up belong to the end of the play
       reaches.clear();
       if (!play) return off.apply(this, arguments);
       why = Number(reason);

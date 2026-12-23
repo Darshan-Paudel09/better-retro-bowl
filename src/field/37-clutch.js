@@ -4,14 +4,16 @@
   //   hold   behind or tied: they don't score out of reach, and don't run out the clock
   //   push   ahead by one score: they keep moving, as long as you would have time to answer
   // A drive that isn't picked goes the game's own way, so a stop or a dagger can still happen.
+  // Any drive leaves you TIME_TO_ANSWER if you were tied or ahead, and if there was that much when they got the ball.
   const CLUTCH_PLAYOFFS = 1, CLUTCH_SEASON = 2;                  // the setting: these, or 3 for both
   const LATE = 120;                                              // seconds left in the 4th quarter
   const HOLD_ODDS = { behind: 0.7, ahead: 0.45, overtime: 0.55 }, PUSH_ODDS = 0.4;
-  const ONE_SCORE = 8, NEED_KICK = 25, NEED_TOUCHDOWN = 40, KEEP_BALL = 45;   // seconds you need to answer with, and to get the ball back with
+  const ONE_SCORE = 8;
+  const TIME_TO_ANSWER = { legend: 30, extreme: 35, other: 45 };  // seconds left for you, by difficulty
   const KICK = 6, QUICK_STOP = 6;                                // the step before a field goal, and seconds a stop takes
   const NO_DEFENDER = -4, FIELD_END = 50;
 
-  function installClutch(N, hooks) {
+  function installClutch(N, hooks, legend) {
     const names = ['quarter', 'minutes', 'seconds', 'time_subtract', 'team_score', 'drives', 'week', 'last_week_regular', 'comm_defender', 'had_ot_possession', 'scrimmage'];
     const lost = names.filter((name) => typeof N[name] !== 'string');
     const original = hooks.drive && window[hooks.drive];
@@ -21,6 +23,7 @@
     const theirs = (match) => Number(match[N.possession]) !== Number(match[N.human_team]);
     const lead = (match) => { const me = Number(match[N.human_team]), s = match[N.team_score]; return Number(s[me]) - Number(s[1 - me]); };
     const left = (match) => Number(match[N.minutes]) * 60 + Number(match[N.seconds]) - Number(match[N.time_subtract] || 0);
+    const needed = () => TIME_TO_ANSWER[legend.active() ? 'legend' : Number(hooks.game()[N.op_difficulty]) === EXTREME ? 'extreme' : 'other'];
     function wanted() {
       const setting = window.__brb && window.__brb.clutch ? window.__brb.clutch() : 0, game = hooks.game();
       const practice = window.__brb && window.__brb.practice;
@@ -46,14 +49,14 @@
       // The game's own overtime: a touchdown wins a season game at once.
       if (Number(match[N.quarter]) >= 5 && points > 3 && !on('nflOt') && Number(hooks.game()[N.week]) <= Number(hooks.game()[N.last_week_regular])) return false;
       if (Number(match[N.quarter]) >= 5) return !match[N.had_ot_possession] || !Number(match[N.had_ot_possession][Number(match[N.human_team])]);
-      return after >= -ONE_SCORE && left(match) >= (after >= -3 ? NEED_KICK : NEED_TOUCHDOWN);
+      return after >= -ONE_SCORE && left(match) >= needed();
     }
     const giveUp = (match) => { match[N.comm_defender] = NO_DEFENDER; match[N.comm_stage] = LOST_IT; };     // a fumble, a sack or a pick
     function bend(match, now, spot, clock) {
       const end = Number(match[N.comm_stage]), reached = spot + Number(match[N.comm_gain]);
       const gained = [NEW_SPOT, SCORED, ...BEAT_A_DEFENDER].includes(end), touchdown = end === SCORED || (gained && reached >= FIELD_END);
       if (gained && now.hold) {
-        const bleeding = Number(match[N.quarter]) === 4 && lead(match) < 0 && left(match) < KEEP_BALL;       // you'd never see the ball again
+        const bleeding = Number(match[N.quarter]) === 4 && lead(match) < 0 && left(match) < needed();       // you'd never see the ball again
         if (touchdown ? answerable(match, 7) : !bleeding) return;
         match[N.scrimmage] = spot;
         match[N.time_subtract] = Math.min(Number(match[N.time_subtract] || 0), clock + QUICK_STOP);
@@ -68,7 +71,15 @@
         match[N.comm_stage] = score ? SCORED : NEW_SPOT;
       }
     }
+    // While you are tied or ahead their plays can't take the clock below what you need to answer a score. Neither can a score
+    // that leaves you behind by one. (The clock runs down between their plays, so it has to be kept up as they go.)
+    function leaveTime(match, clock) {
+      if (Number(match[N.quarter]) !== 4 || !planFor(match)) return;
+      const step = Number(match[N.comm_stage]), short = Math.min(needed(), clock) - left(match), after = lead(match) - (step === SCORED ? 7 : step === KICK ? 3 : 0);
+      if (short > 0 && (lead(match) >= 0 || (step === SCORED && after >= -ONE_SCORE))) match[N.time_subtract] = Math.max(0, Number(match[N.time_subtract] || 0) - short);
+    }
     window[hooks.drive] = function (match) {
+      const clock = left(match);
       const before = hooks.safe(() => {
         const now = planFor(match), step = Number(match[N.comm_stage]);
         if (now && now.hold && step === KICK && !answerable(match, 3)) giveUp(match);
@@ -76,6 +87,7 @@
       }, null);
       const result = original.apply(this, arguments);
       if (before) hooks.safe(() => { if (theirs(match)) bend(match, before.now, before.spot, before.clock); });
+      hooks.safe(() => { if (theirs(match)) leaveTime(match, clock); });
       return result;
     };
     if (window.__brb) window.__brb.clutchPlan = () => plan;

@@ -4,6 +4,7 @@
   let pops = [];
   const freePops = [];
   const clearPops = () => { for (const p of pops) { p.node.style.display = 'none'; freePops.push(p.node); } pops = []; };
+  window.__brb.clearSigns = clearPops;
   window.__brb.pop = (words, side, where, badge) => {
     if (pops.length >= POP_LIMIT) { const old = pops.shift(); old.node.style.display = 'none'; freePops.push(old.node); }
     const node = freePops.pop() || surface(10, 38, 'pointer-events:none;'), ours = side === 'ours';

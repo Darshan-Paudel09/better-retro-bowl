@@ -18,7 +18,7 @@
       return seen.keys();
     }
     let badges = { has: () => false, helped() {} }, legend = { active: () => false, cover() {}, receiver() {}, chase() {}, coverKick() {} };   // until installed below
-    let weather = { long: () => on('longThrow'), arm: () => 1, drops: () => null };
+    let weather = { long: () => on('longThrow'), arm: () => 1, drops: () => null, losesPick: () => null };
     let elapsed = 0, last = 0;   // time since the snap, not counting pauses
 
     // The pull back is measured from where you first pressed and capped at MAX_DRAG, so pulling past the cap left
@@ -50,6 +50,7 @@
       elapsed = 0;
       hole = null;
       edges[-1] = edges[1] = null;
+      across.clear();
       defenders.clear();
     }
 
@@ -214,15 +215,34 @@
     // and stands still after his first one.
     const claims = new Map();        // defender -> { by, at }: who is on his way to him, so two don't take the same man
     const held = new WeakMap();      // blocker -> { man, since }: the block he is in
-    // The ball carrier they block for: the back, a quarterback who runs, or for a blocking man, whoever has it.
+    // The ball carrier they block for: the back, a quarterback who runs or is handing it off (the handoff takes most of a second), or for a blocking man, whoever has it.
     function carrier(self) {
       const back = runner();
       if (back) return back;
-      const ball = inst(window.global[N.master_ball]), p = ball[N.state] === BALL_CARRIED && ball[N.holder] > 0 ? inst(ball[N.holder]) : null;
+      const ball = inst(window.global[N.master_ball]), p = [BALL_CARRIED, BALL_HANDOFF].includes(ball[N.state]) && ball[N.holder] > 0 ? inst(ball[N.holder]) : null;
       return p && p !== self && p[N.offense] === self[N.offense] && (p[N.position] === POS_QB || self[N.position] === POS_BLOCKER) ? p : null;
     }
     const isEnd = (self) => self[N.inum] === 8 || self[N.inum] === 10;
     const canStalk = (self) => STALKERS.includes(self[N.inum]) && !self.brbLead && !sevenOnSeven() && [POS_TE, POS_WR, POS_BLOCKER].includes(self[N.position]);
+    // The man across from someone split out wide, by where the two line up: a corner, safety or linebacker, never a lineman.
+    // Picked once a play. When two receivers are near the same one, he goes to the closer.
+    const across = new Map();        // blocker -> his man this play
+    const split = new Map();         // everyone split out -> when he last moved
+    function manAcross(self) {
+      const now = performance.now(), had = across.get(self);
+      if (had) return had;
+      const cost = (p, d) => Math.abs(p[N.my_route_starty] - d.y) + Math.abs(p.x - d.x) * 0.3;
+      const taken = [...across.values()], waiting = [...split].filter(([p, at]) => now - at < 100 && !across.has(p)).map(([p]) => p);
+      let man = null, best = STALK_RANGE;
+      for (const d of tacklers()) {
+        const far = cost(self, d);
+        if (far >= best || Number(d[N.position]) === POS_LINE_RUSHER || taken.includes(d) || waiting.some((p) => p !== self && cost(p, d) < far)) continue;
+        man = d;
+        best = far;
+      }
+      if (man) across.set(self, man);
+      return man;
+    }
     function stalk(self, ballman, reachOut = STALK_RANGE) {
       const f = field(), now = performance.now(), past = (d) => f.depthOf(d) > f.depthOf(ballman) + 5;
       self[N.my_route] = NO_ROUTE;
@@ -239,19 +259,24 @@
       }
       brace(self, false);
       if (!CAN_MOVE.includes(self[N.anim])) return true;
-      let man = null, best = Infinity;
-      for (const d of tacklers()) {
+      const wide = isWide(self), mine = wide ? manAcross(self) : null;
+      const open = (d) => !(d[N.tackling] > 0) && CAN_MOVE.includes(d[N.anim]) && !past(d);
+      let man = mine && open(mine) ? mine : null, best = Infinity;
+      if (!man) for (const d of tacklers()) {
+        if (wide ? Number(d[N.position]) === POS_LINE_RUSHER : [...across.values()].includes(d)) continue;      // the line is not a receiver's job
         const claim = claims.get(d);
-        if (d[N.tackling] > 0 || !CAN_MOVE.includes(d[N.anim]) || past(d) || (claim && claim.by !== self && now - claim.at < 120)) continue;
+        if (!open(d) || (claim && claim.by !== self && now - claim.at < 120)) continue;
         const far = Math.hypot(d.x - self.x, d.y - self.y);
-        if (far > reachOut) continue;
+        if (far > (wide ? NEXT_MAN : reachOut)) continue;
         const cost = far + Math.hypot(d.x - ballman.x, d.y - ballman.y) * 0.4 - (claim && claim.by === self ? 25 : 0);      // he keeps the man he picked
         if (cost < best) { man = d; best = cost; }
       }
       if (!man) return false;
       claims.set(man, { by: self, at: now });
-      // Get between him and the runner, where he is about to be.
-      const ahead = Math.min(Math.hypot(man.x - self.x, man.y - self.y) / 5, 14);
+      // Get between him and the runner, where the two of them can meet.
+      const pace = Math.max(1, Math.hypot(self[N.hspeed], self[N.vspeed]), Math.hypot(man[N.hspeed], man[N.vspeed]) * 0.95);
+      let ahead = 0;
+      for (let i = 0; i < 4; i++) ahead = Math.min(45, Math.hypot(man.x + man[N.hspeed] * ahead - self.x, man.y + man[N.vspeed] * ahead - self.y) / pace);
       const mx = man.x + man[N.hspeed] * ahead, my = man.y + man[N.vspeed] * ahead, dx = ballman.x - mx, dy = ballman.y - my, d = Math.hypot(dx, dy) || 1;
       const lead = Math.min(8, d / 2) / d;
       run(self, { x: mx + dx * lead, y: my + dy * lead }, 1);
@@ -526,6 +551,7 @@
       if (self[N.position] === POS_RB && !runner()) notePath(self);
       const inLine = self[N.position] === POS_BLOCKER && SLOTS[self[N.inum]] && !isWide(self);
       if (on('runBlock') && canStalk(self) && (!inLine || runner())) {
+        if (isWide(self)) split.set(self, performance.now());
         const ballman = carrier(self);
         if (ballman) {
           if (!stalk(self, ballman)) run(self, { x: self.x + inst(controllerId)[N.drivedir] * 40, y: self.y }, 0.7);
@@ -662,7 +688,7 @@
     installWeatherLooks(N, hooks, badges);
     installCheats(N, hooks, team, badges.six);
     installBonuses(N, hooks, team, legend);
-    installClutch(N, hooks);
+    installClutch(N, hooks, legend);
     installOvertime(N, hooks);
     installExit(hooks);
     installReceiverRushing(N, hooks, team);

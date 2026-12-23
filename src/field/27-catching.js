@@ -70,10 +70,14 @@
             if (hooks.mine(man) && man[N.balldist] < (badges.has(man, 'moss') ? MOSS_REACH : NORMAL_REACH) && Math.hypot(man.x - self.x, man.y - self.y) < AT_THE_BALL && wins(man)) return 'his';
           }
         }
-        if (self[N.offense] === false && harder) return rollOf(self).luck < KNOCKED_DOWN ? 'defended' : null;
+        if (self[N.offense] === false) {
+          if (harder && rollOf(self).luck < KNOCKED_DOWN) return 'defended';
+          rollOf(self).slipped = weather.losesPick(rollOf(self).grip);
+          return rollOf(self).slipped ? 'wet' : null;
+        }
         if (!hooks.mine(self)) {                                  // a receiver who isn't on your roster can only drop a wet ball
-          if (self[N.offense] !== false) rollOf(self).slipped = weather.drops(1, rollOf(self).grip);
-          return self[N.offense] !== false && rollOf(self).slipped ? 'wet' : null;
+          rollOf(self).slipped = weather.drops(1, rollOf(self).grip);
+          return rollOf(self).slipped ? 'wet' : null;
         }
         const roll = rollOf(self), foe = markOn(self), skill = clamp(self[N.skill] || 1, 1, 12);
         const lose = harder && foe ? clamp(0.6 - 0.05 * (skill - 5), 0.25, 0.75) : 0;      // 35% for a 10

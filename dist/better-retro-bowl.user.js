@@ -21,11 +21,11 @@
     ['plays', 'NEW PLAYS', 'REAL FORMATIONS LIKE TRIPS, BUNCH, EMPTY AND I FORMATION, WITH NEW ROUTES. TIGHT ENDS AND RECEIVERS CAN LINE UP IN THE BACKFIELD. TAP ANYONE WITH A BLUE ROUTE TO HAND OFF. ON THESE PLAYS HE RUNS HIS ROUTE UNTIL YOU STEER.'],
     ['myPlays', 'MY PLAYS', 'DRAW UP TO 3 PLAYS OF YOUR OWN IN THE PLAYBOOK AND CALL EACH ONE ONCE PER GAME, BEFORE THE SNAP. PLAY 1 NEEDS A 4 STAR OFFENSIVE COORDINATOR, PLAY 2 A 4 STAR QB, PLAY 3 BOTH AT 5 STARS.'],
     ['legend', 'LEGEND', 'ADDS A LEVEL PAST EXTREME. TURN THIS ON, THEN PICK LEGEND ON THE DIFFICULTY BUTTON. A FASTER, TIGHTER DEFENSE THAT LEARNS: IT DOUBLES YOUR FAVORITE TARGET, JUMPS THE RUN IF YOU RUN A LOT AND CHASES A QB WHO LEAVES THE POCKET.'],
-    ['weather', 'ACCURATE\nWEATHER', 'MORE GAMES WITH WEATHER, BY CITY AND SEASON. RAIN: SHORTER, WILDER THROWS, MANY DROPS. SNOW: BOTH TEAMS SLOW DOWN AND TIRE, SHORTER THROWS, SOME DROPS. WIND PUSHES THROWS THE WAY THE ARROW POINTS. HURTS THE OTHER OFFENSE TOO. STARTS NEXT GAME.'],
+    ['weather', 'ACCURATE\nWEATHER', 'MORE GAMES WITH WEATHER, BY CITY AND SEASON. RAIN: SHORTER, WILDER THROWS, A FEW DROPS, MISSED TACKLES AND DROPPED INTERCEPTIONS. SNOW: BOTH TEAMS SLOW DOWN AND TIRE, AND THE SAME AS RAIN BUT LESS. WIND PUSHES THROWS THE WAY THE ARROW POINTS. HURTS THE OTHER OFFENSE TOO. STARTS NEXT GAME.'],
     ['badges', 'BADGES', 'A 5 STAR PLAYER ON OFFENSE, OR A KICKER, WEARS 1 OF 3 BADGES, AND 2 AT 6 STARS. CHANGE THEM ANY TIME ON HIS PAGE. WITH A TALENT SPOTTER ON OFFENSE, 5 STAR POTENTIAL BECOMES 6 WHILE HE IS YOUR COACH, WITH RATINGS UP TO 12.'],
     ['bonus', 'BONUS', 'HARDER GAMES PAY MORE: DOUBLE ON EXTREME, TRIPLE ON LEGEND. CC IS THE COACHING CREDITS YOU EARN. XP IS WHAT YOUR PLAYERS AND COORDINATORS LEARN FROM A GAME. PICK ONE OR BOTH.'],
     ['nflOt', 'NFL OT', 'OVERTIME BY THE NFL RULES. CALL THE COIN TOSS. BOTH TEAMS GET THE BALL, EVEN AFTER A TOUCHDOWN. STILL TIED AFTER THAT, THE NEXT SCORE WINS. A SEASON GAME CAN END IN A TIE, A PLAYOFF GAME PLAYS ON.'],
-    ['clutch', 'CLUTCH', 'CLOSE GAMES COME DOWN TO YOU. LATE IN THE 4TH AND IN OVERTIME THE OTHER TEAM IS LESS LIKELY TO PUT IT OUT OF REACH OR RUN OUT THE CLOCK. IF YOU LEAD BY ONE SCORE THEY SCORE MORE, BUT LEAVE YOU TIME. PICK PLAYOFFS, SEASON OR BOTH.'],
+    ['clutch', 'CLUTCH', 'CLOSE GAMES COME DOWN TO YOU. LATE IN THE 4TH AND IN OVERTIME THE OTHER TEAM IS LESS LIKELY TO PUT IT OUT OF REACH OR RUN OUT THE CLOCK. IF YOU LEAD BY ONE SCORE THEY SCORE MORE, BUT LEAVE YOU TIME: 45 SECONDS, 35 ON EXTREME, 30 ON LEGEND. PICK PLAYOFFS, SEASON OR BOTH.'],
   ];
   const REPLAYS = ['OFF', 'DYNAMIC', 'ALL'];
   const REPLAY_INFO = 'WATCH THE PLAY AGAIN. DYNAMIC SHOWS TOUCHDOWNS, TURNOVERS, 2 POINT CONVERSIONS, BIG KICKS AND GAINS OVER 20 YARDS. CLICK TO SKIP. HOLD FOR SLOW MOTION. DRAG LEFT OR RIGHT TO REWIND OR SPEED UP. PRESS FAVORITE TO KEEP IT IN HIGHLIGHTS.';
@@ -1031,7 +1031,7 @@
     drawBadges();
   });
 
-  // RAIN, SNOW or WIND 7 with an arrow the way it blows, coloured by how strong it is. The same number, 0 to 9, the game shows on kicks.
+  // RAIN or SNOW, and how strong the wind is with an arrow the way it blows, coloured by how strong it is. The same number, 0 to 9, the game shows on kicks.
   const WIND_COLORS = [WHITE, '#4be36a', '#ffe14d', '#ff3b30', '#8a0000'];
   const windColor = (n) => WIND_COLORS[n <= 2 ? 0 : n <= 4 ? 1 : n <= 6 ? 2 : n <= 8 ? 3 : 4];
   const skySign = surface(300, 30, 'pointer-events:none;');
@@ -1039,7 +1039,7 @@
   function drawSky(canvas, inMatch) {
     const sky = inMatch && window.__brb.sky ? window.__brb.sky() : null;
     if (sky) {
-      const label = [['', 'RAIN', 'SNOW'][sky.type], sky.wind > 0 ? `WIND ${sky.wind}` : ''].filter(Boolean).join('  ');
+      const label = [['', 'RAIN', 'SNOW'][sky.type], sky.wind > 0 ? String(sky.wind) : ''].filter(Boolean).join('  ');
       if (skyShown !== label + sky.dir) {
         skyShown = label + sky.dir;
         const g = skySign.getContext('2d');
@@ -1059,7 +1059,7 @@
         }
       }
     }
-    place(skySign, canvas, 8, 22, 150, 15, !!sky);
+    place(skySign, canvas, window.__brb.replaying && window.__brb.replaying() ? 52 : 8, 22, 150, 15, !!sky);      // the game's replay mark is in the corner
   }
 
   // The red circle of the DIME badge, on the grass where the pass will come down.
@@ -1226,6 +1226,7 @@
   let pops = [];
   const freePops = [];
   const clearPops = () => { for (const p of pops) { p.node.style.display = 'none'; freePops.push(p.node); } pops = []; };
+  window.__brb.clearSigns = clearPops;
   window.__brb.pop = (words, side, where, badge) => {
     if (pops.length >= POP_LIMIT) { const old = pops.shift(); old.node.style.display = 'none'; freePops.push(old.node); }
     const node = freePops.pop() || surface(10, 38, 'pointer-events:none;'), ours = side === 'ours';
@@ -1333,8 +1334,8 @@
     else if (toss.step === 'won') { if (hit(LEFT)) endToss(false); else if (hit(RIGHT)) endToss(true); }
     else if (toss.step === 'lost' && hit(MIDDLE)) endToss(toss.youKick);
   });
-  // Season highlights. FAVORITE on a replay runs it again from the start and films the game's own canvas meanwhile, so a
-  // highlight is a short video: it looks the same for good, plays without a match, and can be saved as a file.
+  // Season highlights. Every replay is filmed off the game's own canvas from its first frame, and thrown away unless you press
+  // FAVORITE, so saving only waits for the rest of the play. A highlight is a short video: it looks the same for good, plays without a match, and can be saved as a file.
   // They live in the browser's database for this site. localStorage holds about 5 MB, and the career needs that.
   // Two tables with the same ids: clips (what the list shows) and videos, so the list never loads a video.
   const FILM_TYPES = ['video/mp4;codecs=avc1.42E033', 'video/mp4', 'video/webm;codecs=vp8', 'video/webm'];
@@ -1360,10 +1361,11 @@
   // ----- the button on a replay -----
   const favorite = surface(148, 68, 'cursor:pointer;');
   let film = null, keeping = false, favNote = '', favUntil = 0, favShown = null;
-  window.__brb.filming = () => !!film;                // the replay can't be skipped meanwhile
+  const saving = () => !!film && film.wanted;
+  window.__brb.filming = saving;                // the replay can't be skipped meanwhile
   const favoriteUp = () => !!filmType && !practice.active && !!(window.__brb.replaying && window.__brb.replaying());
   function drawFavorite() {                           // a saved replay runs on until NEXT or a tap
-    const label = film || keeping ? 'SAVING' : performance.now() < favUntil ? favNote : window.__brb.replayWaits && window.__brb.replayWaits() ? 'NEXT' : 'FAVORITE';
+    const label = saving() || keeping ? 'SAVING' : performance.now() < favUntil ? favNote : window.__brb.replayWaits && window.__brb.replayWaits() ? 'NEXT' : 'FAVORITE';
     if (label === favShown || !art.fonts.fnt_tecmo) return;
     favShown = label;
     const g = favorite.getContext('2d');
@@ -1371,40 +1373,46 @@
     button(g, [0, 0, 148, 68], label === 'FAVORITE' ? RED : BLUE, label);
   }
   const tell = (note) => { favNote = note; favUntil = performance.now() + 1800; };
-  favorite.addEventListener('click', () => {
-    if (film || keeping || performance.now() < favUntil) return;
-    if (window.__brb.replayWaits()) { window.__brb.endReplay(); return; }
-    let about = null, tracks = [];
-    gateFrames();                                     // for followFilm, which has to see each frame as it is drawn
+  let filmed = false;                                 // this replay has been filmed already
+  function startFilm() {
+    filmed = true;
+    let tracks = [];
     try {
-      about = window.__brb.replayAbout();
       const stream = document.querySelector('canvas').captureStream(30), parts = [];
       tracks = stream.getTracks();
       const recorder = new MediaRecorder(stream, { mimeType: filmType, videoBitsPerSecond: 4000000 });
+      const mine = { recorder, picture: '', wanted: null, share: 0, jumped: false, timer: setTimeout(endFilm, FILM_LIMIT) };      // wanted: what happened in it, once you press FAVORITE
       recorder.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
-      recorder.onerror = (e) => { console.warn('[brb] could not film the replay', e.error); endFilm(); };
+      recorder.onerror = (e) => { console.warn('[brb] could not film the replay', e.error); if (film === mine) endFilm(); };
       recorder.onstop = () => {
         tracks.forEach((track) => track.stop());
-        keepClip({ ...about, id: Date.now(), type: filmType.split(';')[0], picture: mine.picture }, new Blob(parts, { type: filmType.split(';')[0] }));
+        if (mine.wanted) keepClip({ ...mine.wanted, id: Date.now(), type: filmType.split(';')[0], picture: mine.picture }, new Blob(parts, { type: filmType.split(';')[0] }));
       };
-      const mine = film = { recorder, picture: '', timer: setTimeout(endFilm, FILM_LIMIT) };
-      window.__brb.rewindReplay();
       recorder.start();
+      film = mine;
     } catch (e) {
       console.warn('[brb] could not film the replay', e);
       tracks.forEach((track) => track.stop());
-      film = null;
-      tell('NOT SAVED');
     }
+  }
+  favorite.addEventListener('click', () => {
+    if (saving() || keeping || performance.now() < favUntil) return;
+    if (window.__brb.replayWaits()) { window.__brb.endReplay(); return; }
+    if (!film || film.jumped) {                       // you dragged it back or ahead: film it again, in one go
+      endFilm();
+      window.__brb.rewindReplay();
+      startFilm();
+    }
+    try { film.wanted = window.__brb.replayAbout(); } catch (e) { console.warn('[brb] could not save the replay', e); endFilm(); tell('NOT SAVED'); }
     drawFavorite();
   });
   function endFilm() {
     if (!film) return;
-    const { recorder, timer } = film;
-    if (!film.picture) snap();
+    const { recorder, timer, wanted } = film;
+    if (wanted && !film.picture) snap();
     clearTimeout(timer);
     film = null;
-    if (recorder.state !== 'inactive') { keeping = true; recorder.stop(); }
+    if (recorder.state !== 'inactive') { keeping = !!wanted; recorder.stop(); }
   }
   window.__brb.replayOver = endFilm;
   // A small picture for the list, late in the play. Only right after the game has drawn: its canvas is empty at any other time.
@@ -1417,8 +1425,15 @@
     film.picture = small.toDataURL('image/jpeg', 0.8);
   }
   function followFilm() {
-    if (film && !favoriteUp()) endFilm();             // you left the match: don't film the menus
-    if (film && !film.picture && window.__brb.replayShare() > 0.8) try { snap(); } catch (e) { film.picture = ' '; }
+    const up = favoriteUp();
+    if (film && !up) endFilm();                       // the replay is over, or you left the match
+    if (!up) { filmed = false; return; }
+    if (!film && !filmed) startFilm();
+    if (!film) return;
+    const share = window.__brb.replayShare();
+    if (share < film.share || share > film.share + 0.15) film.jumped = true;
+    film.share = share;
+    if (!film.picture && share > 0.8) try { snap(); } catch (e) { film.picture = ' '; }
   }
   async function keepClip(clip, video) {
     try {
@@ -2490,7 +2505,7 @@
   // Receivers and tight ends blocking for a run: their line-up numbers, how far away they pick a man (px; before the ball is
   // handed off or thrown too). hold: how long a block is sure to last (ms). push: px per tick he moves his man off the runner's path.
   // The line holds for RUN_HOLD and pushes with RUN_PUSH: keep these below that, and receivers below tight ends.
-  const POS_WR = 4, STALKERS = [8, 9, 10, 11], STALK_RANGE = 280, STALK_EARLY = 150;
+  const POS_WR = 4, STALKERS = [8, 9, 10, 11], STALK_RANGE = 280, STALK_EARLY = 150, NEXT_MAN = 110;      // NEXT_MAN: how far a receiver goes for someone else once his own man is done
   const STALK = { end: { hold: 950, push: 0.3 }, receiver: { hold: 600, push: 0.12 } };
   const BACKWARD = 0.85, SIDEWAYS = 0.92;   // throw power while the QB moves that way
   const ANIM_ENGAGED = 3, ANIM_DOWN = 4;
@@ -2647,7 +2662,7 @@
       return seen.keys();
     }
     let badges = { has: () => false, helped() {} }, legend = { active: () => false, cover() {}, receiver() {}, chase() {}, coverKick() {} };   // until installed below
-    let weather = { long: () => on('longThrow'), arm: () => 1, drops: () => null };
+    let weather = { long: () => on('longThrow'), arm: () => 1, drops: () => null, losesPick: () => null };
     let elapsed = 0, last = 0;   // time since the snap, not counting pauses
 
     // The pull back is measured from where you first pressed and capped at MAX_DRAG, so pulling past the cap left
@@ -2679,6 +2694,7 @@
       elapsed = 0;
       hole = null;
       edges[-1] = edges[1] = null;
+      across.clear();
       defenders.clear();
     }
 
@@ -2843,15 +2859,34 @@
     // and stands still after his first one.
     const claims = new Map();        // defender -> { by, at }: who is on his way to him, so two don't take the same man
     const held = new WeakMap();      // blocker -> { man, since }: the block he is in
-    // The ball carrier they block for: the back, a quarterback who runs, or for a blocking man, whoever has it.
+    // The ball carrier they block for: the back, a quarterback who runs or is handing it off (the handoff takes most of a second), or for a blocking man, whoever has it.
     function carrier(self) {
       const back = runner();
       if (back) return back;
-      const ball = inst(window.global[N.master_ball]), p = ball[N.state] === BALL_CARRIED && ball[N.holder] > 0 ? inst(ball[N.holder]) : null;
+      const ball = inst(window.global[N.master_ball]), p = [BALL_CARRIED, BALL_HANDOFF].includes(ball[N.state]) && ball[N.holder] > 0 ? inst(ball[N.holder]) : null;
       return p && p !== self && p[N.offense] === self[N.offense] && (p[N.position] === POS_QB || self[N.position] === POS_BLOCKER) ? p : null;
     }
     const isEnd = (self) => self[N.inum] === 8 || self[N.inum] === 10;
     const canStalk = (self) => STALKERS.includes(self[N.inum]) && !self.brbLead && !sevenOnSeven() && [POS_TE, POS_WR, POS_BLOCKER].includes(self[N.position]);
+    // The man across from someone split out wide, by where the two line up: a corner, safety or linebacker, never a lineman.
+    // Picked once a play. When two receivers are near the same one, he goes to the closer.
+    const across = new Map();        // blocker -> his man this play
+    const split = new Map();         // everyone split out -> when he last moved
+    function manAcross(self) {
+      const now = performance.now(), had = across.get(self);
+      if (had) return had;
+      const cost = (p, d) => Math.abs(p[N.my_route_starty] - d.y) + Math.abs(p.x - d.x) * 0.3;
+      const taken = [...across.values()], waiting = [...split].filter(([p, at]) => now - at < 100 && !across.has(p)).map(([p]) => p);
+      let man = null, best = STALK_RANGE;
+      for (const d of tacklers()) {
+        const far = cost(self, d);
+        if (far >= best || Number(d[N.position]) === POS_LINE_RUSHER || taken.includes(d) || waiting.some((p) => p !== self && cost(p, d) < far)) continue;
+        man = d;
+        best = far;
+      }
+      if (man) across.set(self, man);
+      return man;
+    }
     function stalk(self, ballman, reachOut = STALK_RANGE) {
       const f = field(), now = performance.now(), past = (d) => f.depthOf(d) > f.depthOf(ballman) + 5;
       self[N.my_route] = NO_ROUTE;
@@ -2868,19 +2903,24 @@
       }
       brace(self, false);
       if (!CAN_MOVE.includes(self[N.anim])) return true;
-      let man = null, best = Infinity;
-      for (const d of tacklers()) {
+      const wide = isWide(self), mine = wide ? manAcross(self) : null;
+      const open = (d) => !(d[N.tackling] > 0) && CAN_MOVE.includes(d[N.anim]) && !past(d);
+      let man = mine && open(mine) ? mine : null, best = Infinity;
+      if (!man) for (const d of tacklers()) {
+        if (wide ? Number(d[N.position]) === POS_LINE_RUSHER : [...across.values()].includes(d)) continue;      // the line is not a receiver's job
         const claim = claims.get(d);
-        if (d[N.tackling] > 0 || !CAN_MOVE.includes(d[N.anim]) || past(d) || (claim && claim.by !== self && now - claim.at < 120)) continue;
+        if (!open(d) || (claim && claim.by !== self && now - claim.at < 120)) continue;
         const far = Math.hypot(d.x - self.x, d.y - self.y);
-        if (far > reachOut) continue;
+        if (far > (wide ? NEXT_MAN : reachOut)) continue;
         const cost = far + Math.hypot(d.x - ballman.x, d.y - ballman.y) * 0.4 - (claim && claim.by === self ? 25 : 0);      // he keeps the man he picked
         if (cost < best) { man = d; best = cost; }
       }
       if (!man) return false;
       claims.set(man, { by: self, at: now });
-      // Get between him and the runner, where he is about to be.
-      const ahead = Math.min(Math.hypot(man.x - self.x, man.y - self.y) / 5, 14);
+      // Get between him and the runner, where the two of them can meet.
+      const pace = Math.max(1, Math.hypot(self[N.hspeed], self[N.vspeed]), Math.hypot(man[N.hspeed], man[N.vspeed]) * 0.95);
+      let ahead = 0;
+      for (let i = 0; i < 4; i++) ahead = Math.min(45, Math.hypot(man.x + man[N.hspeed] * ahead - self.x, man.y + man[N.vspeed] * ahead - self.y) / pace);
       const mx = man.x + man[N.hspeed] * ahead, my = man.y + man[N.vspeed] * ahead, dx = ballman.x - mx, dy = ballman.y - my, d = Math.hypot(dx, dy) || 1;
       const lead = Math.min(8, d / 2) / d;
       run(self, { x: mx + dx * lead, y: my + dy * lead }, 1);
@@ -3155,6 +3195,7 @@
       if (self[N.position] === POS_RB && !runner()) notePath(self);
       const inLine = self[N.position] === POS_BLOCKER && SLOTS[self[N.inum]] && !isWide(self);
       if (on('runBlock') && canStalk(self) && (!inLine || runner())) {
+        if (isWide(self)) split.set(self, performance.now());
         const ballman = carrier(self);
         if (ballman) {
           if (!stalk(self, ballman)) run(self, { x: self.x + inst(controllerId)[N.drivedir] * 40, y: self.y }, 0.7);
@@ -3291,7 +3332,7 @@
     installWeatherLooks(N, hooks, badges);
     installCheats(N, hooks, team, badges.six);
     installBonuses(N, hooks, team, legend);
-    installClutch(N, hooks);
+    installClutch(N, hooks, legend);
     installOvertime(N, hooks);
     installExit(hooks);
     installReceiverRushing(N, hooks, team);
@@ -3882,10 +3923,14 @@
             if (hooks.mine(man) && man[N.balldist] < (badges.has(man, 'moss') ? MOSS_REACH : NORMAL_REACH) && Math.hypot(man.x - self.x, man.y - self.y) < AT_THE_BALL && wins(man)) return 'his';
           }
         }
-        if (self[N.offense] === false && harder) return rollOf(self).luck < KNOCKED_DOWN ? 'defended' : null;
+        if (self[N.offense] === false) {
+          if (harder && rollOf(self).luck < KNOCKED_DOWN) return 'defended';
+          rollOf(self).slipped = weather.losesPick(rollOf(self).grip);
+          return rollOf(self).slipped ? 'wet' : null;
+        }
         if (!hooks.mine(self)) {                                  // a receiver who isn't on your roster can only drop a wet ball
-          if (self[N.offense] !== false) rollOf(self).slipped = weather.drops(1, rollOf(self).grip);
-          return self[N.offense] !== false && rollOf(self).slipped ? 'wet' : null;
+          rollOf(self).slipped = weather.drops(1, rollOf(self).grip);
+          return rollOf(self).slipped ? 'wet' : null;
         }
         const roll = rollOf(self), foe = markOn(self), skill = clamp(self[N.skill] || 1, 1, 12);
         const lose = harder && foe ? clamp(0.6 - 0.05 * (skill - 5), 0.25, 0.75) : 0;      // 35% for a 10
@@ -4236,28 +4281,33 @@
   }
 
   // WEATHER: more games with rain, snow or wind, decided by the city and the week as the game does, and it matters more.
-  // Rain: LONG PASS stops helping (with it off throws are even shorter), passes miss a little, many drops.
-  // Snow: both teams are slower and tire fast, throws are a bit shorter and miss a little less, some drops.
+  // Rain: LONG PASS stops helping (with it off throws are even shorter), passes miss a little, a few drops. It is slippery for
+  // the defense too: interceptions get dropped and tacklers slide off the ball carrier.
+  // Snow: both teams are slower and tire fast, and the rest is like rain but less.
   // Wind: high throws drift, and the aiming dots show it.
   // The other team's drives suffer too (28-legend.js).
   const RAIN = 1, SNOW = 2, WINDY_DAY = 0.12;
   const ARM = { rain: 0.9, snow: 0.92 };      // throw power. 0.9 is about 17% less distance. rain: only with LONG PASS off
-  const MISS = { [RAIN]: 1, [SNOW]: 0.5 };    // how far off passes are, times MISS_BY
+  const MISS = { [RAIN]: 0.6, [SNOW]: 0.35 };    // how far off passes are, times MISS_BY
   const MISS_BY = [4.5, 0.2], SHORT = 0.04;   // degrees at accuracy 0, less per point of accuracy. And how much too short or long
   const SNOW_SPEED = 0.85;
   const WINDED = 12.5;                        // snow: points of stamina the ball carrier loses, so he slows down while he runs
   const TIRED = 0.005;                        // snow: speed everyone loses each quarter, per point of stamina below 12
   const DROPS = { [RAIN]: 1, [SNOW]: 0.5 };   // how many catches are dropped, times dropChance
-  const dropChance = (skill) => clamp(0.28 - 0.016 * skill, 0.09, 0.26);      // 12% for a 10, 20% for a 5
+  const MOST_DROPS = { [RAIN]: 3, [SNOW]: 2 };                                // and never more than this in a game
+  const dropChance = (skill) => clamp(0.23 - 0.01 * skill, 0.11, 0.22);       // 13% for a 10, 18% for a 5: 2 or 3 in a rainy game
+  const LOST_PICKS = { [RAIN]: 0.4, [SNOW]: 0.2 };                            // how many interceptions the defense drops
+  const MISSED = { [RAIN]: 0.2, [SNOW]: 0.1 };                                // how often the first tackler slides off the ball carrier
+  const LOOSE_TIME = 450;                     // ms he then can't be brought down
   // How far the wind moves a pass each tick, in px: more the higher it is (ALOFT per px), but a low one feels it too (LOW).
   // BREEZE is what any wind does, GUST what each point adds. Sideways on a 55 yard throw: about 3 yards in a wind of 1, 5 in a
   // wind of 5. On a 27 yard throw: about 0.7 and 1.3, and 2 in the worst wind (9).
   const BREEZE = 0.0016, GUST = 0.0004, LOW = 95, ALOFT = 0.6;
-  const BLOWN = 22, SLIPPED = 1.6;     // px the wind moved a pass, and degrees it slipped, before a sign says so
+  const SLIPPED = 1.6;                 // degrees a pass slipped before a sign says so
   function installWeather(N, hooks, team, badges) {
     const practice = window.__brb && window.__brb.practice;
     const say = (words, spot) => { const mod = window.__brb; if (mod && mod.pop) mod.pop(words, 'them', () => spot); };
-    let blown = { x: 0, y: 0 };                // how far the wind has moved this pass
+    let dropped = { match: null, count: 0 };   // your receivers' drops this game
     let accuracy = 1, flying = false;           // your quarterback's, and is a pass in the air
     const kind = () => { const sky = on('weather') && !practice.active && hooks.weather(); return sky ? Number(sky[N.type]) : 0; };     // practice is always dry
     const create = hooks.create && window[hooks.create];
@@ -4294,10 +4344,9 @@
         const skill = clamp(accuracy, 1, 12);
         const off = luck() * 1.5 * much * (MISS_BY[0] - MISS_BY[1] * skill);
         ball[N.direc] += off;
-        if (Math.abs(off) > SLIPPED) say(kind() === SNOW ? 'ICY GRIP' : 'SLIPPED', { x: ball.x, y: ball.y });
+        if (Math.abs(off) > SLIPPED) say('BAD GRIP: OFF TARGET', { x: ball.x, y: ball.y });
         ball[N.velocity] *= 1 + luck() * much * SHORT;
       }
-      if (thrown && !flying) blown = { x: 0, y: 0 };
       flying = thrown;
     }
     const fly = hooks.fly && window[hooks.fly];
@@ -4315,21 +4364,42 @@
         const push = (BREEZE + GUST * wind) * (LOW + ALOFT * ball[N.height]), angle = sky[N.wind_dir] * Math.PI / 4;
         ball.x += Math.cos(angle) * push;
         ball.y -= Math.sin(angle) * push;
-        if (!arguments[2]) {
-          const was = Math.hypot(blown.x, blown.y);
-          blown.x += Math.cos(angle) * push;
-          blown.y -= Math.sin(angle) * push;
-          if (was < BLOWN && Math.hypot(blown.x, blown.y) >= BLOWN) say('WIND', ball);      // it follows the ball
-        }
       }
       return result;
     };
-    // For the sign at the top of the screen before the snap.
+    // A wet or icy ball carrier: the first man to hit him can slide off and go down instead.
+    const setAnim = hooks.setAnim && window[hooks.setAnim];
+    let loose = { man: null, until: 0 };
+    if (setAnim) window[hooks.setAnim] = function (self, other, anim) {
+      const slid = anim === ANIM_DOWN && self && hooks.safe(() => {
+        const ball = hooks.ball();
+        if (!ball || ball[N.state] !== BALL_CARRIED || ball[N.holder] !== self.id) return false;
+        if (loose.man === self && performance.now() < loose.until) return true;
+        const chance = MISSED[kind()];
+        if (!chance || !self.brbPlay || self.brbPlay.slick) return false;
+        const near = other && other !== self ? other : self[N.nearest_opp] > 0 ? hooks.inst(self[N.nearest_opp]) : null;
+        if (!near || (near[N.offense] !== false) === (self[N.offense] !== false) || Math.hypot(near.x - self.x, near.y - self.y) > 40) return false;
+        self.brbPlay.slick = true;                                   // one roll a play
+        if (Math.random() >= chance) return false;
+        loose = { man: self, until: performance.now() + LOOSE_TIME };
+        if (window.__brb && window.__brb.pop) window.__brb.pop('SLIPPERY: MISSED TACKLE', 'them', () => ({ x: near.x, y: near.y }));
+        near[N.tackling] = -4;
+        setAnim(near, self, ANIM_DOWN);
+        return true;
+      }, false);
+      if (!slid) return setAnim.apply(this, arguments);
+      self[N.tackling] = -4;                                         // nobody
+      self[N.tacklecount] = 0;
+      if (self[N.anim] === ANIM_ENGAGED) setAnim(self, self, 0);
+      return undefined;
+    };
+    // For the sign at the top of the screen before the snap, and during a replay.
     if (window.__brb) window.__brb.sky = () => {
       if (!on('weather') || practice.active) return null;
       try {
         const sky = hooks.weather(), match = hooks.match();
-        if (!sky || !match || match[N.kicking] || match[N.down] >= 99 || hooks.ball()[N.state] > 2) return null;
+        if (!sky || !match) return null;
+        if (!(window.__brb.replaying && window.__brb.replaying()) && (match[N.kicking] || match[N.down] >= 99 || hooks.ball()[N.state] > 2)) return null;
         return { type: Number(sky[N.type]), wind: Number(sky[N.wind]), dir: Number(sky[N.wind_dir]) };
       } catch (e) { return null; }
     };
@@ -4338,7 +4408,15 @@
       long: () => on('longThrow') && safeKind() !== RAIN,                    // does LONG PASS help right now?
       arm: () => { const now = safeKind(); return now === SNOW ? ARM.snow : now === RAIN && !on('longThrow') ? ARM.rain : 1; },
       // Does he drop this one? luck: his roll for this throw, 0 to 1.
-      drops: (skill, luck) => { const now = kind(); return luck < dropChance(skill) * (DROPS[now] || 0) ? (now === SNOW ? 'COLD HANDS' : 'WET BALL') : null; },
+      drops: (skill, luck) => {
+        const now = kind(), match = hooks.match();
+        if (dropped.match !== match) dropped = { match, count: 0 };
+        if (!(luck < dropChance(skill) * (DROPS[now] || 0)) || dropped.count >= MOST_DROPS[now]) return null;
+        dropped.count++;
+        return now === SNOW ? 'COLD HANDS' : 'WET BALL';
+      },
+      // Does the defender drop an interception?
+      losesPick: (luck) => { const now = kind(); return luck < (LOST_PICKS[now] || 0) ? (now === SNOW ? 'COLD HANDS' : 'WET BALL') : null; },
     };
   }
   // Practice: a normal match that is never saved. The clock is held, and each of your plays is set
@@ -5350,7 +5428,7 @@
     };
   }
 
-  // What the weather does to a play, shown on the field: streaks blowing past the ball in the wind, a wet ball that drips,
+  // What the weather does to a play, shown on the field and in replays: streaks blowing over the field and past the ball in the wind, a wet ball that drips,
   // a frosted one that sheds flakes, a splash or a puff where it lands, and snow kicked up by anyone who runs.
   const DROP = 0xffd08a, FLAKE = 0xffffff;         // blue, green, red
   const SPLASH_TIME = 380;                          // ms
@@ -5358,12 +5436,25 @@
     const mod = window.__brb, S = mod && mod.sprites && mod.sprites(), practice = mod && mod.practice;
     if (!S) { console.warn('[brb] sprites not found: weather only shows as signs'); return; }
     const draw = window[S.draw];
-    let splash = null, wasUp = false;
+    let splash = null, wasUp = false, blownAt = 0;
+    const inReplay = () => !!(mod.replaying && mod.replaying());
+    // Short streaks crossing the whole screen, more and faster in a stronger wind. Drawn once a frame, with the first player.
+    function wind(self, sky, now) {
+      const view = mod.view, force = Number(sky[N.wind]);
+      if (now - blownAt < 8 || !(force > 0) || !view) return;
+      blownAt = now;
+      const angle = Number(sky[N.wind_dir]) * Math.PI / 4, dx = Math.cos(angle), dy = -Math.sin(angle), wrap = (v) => ((v % 1) + 1) % 1;
+      for (let i = 0; i < 4 + force; i++) {
+        const gone = now / 1000 * (90 + force * 40) * (0.8 + (i % 4) * 0.15);          // px so far
+        const x = view.x + wrap(i * 0.618 + gone * dx / (view.w + 60)) * (view.w + 60) - 30, y = view.y + wrap(i * 0.381 + 0.13 + gone * dy / (view.h + 60)) * (view.h + 60) - 30;
+        for (let n = 0; n < 3 + force; n++) S.fill(self, x - dx * n * 3, y - dy * n * 3 + Math.sin((gone + n * 6 + i * 50) / 45) * 3, 2, 2, n < 2 + force / 2 ? 0xffffff : 0xc8e6c8, 1);
+      }
+    }
     const share = (now, time, i, of) => (now / time + i / of) % 1;       // where one bit is on its way, 0 to 1
     const dot = (self, x, y, size, colour, alpha) => S.fill(self, x - size / 2, y - size / 2, size, size, colour, alpha);
     function onBall(ball, sky, x, y, now) {
-      const type = Number(sky[N.type]), wind = Number(sky[N.wind]), flying = ball[N.state] === 3 && ball[N.height] > 1;
-      if (wasUp && !flying && type && !(ball[N.holder] > 0)) splash = { x: ball.x, y: ball.y, at: now };
+      const type = Number(sky[N.type]), wind = Number(sky[N.wind]), flying = (inReplay() ? mod.replayedBall() === 'flying' : ball[N.state] === 3) && ball[N.height] > 1;
+      if (wasUp && !flying && type && !(inReplay() ? mod.replayedBall() === 'held' : ball[N.holder] > 0)) splash = { x: ball.x, y: ball.y, at: now };
       wasUp = flying;
       if (splash) {
         const t = (now - splash.at) / SPLASH_TIME;
@@ -5388,10 +5479,17 @@
     }
     // Solid bits that shrink: the game may be in the middle of colouring his shirt, which can't draw anything see-through.
     function atHisFeet(p, sprite, x, y, sy, now) {
-      const speed = Math.hypot(p[N.hspeed], p[N.vspeed]);
-      if (!(speed > 0.9) || now - (p.brbSnowAt || 0) < 8) return;
+      let vx = p[N.hspeed], vy = p[N.vspeed];
+      if (inReplay()) {                                        // there he is only moved from spot to spot
+        const was = p.brbWas || p;
+        if (now - (p.brbSnowAt || 0) < 8) return;
+        [vx, vy] = [p.x - was.x, p.y - was.y];
+        p.brbWas = { x: p.x, y: p.y };
+      }
+      const speed = Math.hypot(vx, vy);
+      if (!(speed > (inReplay() ? 0.4 : 0.9)) || now - (p.brbSnowAt || 0) < 8) return;
       p.brbSnowAt = now;
-      const back = -p[N.hspeed] / speed, floor = y + S.feet(sprite) * Math.abs(sy) - 2, id = Number(p.id) || 0;
+      const back = -vx / speed, floor = y + S.feet(sprite) * Math.abs(sy) - 2, id = Number(p.id) || 0;
       for (let i = 0; i < 3; i++) {
         const t = share(now + id * 97, 360, i, 3), size = t < 0.5 ? 3 : 2;
         S.fill(p, x + back * (4 + t * 14) + ((id + i * 5) % 7 - 3), floor - Math.sin(t * Math.PI) * 7, size, size, FLAKE, 1);
@@ -5401,6 +5499,7 @@
       const sky = self && on('weather') && !practice.active && hooks.safe(() => hooks.weather(), null);
       if (!sky) return draw.apply(this, arguments);
       const now = performance.now();
+      if (self[N.anim] >= 0 && sprite === self[N.sprite_index] && !hooks.match()[N.kicking]) hooks.safe(() => wind(self, sky, now));
       if (Number(sky[N.type]) === 2 && self[N.anim] >= 0 && self[N.anim] !== 4 && sprite === self[N.sprite_index]) hooks.safe(() => atHisFeet(self, sprite, x, y, sy, now));
       const result = draw.apply(this, arguments);
       if (alpha === 1 && sx === 2 && self[N.dragdist] !== undefined) hooks.safe(() => { if (self === hooks.ball() && !hooks.match()[N.kicking]) onBall(self, sky, x, y, now); });
@@ -5458,14 +5557,16 @@
   //   hold   behind or tied: they don't score out of reach, and don't run out the clock
   //   push   ahead by one score: they keep moving, as long as you would have time to answer
   // A drive that isn't picked goes the game's own way, so a stop or a dagger can still happen.
+  // Any drive leaves you TIME_TO_ANSWER if you were tied or ahead, and if there was that much when they got the ball.
   const CLUTCH_PLAYOFFS = 1, CLUTCH_SEASON = 2;                  // the setting: these, or 3 for both
   const LATE = 120;                                              // seconds left in the 4th quarter
   const HOLD_ODDS = { behind: 0.7, ahead: 0.45, overtime: 0.55 }, PUSH_ODDS = 0.4;
-  const ONE_SCORE = 8, NEED_KICK = 25, NEED_TOUCHDOWN = 40, KEEP_BALL = 45;   // seconds you need to answer with, and to get the ball back with
+  const ONE_SCORE = 8;
+  const TIME_TO_ANSWER = { legend: 30, extreme: 35, other: 45 };  // seconds left for you, by difficulty
   const KICK = 6, QUICK_STOP = 6;                                // the step before a field goal, and seconds a stop takes
   const NO_DEFENDER = -4, FIELD_END = 50;
 
-  function installClutch(N, hooks) {
+  function installClutch(N, hooks, legend) {
     const names = ['quarter', 'minutes', 'seconds', 'time_subtract', 'team_score', 'drives', 'week', 'last_week_regular', 'comm_defender', 'had_ot_possession', 'scrimmage'];
     const lost = names.filter((name) => typeof N[name] !== 'string');
     const original = hooks.drive && window[hooks.drive];
@@ -5475,6 +5576,7 @@
     const theirs = (match) => Number(match[N.possession]) !== Number(match[N.human_team]);
     const lead = (match) => { const me = Number(match[N.human_team]), s = match[N.team_score]; return Number(s[me]) - Number(s[1 - me]); };
     const left = (match) => Number(match[N.minutes]) * 60 + Number(match[N.seconds]) - Number(match[N.time_subtract] || 0);
+    const needed = () => TIME_TO_ANSWER[legend.active() ? 'legend' : Number(hooks.game()[N.op_difficulty]) === EXTREME ? 'extreme' : 'other'];
     function wanted() {
       const setting = window.__brb && window.__brb.clutch ? window.__brb.clutch() : 0, game = hooks.game();
       const practice = window.__brb && window.__brb.practice;
@@ -5500,14 +5602,14 @@
       // The game's own overtime: a touchdown wins a season game at once.
       if (Number(match[N.quarter]) >= 5 && points > 3 && !on('nflOt') && Number(hooks.game()[N.week]) <= Number(hooks.game()[N.last_week_regular])) return false;
       if (Number(match[N.quarter]) >= 5) return !match[N.had_ot_possession] || !Number(match[N.had_ot_possession][Number(match[N.human_team])]);
-      return after >= -ONE_SCORE && left(match) >= (after >= -3 ? NEED_KICK : NEED_TOUCHDOWN);
+      return after >= -ONE_SCORE && left(match) >= needed();
     }
     const giveUp = (match) => { match[N.comm_defender] = NO_DEFENDER; match[N.comm_stage] = LOST_IT; };     // a fumble, a sack or a pick
     function bend(match, now, spot, clock) {
       const end = Number(match[N.comm_stage]), reached = spot + Number(match[N.comm_gain]);
       const gained = [NEW_SPOT, SCORED, ...BEAT_A_DEFENDER].includes(end), touchdown = end === SCORED || (gained && reached >= FIELD_END);
       if (gained && now.hold) {
-        const bleeding = Number(match[N.quarter]) === 4 && lead(match) < 0 && left(match) < KEEP_BALL;       // you'd never see the ball again
+        const bleeding = Number(match[N.quarter]) === 4 && lead(match) < 0 && left(match) < needed();       // you'd never see the ball again
         if (touchdown ? answerable(match, 7) : !bleeding) return;
         match[N.scrimmage] = spot;
         match[N.time_subtract] = Math.min(Number(match[N.time_subtract] || 0), clock + QUICK_STOP);
@@ -5522,7 +5624,15 @@
         match[N.comm_stage] = score ? SCORED : NEW_SPOT;
       }
     }
+    // While you are tied or ahead their plays can't take the clock below what you need to answer a score. Neither can a score
+    // that leaves you behind by one. (The clock runs down between their plays, so it has to be kept up as they go.)
+    function leaveTime(match, clock) {
+      if (Number(match[N.quarter]) !== 4 || !planFor(match)) return;
+      const step = Number(match[N.comm_stage]), short = Math.min(needed(), clock) - left(match), after = lead(match) - (step === SCORED ? 7 : step === KICK ? 3 : 0);
+      if (short > 0 && (lead(match) >= 0 || (step === SCORED && after >= -ONE_SCORE))) match[N.time_subtract] = Math.max(0, Number(match[N.time_subtract] || 0) - short);
+    }
     window[hooks.drive] = function (match) {
+      const clock = left(match);
       const before = hooks.safe(() => {
         const now = planFor(match), step = Number(match[N.comm_stage]);
         if (now && now.hold && step === KICK && !answerable(match, 3)) giveUp(match);
@@ -5530,6 +5640,7 @@
       }, null);
       const result = original.apply(this, arguments);
       if (before) hooks.safe(() => { if (theirs(match)) bend(match, before.now, before.spot, before.clock); });
+      hooks.safe(() => { if (theirs(match)) leaveTime(match, clock); });
       return result;
     };
     if (window.__brb) window.__brb.clutchPlan = () => plan;
@@ -5914,12 +6025,17 @@
     const on = as(false, start), off = window[start], shown = as(false, show), rec = as(false, record), over = as(true, end);
     const skipShow = window[show], skipRecord = window[record];
     // The mod draws the QB's running legs itself, so record him the way he looks, with his throwing arm on the side.
-    const ARM = 'brbArm', REACH = 'brbReach', arms = new Map(), reaches = new Map();
+    const ARM = 'brbArm', REACH = 'brbReach', FLYING = 'brbFlying', SIGNS = 'brbSigns', arms = new Map(), reaches = new Map();
     let recorded = 0, ending = false, why = 0, waiting = false;    // waiting: a highlight was just saved, so play on until a tap
     const finish = () => { const match = inst(controllerId); window[end](match, match); };
     window[record] = function (self) {
       if (!mode()) return skipRecord.apply(this, arguments);
       recorded++;
+      if (self === inst(world[N.master_ball])) {               // what the weather draws on the ball, and the signs that came up
+        const result = rec.apply(this, arguments), frame = window[list](self[N.my_replay], window[count](self[N.my_replay]) - 1);
+        if (frame) { frame[FLYING] = Number(self[N.state]) === 3 ? 'flying' : self[N.holder] > 0 ? 'held' : ''; if (signs.length) frame[SIGNS] = signs.splice(0); }
+        return result;
+      }
       const mod = window.__brb, pose = mod.poseOf && mod.poseOf(self), reach = mod.reachOf && mod.reachOf(self);
       if (!pose && !reach) return rec.apply(this, arguments);
       const result = pose ? mod.posed(self, pose, () => rec.apply(this, arguments)) : rec.apply(this, arguments);
@@ -5928,6 +6044,17 @@
       if (frame && reach) frame[REACH] = reach;              // a one handed catch
       return result;
     };
+    // Signs over players come back at the same moment of the replay. Dragging back shows them again.
+    const pop = window.__brb && window.__brb.pop;
+    let signs = [], seen = -1, ballIs = '';
+    if (pop) window.__brb.pop = (...sign) => { if (mode() && !playing()) signs.push(sign); return pop(...sign); };
+    function followBall(ball, frame) {
+      const at = Math.trunc(world[N.replay_frame]);
+      ballIs = (frame && frame[FLYING]) || '';
+      if (at < seen) seen = at - 1;
+      for (let i = seen + 1; pop && i <= at; i++) { const f = window[list](ball[N.my_replay], i); if (f && f[SIGNS]) f[SIGNS].forEach((sign) => pop(...sign)); }
+      seen = at;
+    }
     window[show] = function (self) {
       if (!mode() && !playing()) return skipShow.apply(this, arguments);
       // The game plays it over and over until you tap, which looks like a freeze. Once is enough.
@@ -5952,11 +6079,13 @@
         const result = shown.apply(this, arguments);
         const frame = window[count](self[N.my_replay]) > 0 && window[list](self[N.my_replay], world[N.replay_frame]);
         arms.set(self, frame && frame[ARM]);
+        if (self === inst(world[N.master_ball])) followBall(self, frame);
         return result;
       } finally { window[list] = get; }
     };
     const playing = () => { try { return Number(inst(controllerId)[N.state]) === REPLAYING; } catch (e) { return false; } };
     if (window.__brb) window.__brb.replaying = () => (playing() ? arms : null);
+    if (window.__brb) window.__brb.replayedBall = () => ballIs;
     if (window.__brb) window.__brb.replayedReach = (self) => reaches.get(self);
     window[end] = function () {                    // it sets up the next play, which should see a browser again
       const mod = window.__brb;
@@ -5977,6 +6106,9 @@
       recorded = 0;
       waiting = false;
       arms.clear();
+      signs = [];
+      seen = -1;
+      if (play && window.__brb && window.__brb.clearSigns) window.__brb.clearSigns();      // the ones still up belong to the end of the play
       reaches.clear();
       if (!play) return off.apply(this, arguments);
       why = Number(reason);

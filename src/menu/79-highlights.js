@@ -1,5 +1,5 @@
-  // Season highlights. FAVORITE on a replay runs it again from the start and films the game's own canvas meanwhile, so a
-  // highlight is a short video: it looks the same for good, plays without a match, and can be saved as a file.
+  // Season highlights. Every replay is filmed off the game's own canvas from its first frame, and thrown away unless you press
+  // FAVORITE, so saving only waits for the rest of the play. A highlight is a short video: it looks the same for good, plays without a match, and can be saved as a file.
   // They live in the browser's database for this site. localStorage holds about 5 MB, and the career needs that.
   // Two tables with the same ids: clips (what the list shows) and videos, so the list never loads a video.
   const FILM_TYPES = ['video/mp4;codecs=avc1.42E033', 'video/mp4', 'video/webm;codecs=vp8', 'video/webm'];
@@ -25,10 +25,11 @@
   // ----- the button on a replay -----
   const favorite = surface(148, 68, 'cursor:pointer;');
   let film = null, keeping = false, favNote = '', favUntil = 0, favShown = null;
-  window.__brb.filming = () => !!film;                // the replay can't be skipped meanwhile
+  const saving = () => !!film && film.wanted;
+  window.__brb.filming = saving;                // the replay can't be skipped meanwhile
   const favoriteUp = () => !!filmType && !practice.active && !!(window.__brb.replaying && window.__brb.replaying());
   function drawFavorite() {                           // a saved replay runs on until NEXT or a tap
-    const label = film || keeping ? 'SAVING' : performance.now() < favUntil ? favNote : window.__brb.replayWaits && window.__brb.replayWaits() ? 'NEXT' : 'FAVORITE';
+    const label = saving() || keeping ? 'SAVING' : performance.now() < favUntil ? favNote : window.__brb.replayWaits && window.__brb.replayWaits() ? 'NEXT' : 'FAVORITE';
     if (label === favShown || !art.fonts.fnt_tecmo) return;
     favShown = label;
     const g = favorite.getContext('2d');
@@ -36,40 +37,46 @@
     button(g, [0, 0, 148, 68], label === 'FAVORITE' ? RED : BLUE, label);
   }
   const tell = (note) => { favNote = note; favUntil = performance.now() + 1800; };
-  favorite.addEventListener('click', () => {
-    if (film || keeping || performance.now() < favUntil) return;
-    if (window.__brb.replayWaits()) { window.__brb.endReplay(); return; }
-    let about = null, tracks = [];
-    gateFrames();                                     // for followFilm, which has to see each frame as it is drawn
+  let filmed = false;                                 // this replay has been filmed already
+  function startFilm() {
+    filmed = true;
+    let tracks = [];
     try {
-      about = window.__brb.replayAbout();
       const stream = document.querySelector('canvas').captureStream(30), parts = [];
       tracks = stream.getTracks();
       const recorder = new MediaRecorder(stream, { mimeType: filmType, videoBitsPerSecond: 4000000 });
+      const mine = { recorder, picture: '', wanted: null, share: 0, jumped: false, timer: setTimeout(endFilm, FILM_LIMIT) };      // wanted: what happened in it, once you press FAVORITE
       recorder.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
-      recorder.onerror = (e) => { console.warn('[brb] could not film the replay', e.error); endFilm(); };
+      recorder.onerror = (e) => { console.warn('[brb] could not film the replay', e.error); if (film === mine) endFilm(); };
       recorder.onstop = () => {
         tracks.forEach((track) => track.stop());
-        keepClip({ ...about, id: Date.now(), type: filmType.split(';')[0], picture: mine.picture }, new Blob(parts, { type: filmType.split(';')[0] }));
+        if (mine.wanted) keepClip({ ...mine.wanted, id: Date.now(), type: filmType.split(';')[0], picture: mine.picture }, new Blob(parts, { type: filmType.split(';')[0] }));
       };
-      const mine = film = { recorder, picture: '', timer: setTimeout(endFilm, FILM_LIMIT) };
-      window.__brb.rewindReplay();
       recorder.start();
+      film = mine;
     } catch (e) {
       console.warn('[brb] could not film the replay', e);
       tracks.forEach((track) => track.stop());
-      film = null;
-      tell('NOT SAVED');
     }
+  }
+  favorite.addEventListener('click', () => {
+    if (saving() || keeping || performance.now() < favUntil) return;
+    if (window.__brb.replayWaits()) { window.__brb.endReplay(); return; }
+    if (!film || film.jumped) {                       // you dragged it back or ahead: film it again, in one go
+      endFilm();
+      window.__brb.rewindReplay();
+      startFilm();
+    }
+    try { film.wanted = window.__brb.replayAbout(); } catch (e) { console.warn('[brb] could not save the replay', e); endFilm(); tell('NOT SAVED'); }
     drawFavorite();
   });
   function endFilm() {
     if (!film) return;
-    const { recorder, timer } = film;
-    if (!film.picture) snap();
+    const { recorder, timer, wanted } = film;
+    if (wanted && !film.picture) snap();
     clearTimeout(timer);
     film = null;
-    if (recorder.state !== 'inactive') { keeping = true; recorder.stop(); }
+    if (recorder.state !== 'inactive') { keeping = !!wanted; recorder.stop(); }
   }
   window.__brb.replayOver = endFilm;
   // A small picture for the list, late in the play. Only right after the game has drawn: its canvas is empty at any other time.
@@ -82,8 +89,15 @@
     film.picture = small.toDataURL('image/jpeg', 0.8);
   }
   function followFilm() {
-    if (film && !favoriteUp()) endFilm();             // you left the match: don't film the menus
-    if (film && !film.picture && window.__brb.replayShare() > 0.8) try { snap(); } catch (e) { film.picture = ' '; }
+    const up = favoriteUp();
+    if (film && !up) endFilm();                       // the replay is over, or you left the match
+    if (!up) { filmed = false; return; }
+    if (!film && !filmed) startFilm();
+    if (!film) return;
+    const share = window.__brb.replayShare();
+    if (share < film.share || share > film.share + 0.15) film.jumped = true;
+    film.share = share;
+    if (!film.picture && share > 0.8) try { snap(); } catch (e) { film.picture = ' '; }
   }
   async function keepClip(clip, video) {
     try {

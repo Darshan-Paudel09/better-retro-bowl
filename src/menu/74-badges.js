@@ -54,7 +54,7 @@
     drawBadges();
   });
 
-  // RAIN, SNOW or WIND 7 with an arrow the way it blows, coloured by how strong it is. The same number, 0 to 9, the game shows on kicks.
+  // RAIN or SNOW, and how strong the wind is with an arrow the way it blows, coloured by how strong it is. The same number, 0 to 9, the game shows on kicks.
   const WIND_COLORS = [WHITE, '#4be36a', '#ffe14d', '#ff3b30', '#8a0000'];
   const windColor = (n) => WIND_COLORS[n <= 2 ? 0 : n <= 4 ? 1 : n <= 6 ? 2 : n <= 8 ? 3 : 4];
   const skySign = surface(300, 30, 'pointer-events:none;');
@@ -62,7 +62,7 @@
   function drawSky(canvas, inMatch) {
     const sky = inMatch && window.__brb.sky ? window.__brb.sky() : null;
     if (sky) {
-      const label = [['', 'RAIN', 'SNOW'][sky.type], sky.wind > 0 ? `WIND ${sky.wind}` : ''].filter(Boolean).join('  ');
+      const label = [['', 'RAIN', 'SNOW'][sky.type], sky.wind > 0 ? String(sky.wind) : ''].filter(Boolean).join('  ');
       if (skyShown !== label + sky.dir) {
         skyShown = label + sky.dir;
         const g = skySign.getContext('2d');
@@ -82,7 +82,7 @@
         }
       }
     }
-    place(skySign, canvas, 8, 22, 150, 15, !!sky);
+    place(skySign, canvas, window.__brb.replaying && window.__brb.replaying() ? 52 : 8, 22, 150, 15, !!sky);      // the game's replay mark is in the corner
   }
 
   // The red circle of the DIME badge, on the grass where the pass will come down.

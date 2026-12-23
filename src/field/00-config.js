@@ -35,7 +35,7 @@
   // Receivers and tight ends blocking for a run: their line-up numbers, how far away they pick a man (px; before the ball is
   // handed off or thrown too). hold: how long a block is sure to last (ms). push: px per tick he moves his man off the runner's path.
   // The line holds for RUN_HOLD and pushes with RUN_PUSH: keep these below that, and receivers below tight ends.
-  const POS_WR = 4, STALKERS = [8, 9, 10, 11], STALK_RANGE = 280, STALK_EARLY = 150;
+  const POS_WR = 4, STALKERS = [8, 9, 10, 11], STALK_RANGE = 280, STALK_EARLY = 150, NEXT_MAN = 110;      // NEXT_MAN: how far a receiver goes for someone else once his own man is done
   const STALK = { end: { hold: 950, push: 0.3 }, receiver: { hold: 600, push: 0.12 } };
   const BACKWARD = 0.85, SIDEWAYS = 0.92;   // throw power while the QB moves that way
   const ANIM_ENGAGED = 3, ANIM_DOWN = 4;

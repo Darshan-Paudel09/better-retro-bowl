@@ -11,11 +11,11 @@
     ['plays', 'NEW PLAYS', 'REAL FORMATIONS LIKE TRIPS, BUNCH, EMPTY AND I FORMATION, WITH NEW ROUTES. TIGHT ENDS AND RECEIVERS CAN LINE UP IN THE BACKFIELD. TAP ANYONE WITH A BLUE ROUTE TO HAND OFF. ON THESE PLAYS HE RUNS HIS ROUTE UNTIL YOU STEER.'],
     ['myPlays', 'MY PLAYS', 'DRAW UP TO 3 PLAYS OF YOUR OWN IN THE PLAYBOOK AND CALL EACH ONE ONCE PER GAME, BEFORE THE SNAP. PLAY 1 NEEDS A 4 STAR OFFENSIVE COORDINATOR, PLAY 2 A 4 STAR QB, PLAY 3 BOTH AT 5 STARS.'],
     ['legend', 'LEGEND', 'ADDS A LEVEL PAST EXTREME. TURN THIS ON, THEN PICK LEGEND ON THE DIFFICULTY BUTTON. A FASTER, TIGHTER DEFENSE THAT LEARNS: IT DOUBLES YOUR FAVORITE TARGET, JUMPS THE RUN IF YOU RUN A LOT AND CHASES A QB WHO LEAVES THE POCKET.'],
-    ['weather', 'ACCURATE\nWEATHER', 'MORE GAMES WITH WEATHER, BY CITY AND SEASON. RAIN: SHORTER, WILDER THROWS, MANY DROPS. SNOW: BOTH TEAMS SLOW DOWN AND TIRE, SHORTER THROWS, SOME DROPS. WIND PUSHES THROWS THE WAY THE ARROW POINTS. HURTS THE OTHER OFFENSE TOO. STARTS NEXT GAME.'],
+    ['weather', 'ACCURATE\nWEATHER', 'MORE GAMES WITH WEATHER, BY CITY AND SEASON. RAIN: SHORTER, WILDER THROWS, A FEW DROPS, MISSED TACKLES AND DROPPED INTERCEPTIONS. SNOW: BOTH TEAMS SLOW DOWN AND TIRE, AND THE SAME AS RAIN BUT LESS. WIND PUSHES THROWS THE WAY THE ARROW POINTS. HURTS THE OTHER OFFENSE TOO. STARTS NEXT GAME.'],
     ['badges', 'BADGES', 'A 5 STAR PLAYER ON OFFENSE, OR A KICKER, WEARS 1 OF 3 BADGES, AND 2 AT 6 STARS. CHANGE THEM ANY TIME ON HIS PAGE. WITH A TALENT SPOTTER ON OFFENSE, 5 STAR POTENTIAL BECOMES 6 WHILE HE IS YOUR COACH, WITH RATINGS UP TO 12.'],
     ['bonus', 'BONUS', 'HARDER GAMES PAY MORE: DOUBLE ON EXTREME, TRIPLE ON LEGEND. CC IS THE COACHING CREDITS YOU EARN. XP IS WHAT YOUR PLAYERS AND COORDINATORS LEARN FROM A GAME. PICK ONE OR BOTH.'],
     ['nflOt', 'NFL OT', 'OVERTIME BY THE NFL RULES. CALL THE COIN TOSS. BOTH TEAMS GET THE BALL, EVEN AFTER A TOUCHDOWN. STILL TIED AFTER THAT, THE NEXT SCORE WINS. A SEASON GAME CAN END IN A TIE, A PLAYOFF GAME PLAYS ON.'],
-    ['clutch', 'CLUTCH', 'CLOSE GAMES COME DOWN TO YOU. LATE IN THE 4TH AND IN OVERTIME THE OTHER TEAM IS LESS LIKELY TO PUT IT OUT OF REACH OR RUN OUT THE CLOCK. IF YOU LEAD BY ONE SCORE THEY SCORE MORE, BUT LEAVE YOU TIME. PICK PLAYOFFS, SEASON OR BOTH.'],
+    ['clutch', 'CLUTCH', 'CLOSE GAMES COME DOWN TO YOU. LATE IN THE 4TH AND IN OVERTIME THE OTHER TEAM IS LESS LIKELY TO PUT IT OUT OF REACH OR RUN OUT THE CLOCK. IF YOU LEAD BY ONE SCORE THEY SCORE MORE, BUT LEAVE YOU TIME: 45 SECONDS, 35 ON EXTREME, 30 ON LEGEND. PICK PLAYOFFS, SEASON OR BOTH.'],
   ];
   const REPLAYS = ['OFF', 'DYNAMIC', 'ALL'];
   const REPLAY_INFO = 'WATCH THE PLAY AGAIN. DYNAMIC SHOWS TOUCHDOWNS, TURNOVERS, 2 POINT CONVERSIONS, BIG KICKS AND GAINS OVER 20 YARDS. CLICK TO SKIP. HOLD FOR SLOW MOTION. DRAG LEFT OR RIGHT TO REWIND OR SPEED UP. PRESS FAVORITE TO KEEP IT IN HIGHLIGHTS.';
@@ -1021,7 +1021,7 @@
     drawBadges();
   });
 
-  // RAIN, SNOW or WIND 7 with an arrow the way it blows, coloured by how strong it is. The same number, 0 to 9, the game shows on kicks.
+  // RAIN or SNOW, and how strong the wind is with an arrow the way it blows, coloured by how strong it is. The same number, 0 to 9, the game shows on kicks.
   const WIND_COLORS = [WHITE, '#4be36a', '#ffe14d', '#ff3b30', '#8a0000'];
   const windColor = (n) => WIND_COLORS[n <= 2 ? 0 : n <= 4 ? 1 : n <= 6 ? 2 : n <= 8 ? 3 : 4];
   const skySign = surface(300, 30, 'pointer-events:none;');
@@ -1029,7 +1029,7 @@
   function drawSky(canvas, inMatch) {
     const sky = inMatch && window.__brb.sky ? window.__brb.sky() : null;
     if (sky) {
-      const label = [['', 'RAIN', 'SNOW'][sky.type], sky.wind > 0 ? `WIND ${sky.wind}` : ''].filter(Boolean).join('  ');
+      const label = [['', 'RAIN', 'SNOW'][sky.type], sky.wind > 0 ? String(sky.wind) : ''].filter(Boolean).join('  ');
       if (skyShown !== label + sky.dir) {
         skyShown = label + sky.dir;
         const g = skySign.getContext('2d');
@@ -1049,7 +1049,7 @@
         }
       }
     }
-    place(skySign, canvas, 8, 22, 150, 15, !!sky);
+    place(skySign, canvas, window.__brb.replaying && window.__brb.replaying() ? 52 : 8, 22, 150, 15, !!sky);      // the game's replay mark is in the corner
   }
 
   // The red circle of the DIME badge, on the grass where the pass will come down.
@@ -1216,6 +1216,7 @@
   let pops = [];
   const freePops = [];
   const clearPops = () => { for (const p of pops) { p.node.style.display = 'none'; freePops.push(p.node); } pops = []; };
+  window.__brb.clearSigns = clearPops;
   window.__brb.pop = (words, side, where, badge) => {
     if (pops.length >= POP_LIMIT) { const old = pops.shift(); old.node.style.display = 'none'; freePops.push(old.node); }
     const node = freePops.pop() || surface(10, 38, 'pointer-events:none;'), ours = side === 'ours';
@@ -1323,8 +1324,8 @@
     else if (toss.step === 'won') { if (hit(LEFT)) endToss(false); else if (hit(RIGHT)) endToss(true); }
     else if (toss.step === 'lost' && hit(MIDDLE)) endToss(toss.youKick);
   });
-  // Season highlights. FAVORITE on a replay runs it again from the start and films the game's own canvas meanwhile, so a
-  // highlight is a short video: it looks the same for good, plays without a match, and can be saved as a file.
+  // Season highlights. Every replay is filmed off the game's own canvas from its first frame, and thrown away unless you press
+  // FAVORITE, so saving only waits for the rest of the play. A highlight is a short video: it looks the same for good, plays without a match, and can be saved as a file.
   // They live in the browser's database for this site. localStorage holds about 5 MB, and the career needs that.
   // Two tables with the same ids: clips (what the list shows) and videos, so the list never loads a video.
   const FILM_TYPES = ['video/mp4;codecs=avc1.42E033', 'video/mp4', 'video/webm;codecs=vp8', 'video/webm'];
@@ -1350,10 +1351,11 @@
   // ----- the button on a replay -----
   const favorite = surface(148, 68, 'cursor:pointer;');
   let film = null, keeping = false, favNote = '', favUntil = 0, favShown = null;
-  window.__brb.filming = () => !!film;                // the replay can't be skipped meanwhile
+  const saving = () => !!film && film.wanted;
+  window.__brb.filming = saving;                // the replay can't be skipped meanwhile
   const favoriteUp = () => !!filmType && !practice.active && !!(window.__brb.replaying && window.__brb.replaying());
   function drawFavorite() {                           // a saved replay runs on until NEXT or a tap
-    const label = film || keeping ? 'SAVING' : performance.now() < favUntil ? favNote : window.__brb.replayWaits && window.__brb.replayWaits() ? 'NEXT' : 'FAVORITE';
+    const label = saving() || keeping ? 'SAVING' : performance.now() < favUntil ? favNote : window.__brb.replayWaits && window.__brb.replayWaits() ? 'NEXT' : 'FAVORITE';
     if (label === favShown || !art.fonts.fnt_tecmo) return;
     favShown = label;
     const g = favorite.getContext('2d');
@@ -1361,40 +1363,46 @@
     button(g, [0, 0, 148, 68], label === 'FAVORITE' ? RED : BLUE, label);
   }
   const tell = (note) => { favNote = note; favUntil = performance.now() + 1800; };
-  favorite.addEventListener('click', () => {
-    if (film || keeping || performance.now() < favUntil) return;
-    if (window.__brb.replayWaits()) { window.__brb.endReplay(); return; }
-    let about = null, tracks = [];
-    gateFrames();                                     // for followFilm, which has to see each frame as it is drawn
+  let filmed = false;                                 // this replay has been filmed already
+  function startFilm() {
+    filmed = true;
+    let tracks = [];
     try {
-      about = window.__brb.replayAbout();
       const stream = document.querySelector('canvas').captureStream(30), parts = [];
       tracks = stream.getTracks();
       const recorder = new MediaRecorder(stream, { mimeType: filmType, videoBitsPerSecond: 4000000 });
+      const mine = { recorder, picture: '', wanted: null, share: 0, jumped: false, timer: setTimeout(endFilm, FILM_LIMIT) };      // wanted: what happened in it, once you press FAVORITE
       recorder.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
-      recorder.onerror = (e) => { console.warn('[brb] could not film the replay', e.error); endFilm(); };
+      recorder.onerror = (e) => { console.warn('[brb] could not film the replay', e.error); if (film === mine) endFilm(); };
       recorder.onstop = () => {
         tracks.forEach((track) => track.stop());
-        keepClip({ ...about, id: Date.now(), type: filmType.split(';')[0], picture: mine.picture }, new Blob(parts, { type: filmType.split(';')[0] }));
+        if (mine.wanted) keepClip({ ...mine.wanted, id: Date.now(), type: filmType.split(';')[0], picture: mine.picture }, new Blob(parts, { type: filmType.split(';')[0] }));
       };
-      const mine = film = { recorder, picture: '', timer: setTimeout(endFilm, FILM_LIMIT) };
-      window.__brb.rewindReplay();
       recorder.start();
+      film = mine;
     } catch (e) {
       console.warn('[brb] could not film the replay', e);
       tracks.forEach((track) => track.stop());
-      film = null;
-      tell('NOT SAVED');
     }
+  }
+  favorite.addEventListener('click', () => {
+    if (saving() || keeping || performance.now() < favUntil) return;
+    if (window.__brb.replayWaits()) { window.__brb.endReplay(); return; }
+    if (!film || film.jumped) {                       // you dragged it back or ahead: film it again, in one go
+      endFilm();
+      window.__brb.rewindReplay();
+      startFilm();
+    }
+    try { film.wanted = window.__brb.replayAbout(); } catch (e) { console.warn('[brb] could not save the replay', e); endFilm(); tell('NOT SAVED'); }
     drawFavorite();
   });
   function endFilm() {
     if (!film) return;
-    const { recorder, timer } = film;
-    if (!film.picture) snap();
+    const { recorder, timer, wanted } = film;
+    if (wanted && !film.picture) snap();
     clearTimeout(timer);
     film = null;
-    if (recorder.state !== 'inactive') { keeping = true; recorder.stop(); }
+    if (recorder.state !== 'inactive') { keeping = !!wanted; recorder.stop(); }
   }
   window.__brb.replayOver = endFilm;
   // A small picture for the list, late in the play. Only right after the game has drawn: its canvas is empty at any other time.
@@ -1407,8 +1415,15 @@
     film.picture = small.toDataURL('image/jpeg', 0.8);
   }
   function followFilm() {
-    if (film && !favoriteUp()) endFilm();             // you left the match: don't film the menus
-    if (film && !film.picture && window.__brb.replayShare() > 0.8) try { snap(); } catch (e) { film.picture = ' '; }
+    const up = favoriteUp();
+    if (film && !up) endFilm();                       // the replay is over, or you left the match
+    if (!up) { filmed = false; return; }
+    if (!film && !filmed) startFilm();
+    if (!film) return;
+    const share = window.__brb.replayShare();
+    if (share < film.share || share > film.share + 0.15) film.jumped = true;
+    film.share = share;
+    if (!film.picture && share > 0.8) try { snap(); } catch (e) { film.picture = ' '; }
   }
   async function keepClip(clip, video) {
     try {

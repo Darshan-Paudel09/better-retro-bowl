@@ -1,27 +1,32 @@
 
   // WEATHER: more games with rain, snow or wind, decided by the city and the week as the game does, and it matters more.
-  // Rain: LONG PASS stops helping (with it off throws are even shorter), passes miss a little, many drops.
-  // Snow: both teams are slower and tire fast, throws are a bit shorter and miss a little less, some drops.
+  // Rain: LONG PASS stops helping (with it off throws are even shorter), passes miss a little, a few drops. It is slippery for
+  // the defense too: interceptions get dropped and tacklers slide off the ball carrier.
+  // Snow: both teams are slower and tire fast, and the rest is like rain but less.
   // Wind: high throws drift, and the aiming dots show it.
   // The other team's drives suffer too (28-legend.js).
   const RAIN = 1, SNOW = 2, WINDY_DAY = 0.12;
   const ARM = { rain: 0.9, snow: 0.92 };      // throw power. 0.9 is about 17% less distance. rain: only with LONG PASS off
-  const MISS = { [RAIN]: 1, [SNOW]: 0.5 };    // how far off passes are, times MISS_BY
+  const MISS = { [RAIN]: 0.6, [SNOW]: 0.35 };    // how far off passes are, times MISS_BY
   const MISS_BY = [4.5, 0.2], SHORT = 0.04;   // degrees at accuracy 0, less per point of accuracy. And how much too short or long
   const SNOW_SPEED = 0.85;
   const WINDED = 12.5;                        // snow: points of stamina the ball carrier loses, so he slows down while he runs
   const TIRED = 0.005;                        // snow: speed everyone loses each quarter, per point of stamina below 12
   const DROPS = { [RAIN]: 1, [SNOW]: 0.5 };   // how many catches are dropped, times dropChance
-  const dropChance = (skill) => clamp(0.28 - 0.016 * skill, 0.09, 0.26);      // 12% for a 10, 20% for a 5
+  const MOST_DROPS = { [RAIN]: 3, [SNOW]: 2 };                                // and never more than this in a game
+  const dropChance = (skill) => clamp(0.23 - 0.01 * skill, 0.11, 0.22);       // 13% for a 10, 18% for a 5: 2 or 3 in a rainy game
+  const LOST_PICKS = { [RAIN]: 0.4, [SNOW]: 0.2 };                            // how many interceptions the defense drops
+  const MISSED = { [RAIN]: 0.2, [SNOW]: 0.1 };                                // how often the first tackler slides off the ball carrier
+  const LOOSE_TIME = 450;                     // ms he then can't be brought down
   // How far the wind moves a pass each tick, in px: more the higher it is (ALOFT per px), but a low one feels it too (LOW).
   // BREEZE is what any wind does, GUST what each point adds. Sideways on a 55 yard throw: about 3 yards in a wind of 1, 5 in a
   // wind of 5. On a 27 yard throw: about 0.7 and 1.3, and 2 in the worst wind (9).
   const BREEZE = 0.0016, GUST = 0.0004, LOW = 95, ALOFT = 0.6;
-  const BLOWN = 22, SLIPPED = 1.6;     // px the wind moved a pass, and degrees it slipped, before a sign says so
+  const SLIPPED = 1.6;                 // degrees a pass slipped before a sign says so
   function installWeather(N, hooks, team, badges) {
     const practice = window.__brb && window.__brb.practice;
     const say = (words, spot) => { const mod = window.__brb; if (mod && mod.pop) mod.pop(words, 'them', () => spot); };
-    let blown = { x: 0, y: 0 };                // how far the wind has moved this pass
+    let dropped = { match: null, count: 0 };   // your receivers' drops this game
     let accuracy = 1, flying = false;           // your quarterback's, and is a pass in the air
     const kind = () => { const sky = on('weather') && !practice.active && hooks.weather(); return sky ? Number(sky[N.type]) : 0; };     // practice is always dry
     const create = hooks.create && window[hooks.create];
@@ -58,10 +63,9 @@
         const skill = clamp(accuracy, 1, 12);
         const off = luck() * 1.5 * much * (MISS_BY[0] - MISS_BY[1] * skill);
         ball[N.direc] += off;
-        if (Math.abs(off) > SLIPPED) say(kind() === SNOW ? 'ICY GRIP' : 'SLIPPED', { x: ball.x, y: ball.y });
+        if (Math.abs(off) > SLIPPED) say('BAD GRIP: OFF TARGET', { x: ball.x, y: ball.y });
         ball[N.velocity] *= 1 + luck() * much * SHORT;
       }
-      if (thrown && !flying) blown = { x: 0, y: 0 };
       flying = thrown;
     }
     const fly = hooks.fly && window[hooks.fly];
@@ -79,21 +83,42 @@
         const push = (BREEZE + GUST * wind) * (LOW + ALOFT * ball[N.height]), angle = sky[N.wind_dir] * Math.PI / 4;
         ball.x += Math.cos(angle) * push;
         ball.y -= Math.sin(angle) * push;
-        if (!arguments[2]) {
-          const was = Math.hypot(blown.x, blown.y);
-          blown.x += Math.cos(angle) * push;
-          blown.y -= Math.sin(angle) * push;
-          if (was < BLOWN && Math.hypot(blown.x, blown.y) >= BLOWN) say('WIND', ball);      // it follows the ball
-        }
       }
       return result;
     };
-    // For the sign at the top of the screen before the snap.
+    // A wet or icy ball carrier: the first man to hit him can slide off and go down instead.
+    const setAnim = hooks.setAnim && window[hooks.setAnim];
+    let loose = { man: null, until: 0 };
+    if (setAnim) window[hooks.setAnim] = function (self, other, anim) {
+      const slid = anim === ANIM_DOWN && self && hooks.safe(() => {
+        const ball = hooks.ball();
+        if (!ball || ball[N.state] !== BALL_CARRIED || ball[N.holder] !== self.id) return false;
+        if (loose.man === self && performance.now() < loose.until) return true;
+        const chance = MISSED[kind()];
+        if (!chance || !self.brbPlay || self.brbPlay.slick) return false;
+        const near = other && other !== self ? other : self[N.nearest_opp] > 0 ? hooks.inst(self[N.nearest_opp]) : null;
+        if (!near || (near[N.offense] !== false) === (self[N.offense] !== false) || Math.hypot(near.x - self.x, near.y - self.y) > 40) return false;
+        self.brbPlay.slick = true;                                   // one roll a play
+        if (Math.random() >= chance) return false;
+        loose = { man: self, until: performance.now() + LOOSE_TIME };
+        if (window.__brb && window.__brb.pop) window.__brb.pop('SLIPPERY: MISSED TACKLE', 'them', () => ({ x: near.x, y: near.y }));
+        near[N.tackling] = -4;
+        setAnim(near, self, ANIM_DOWN);
+        return true;
+      }, false);
+      if (!slid) return setAnim.apply(this, arguments);
+      self[N.tackling] = -4;                                         // nobody
+      self[N.tacklecount] = 0;
+      if (self[N.anim] === ANIM_ENGAGED) setAnim(self, self, 0);
+      return undefined;
+    };
+    // For the sign at the top of the screen before the snap, and during a replay.
     if (window.__brb) window.__brb.sky = () => {
       if (!on('weather') || practice.active) return null;
       try {
         const sky = hooks.weather(), match = hooks.match();
-        if (!sky || !match || match[N.kicking] || match[N.down] >= 99 || hooks.ball()[N.state] > 2) return null;
+        if (!sky || !match) return null;
+        if (!(window.__brb.replaying && window.__brb.replaying()) && (match[N.kicking] || match[N.down] >= 99 || hooks.ball()[N.state] > 2)) return null;
         return { type: Number(sky[N.type]), wind: Number(sky[N.wind]), dir: Number(sky[N.wind_dir]) };
       } catch (e) { return null; }
     };
@@ -102,6 +127,14 @@
       long: () => on('longThrow') && safeKind() !== RAIN,                    // does LONG PASS help right now?
       arm: () => { const now = safeKind(); return now === SNOW ? ARM.snow : now === RAIN && !on('longThrow') ? ARM.rain : 1; },
       // Does he drop this one? luck: his roll for this throw, 0 to 1.
-      drops: (skill, luck) => { const now = kind(); return luck < dropChance(skill) * (DROPS[now] || 0) ? (now === SNOW ? 'COLD HANDS' : 'WET BALL') : null; },
+      drops: (skill, luck) => {
+        const now = kind(), match = hooks.match();
+        if (dropped.match !== match) dropped = { match, count: 0 };
+        if (!(luck < dropChance(skill) * (DROPS[now] || 0)) || dropped.count >= MOST_DROPS[now]) return null;
+        dropped.count++;
+        return now === SNOW ? 'COLD HANDS' : 'WET BALL';
+      },
+      // Does the defender drop an interception?
+      losesPick: (luck) => { const now = kind(); return luck < (LOST_PICKS[now] || 0) ? (now === SNOW ? 'COLD HANDS' : 'WET BALL') : null; },
     };
   }
