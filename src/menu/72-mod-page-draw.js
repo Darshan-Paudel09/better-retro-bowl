@@ -27,9 +27,7 @@
         button(g, spotOf(i), off ? BLUE : RED, off ? 'OFF' : 'OPEN');
         return;
       }
-      const [top, below] = label.split('\n');       // a long name goes on to a second line, left of its i
-      text(g, top, x - 4, y + 10, 1);
-      if (below) text(g, below, x - 44, y + 42, 1);
+      text(g, label, x - 4, y + 10, 1);
       infoButton(g, infoOf(i));
       button(g, spotOf(i), (name === 'bonus' ? bonus() : settings[name]) ? RED : BLUE, name === 'bonus' ? BONUS[bonus()] : name === 'replays' ? REPLAYS[replays()] : name === 'clutch' ? CLUTCH[clutch()] : settings[name] ? 'ON' : 'OFF');
     });

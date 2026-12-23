@@ -690,6 +690,7 @@
     installBonuses(N, hooks, team, legend);
     installClutch(N, hooks, legend);
     installOvertime(N, hooks);
+    installSwitchKick(N, hooks);
     installExit(hooks);
     installReceiverRushing(N, hooks, team);
     installSeasonStats(N, hooks, team);

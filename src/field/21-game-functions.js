@@ -42,8 +42,21 @@
       from('text', s, new RegExp(`\\.${N.pos_name};[\\s\\S]{0,600}?"attitude"[\\s\\S]{0,200}?(\\w+)\\(\\s*\\w+,\\s*\\w+,\\s*yyfplus\\([^;]*?, 12\\)`));   // (self, other, x, y, words): how the ball carrier's name is written
       const wide = fn.length === 3 && /return yyfdivide\(\s*\w+\((\w+)\(\w+\)\),\s*4\s*\)/.exec(s);
       if (wide) (g.measures = g.measures || []).push(k);                            // (self, other, words): how wide, and how tall
+      const button = () => {                                                         // where the game puts a switch button, and which object it is
+        const m = /\((\w+)\(\)\),\s*(\d+)\s*\),\s*\w+\((\w+)\((\d+)\)\)\s*\);\s*var \w+ = (\d+);\s*if[^{]*\{[^}]*\}\s*var \w+ = \w+\([^;]*?"Text",\s*(\d+)\)/.exec(s);
+        return m && { width: m[1], edge: Number(m[2]), size: m[3], sprite: Number(m[4]), y: Number(m[5]), object: Number(m[6]) };
+      };
+      if (s.includes('"s_set_up_fieldgoal"')) { g.setUpKick = k; g.goButton = button(); }          // (match, other, kind)
+      if (s.includes('"Create audible button: "')) { g.setUpPlay = k; g.kickButton = button(); }   // (match, other, don't ask)
+      if (N.timeouts && s.length < 2500 && s.includes(`.${N.timeouts}`)) {                         // clicks on those buttons, for a timeout
+        if (new RegExp(`yyfgreater\\(\\w+\\.${N.scrimmage}, 0\\)`).test(s)) g.kickIt = k;
+        else if (/\w+\(\w+, \w+, true\)/.test(s)) g.goForIt = k;
+      }
+      const pat = fn.length === 2 && /^function \w+\(\w+, \w+\)[\s{]*(\w+)\(\w+, \w+, 2\);\s*\w+\(\w+, \w+\);[\s}]*$/.exec(s);
+      if (pat) (g.kicks2 = g.kicks2 || []).push([k, pat[1]]);
       from('at', s, new RegExp(`(\\w+)\\(\\w+\\.${N.roster},\\s*\\w+\\)`));                                // (list, index)
     }
+    g.extraPoint = ((g.kicks2 || []).find(([, calls]) => calls === g.setUpKick) || [])[0];
     return g;
   }
 

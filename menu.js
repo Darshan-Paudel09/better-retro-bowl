@@ -11,7 +11,7 @@
     ['plays', 'NEW PLAYS', 'REAL FORMATIONS LIKE TRIPS, BUNCH, EMPTY AND I FORMATION, WITH NEW ROUTES. TIGHT ENDS AND RECEIVERS CAN LINE UP IN THE BACKFIELD. TAP ANYONE WITH A BLUE ROUTE TO HAND OFF. ON THESE PLAYS HE RUNS HIS ROUTE UNTIL YOU STEER.'],
     ['myPlays', 'MY PLAYS', 'DRAW UP TO 3 PLAYS OF YOUR OWN IN THE PLAYBOOK AND CALL EACH ONE ONCE PER GAME, BEFORE THE SNAP. PLAY 1 NEEDS A 4 STAR OFFENSIVE COORDINATOR, PLAY 2 A 4 STAR QB, PLAY 3 BOTH AT 5 STARS.'],
     ['legend', 'LEGEND', 'ADDS A LEVEL PAST EXTREME. TURN THIS ON, THEN PICK LEGEND ON THE DIFFICULTY BUTTON. A FASTER, TIGHTER DEFENSE THAT LEARNS: IT DOUBLES YOUR FAVORITE TARGET, JUMPS THE RUN IF YOU RUN A LOT AND CHASES A QB WHO LEAVES THE POCKET.'],
-    ['weather', 'ACCURATE\nWEATHER', 'MORE GAMES WITH WEATHER, BY CITY AND SEASON. RAIN: SHORTER, WILDER THROWS, A FEW DROPS, MISSED TACKLES AND DROPPED INTERCEPTIONS. SNOW: BOTH TEAMS SLOW DOWN AND TIRE, AND THE SAME AS RAIN BUT LESS. WIND PUSHES THROWS THE WAY THE ARROW POINTS. HURTS THE OTHER OFFENSE TOO. STARTS NEXT GAME.'],
+    ['weather', 'WEATHER', 'ACCURATE WEATHER BY CITY AND SEASON, AND IT MATTERS. RAIN: SHORTER, WILDER THROWS, A FEW DROPS, MISSED TACKLES AND DROPPED INTERCEPTIONS. SNOW: BOTH TEAMS SLOW DOWN AND TIRE, AND THE SAME AS RAIN BUT LESS. WIND PUSHES THROWS THE WAY THE ARROW POINTS. HURTS THE OTHER OFFENSE TOO. STARTS NEXT GAME.'],
     ['badges', 'BADGES', 'A 5 STAR PLAYER ON OFFENSE, OR A KICKER, WEARS 1 OF 3 BADGES, AND 2 AT 6 STARS. CHANGE THEM ANY TIME ON HIS PAGE. WITH A TALENT SPOTTER ON OFFENSE, 5 STAR POTENTIAL BECOMES 6 WHILE HE IS YOUR COACH, WITH RATINGS UP TO 12.'],
     ['bonus', 'BONUS', 'HARDER GAMES PAY MORE: DOUBLE ON EXTREME, TRIPLE ON LEGEND. CC IS THE COACHING CREDITS YOU EARN. XP IS WHAT YOUR PLAYERS AND COORDINATORS LEARN FROM A GAME. PICK ONE OR BOTH.'],
     ['nflOt', 'NFL OT', 'OVERTIME BY THE NFL RULES. CALL THE COIN TOSS. BOTH TEAMS GET THE BALL, EVEN AFTER A TOUCHDOWN. STILL TIED AFTER THAT, THE NEXT SCORE WINS. A SEASON GAME CAN END IN A TIE, A PLAYOFF GAME PLAYS ON.'],
@@ -517,10 +517,12 @@
   function drawInfo(g) {
     g.fillStyle = 'rgba(0,0,0,.6)';
     g.fillRect(0, 0, 960, 540);
-    button(g, [120, 80, 720, 392], BLUE);
-    const [, name, detail] = FEATURES[info] || ['', 'REPLAYS', REPLAY_INFO], title = name.replace('\n', ' ');
-    text(g, title, 480, 110, 0.5, 2);
-    detail.match(/.{1,42}(\s|$)/g).forEach((line, n) => text(g, line.trim(), 480, 168 + n * 30, 0.5));
+    const [, name, detail] = FEATURES[info] || ['', 'REPLAYS', REPLAY_INFO];
+    const lines = detail.match(/.{1,42}(\s|$)/g), height = 172 + lines.length * 30, top = 270 - height / 2;     // as high as the text
+    OK[1] = top + height - 84;
+    button(g, [120, top, 720, height], BLUE);
+    text(g, name, 480, top + 22, 0.5, 2);
+    lines.forEach((line, n) => text(g, line.trim(), 480, top + 76 + n * 30, 0.5));
     button(g, OK, BLUE, 'OK');
   }
   function star(g, x, y, color) {
@@ -705,9 +707,7 @@
         button(g, spotOf(i), off ? BLUE : RED, off ? 'OFF' : 'OPEN');
         return;
       }
-      const [top, below] = label.split('\n');       // a long name goes on to a second line, left of its i
-      text(g, top, x - 4, y + 10, 1);
-      if (below) text(g, below, x - 44, y + 42, 1);
+      text(g, label, x - 4, y + 10, 1);
       infoButton(g, infoOf(i));
       button(g, spotOf(i), (name === 'bonus' ? bonus() : settings[name]) ? RED : BLUE, name === 'bonus' ? BONUS[bonus()] : name === 'replays' ? REPLAYS[replays()] : name === 'clutch' ? CLUTCH[clutch()] : settings[name] ? 'ON' : 'OFF');
     });
@@ -1344,14 +1344,17 @@
   const seasonOpen = surface(210, 32, 'cursor:pointer;');
   const seasonPage = surface(960, 540, 'cursor:pointer;');
   const SEASON_ROWS = 11, SEASON_TOP = 104, SEASON_LINE = 27;
-  const SEASON_BACK = [780, 464, 68, 68], SEASON_NEXT = [872, 464, 68, 68];
-  const tableButton = (i) => [100 + i * 218, 464, 208, 68];
-  let seasonsUp = false, seasonTable = 0, seasonAt = 0;     // seasonAt: which page of seasons, 0 is the latest
+  const SEASON_BACK = [780, 464, 68, 68], SEASON_NEXT = [872, 464, 68, 68], PER = [586, 464, 186, 68];
+  // The game's own arrows to the player before and after, and where they are on its page underneath.
+  const PLAYER_ARROWS = [[[16, 10, 56, 44], '<', 26], [[888, 10, 56, 44], '>', 933]];
+  const tableButton = (i) => [98 + i * 162, 464, 158, 68];
+  let per = 0, seasonsUp = false, seasonTable = 0, seasonAt = 0, seasonOf = '';     // seasonAt: which page of seasons, 0 is the latest
   function drawSeasonOpen() { const g = seasonOpen.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, 210, 32); button(g, [0, 0, 210, 32], RED, 'BY SEASON'); }
   drawSeasonOpen();
   function drawSeasons() {
-    const g = seasonPage.getContext('2d'), his = window.__brb.bySeason();
+    const g = seasonPage.getContext('2d'), his = window.__brb.bySeason([0, 1, window.__brb.seasonGames()][per]);
     if (!his) { seasonsUp = false; return; }
+    if (his.id !== seasonOf) { seasonOf = his.id; seasonTable = 0; seasonAt = 0; }
     const table = his.tables[seasonTable] || his.tables[0], sheets = Math.max(1, Math.ceil(table.rows.length / SEASON_ROWS));
     seasonAt = Math.min(seasonAt, sheets - 1);
     const end = table.rows.length - seasonAt * SEASON_ROWS, rows = table.rows.slice(Math.max(0, end - SEASON_ROWS), end);
@@ -1381,6 +1384,8 @@
     line(table.total, under + 3);
     if (his.earlier && rows.length < SEASON_ROWS) text(g, 'EARLIER: SEASONS FROM BEFORE THE MOD KEPT COUNT.', 480, under + 38, 0.5);
     button(g, BACK, RED, '<');
+    for (const [box, sign] of PLAYER_ARROWS) button(g, box, RED, sign);
+    button(g, PER, per ? RED : BLUE, ['TOTALS', 'PER GAME', `PER ${window.__brb.seasonGames()} GAMES`][per]);
     his.tables.forEach((one, i) => button(g, tableButton(i), one === table ? RED : BLUE, one.title));
     if (seasonAt < sheets - 1) button(g, SEASON_BACK, RED, '<');
     if (seasonAt > 0) button(g, SEASON_NEXT, RED, '>');
@@ -1392,6 +1397,8 @@
     if (!his || hit(BACK)) { seasonsUp = false; update(); return; }
     const table = his.tables.findIndex((_, i) => hit(tableButton(i))), sheets = Math.ceil(his.tables[0].rows.length / SEASON_ROWS);
     if (table >= 0) seasonTable = table;
+    for (const [box, , x] of PLAYER_ARROWS) if (hit(box)) tap(x, 37);
+    if (hit(PER)) per = (per + 1) % 3;
     if (hit(SEASON_BACK) && seasonAt < sheets - 1) seasonAt++;
     else if (hit(SEASON_NEXT) && seasonAt > 0) seasonAt--;
     drawSeasons();
@@ -1893,8 +1900,9 @@
     if (!onProfile) badgesOpen = false;
     place(badgeOpen, canvas, ...BADGE_SPOT, onProfile && !badgesOpen && !boxed);
     place(badgePage, canvas, 0, 0, 480, 270, badgesOpen);
-    const onStats = name === 'rm_stats_player' && !!window.__brb.bySeason && !!window.__brb.bySeason();
+    const shown = name === 'rm_stats_player' && window.__brb.bySeason ? window.__brb.bySeason() : null, onStats = !!shown;
     if (!onStats) seasonsUp = false;
+    else if (seasonsUp && shown.id !== seasonOf) drawSeasons();
     place(seasonOpen, canvas, ...SEASON_SPOT, onStats && !seasonsUp && !boxed);
     place(seasonPage, canvas, 0, 0, 480, 270, seasonsUp);
     place(pauseMenu, canvas, 0, 0, 480, 270, paused);

@@ -40,10 +40,12 @@
   function drawInfo(g) {
     g.fillStyle = 'rgba(0,0,0,.6)';
     g.fillRect(0, 0, 960, 540);
-    button(g, [120, 80, 720, 392], BLUE);
-    const [, name, detail] = FEATURES[info] || ['', 'REPLAYS', REPLAY_INFO], title = name.replace('\n', ' ');
-    text(g, title, 480, 110, 0.5, 2);
-    detail.match(/.{1,42}(\s|$)/g).forEach((line, n) => text(g, line.trim(), 480, 168 + n * 30, 0.5));
+    const [, name, detail] = FEATURES[info] || ['', 'REPLAYS', REPLAY_INFO];
+    const lines = detail.match(/.{1,42}(\s|$)/g), height = 172 + lines.length * 30, top = 270 - height / 2;     // as high as the text
+    OK[1] = top + height - 84;
+    button(g, [120, top, 720, height], BLUE);
+    text(g, name, 480, top + 22, 0.5, 2);
+    lines.forEach((line, n) => text(g, line.trim(), 480, top + 76 + n * 30, 0.5));
     button(g, OK, BLUE, 'OK');
   }
   function star(g, x, y, color) {

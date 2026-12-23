@@ -78,8 +78,9 @@
     if (!onProfile) badgesOpen = false;
     place(badgeOpen, canvas, ...BADGE_SPOT, onProfile && !badgesOpen && !boxed);
     place(badgePage, canvas, 0, 0, 480, 270, badgesOpen);
-    const onStats = name === 'rm_stats_player' && !!window.__brb.bySeason && !!window.__brb.bySeason();
+    const shown = name === 'rm_stats_player' && window.__brb.bySeason ? window.__brb.bySeason() : null, onStats = !!shown;
     if (!onStats) seasonsUp = false;
+    else if (seasonsUp && shown.id !== seasonOf) drawSeasons();
     place(seasonOpen, canvas, ...SEASON_SPOT, onStats && !seasonsUp && !boxed);
     place(seasonPage, canvas, 0, 0, 480, 270, seasonsUp);
     place(pauseMenu, canvas, 0, 0, 480, 270, paused);

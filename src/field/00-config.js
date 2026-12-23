@@ -55,7 +55,7 @@
     'tacklecount', 'defensive_cover', 'randyards', 'bouncedist',
     'my_throw_power', 'dragdist', 'qb_rushing', 'my_route_startx', 'my_route_starty', 'my_route_point',
     'down', 'yards', 'scrimmage', 'quarter', 'minutes', 'seconds', 'audibles',
-    'offense', 'goalline_attack', 'my_route_name', 'bounce_x', 'kicking', 'height', 'myteam', 'playerteamindex',
+    'zvel', 'offense', 'goalline_attack', 'my_route_name', 'bounce_x', 'kicking', 'height', 'myteam', 'playerteamindex',
     ...['home', 'away'].flatMap((side) => ['helmet', 'shirt', 'sleeve', 'pants', 'logo', 'stripe', 'socks1', 'socks2']
       .map((part) => `col_${part}_${side}`).concat(`col_pants_${side}_b`)),
   ];
