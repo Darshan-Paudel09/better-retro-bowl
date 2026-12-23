@@ -31,7 +31,7 @@
       text(g, top, x - 4, y + 10, 1);
       if (below) text(g, below, x - 44, y + 42, 1);
       infoButton(g, infoOf(i));
-      button(g, spotOf(i), settings[name] ? RED : BLUE, name === 'replays' ? REPLAYS[replays()] : name === 'clutch' ? CLUTCH[clutch()] : settings[name] ? 'ON' : 'OFF');
+      button(g, spotOf(i), (name === 'bonus' ? bonus() : settings[name]) ? RED : BLUE, name === 'bonus' ? BONUS[bonus()] : name === 'replays' ? REPLAYS[replays()] : name === 'clutch' ? CLUTCH[clutch()] : settings[name] ? 'ON' : 'OFF');
     });
     button(g, BACK, RED, '<');
     button(g, CHEATS, cheatsOn() ? RED : BLUE, 'CHEATS');

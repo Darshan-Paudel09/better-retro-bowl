@@ -30,7 +30,7 @@
   const GROUPS = [
     ['OFFENSE', [at('qbMove'), at('longThrow'), at('pocket'), at('runBlock'), at('badges')]],
     ['PLAYS', [at('plays'), at('myPlays'), PLAYBOOK_AT, REPLAYS_AT, HIGHLIGHTS_AT]],
-    ['CAREER', [at('legend'), at('weather'), at('bonus'), at('bonusXp'), at('clutch')]],
+    ['CAREER', [at('legend'), at('weather'), at('bonus'), at('nflOt'), at('clutch')]],
   ];
   const GRID = [0, 1, 2, 3, 4].flatMap((row) => GROUPS.map(([, list]) => list[row]));   // undefined where a group is shorter
   const spotOf = (i) => rowOf(GRID.indexOf(i));

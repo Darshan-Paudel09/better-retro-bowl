@@ -10,7 +10,7 @@
   // afterGame (90-placement.js) runs once the game has drawn, so the mod's buttons come and go in the same frame as the game's.
   let afterGame = () => {};
   const followed = (callback) => (time) => { try { callback(time); } finally { afterGame(); } };
-  const gated = (callback) => (paused ? held.push(callback) : hurry ? soon(callback) : nextFrame(followed(callback)));
+  const gated = (callback) => (paused || toss ? held.push(callback) : hurry ? soon(callback) : nextFrame(followed(callback)));
   // The game calls its own saved copy of the function (under a different name in each build).
   function gateFrames() {
     for (const k of Object.keys(window)) {
@@ -150,7 +150,7 @@
   });
 
   // Clicks on the mod's screens must not reach the game.
-  for (const node of [open, page, pause, redo, pauseMenu, calls, favorite, reel]) {
+  for (const node of [open, page, pause, redo, pauseMenu, calls, favorite, reel, tossPage]) {
     for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend']) {
       node.addEventListener(type, (e) => e.stopPropagation());
     }

@@ -43,6 +43,8 @@
     function answerable(match, points) {
       const after = lead(match) - points;
       if (after >= 0) return true;
+      // The game's own overtime: a touchdown wins a season game at once.
+      if (Number(match[N.quarter]) >= 5 && points > 3 && !on('nflOt') && Number(hooks.game()[N.week]) <= Number(hooks.game()[N.last_week_regular])) return false;
       if (Number(match[N.quarter]) >= 5) return !match[N.had_ot_possession] || !Number(match[N.had_ot_possession][Number(match[N.human_team])]);
       return after >= -ONE_SCORE && left(match) >= (after >= -3 ? NEED_KICK : NEED_TOUCHDOWN);
     }

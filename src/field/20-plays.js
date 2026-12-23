@@ -663,6 +663,7 @@
     installCheats(N, hooks, team, badges.six);
     installBonuses(N, hooks, team, legend);
     installClutch(N, hooks);
+    installOvertime(N, hooks);
     installReceiverRushing(N, hooks, team);
     installOneHand(N, hooks);
     installCatching(N, inst, hooks, legend, badges, weather);

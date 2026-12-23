@@ -51,7 +51,7 @@
     const name = room ? room() : '';
     const inOptions = name === 'rm_options' || name === 'rm_options2';
     if (!inOptions && !lost) pageOpen = false;
-    const boxed = boxUp();
+    const boxed = boxUp() || !!toss;
     place(open, canvas, 170, 128, 145, 34, (inOptions || lost) && !pageOpen && !boxed);
     place(page, canvas, 0, 0, 480, 270, pageOpen);
     if (clip && !pageOpen) closeClip();
@@ -78,6 +78,7 @@
     place(badgeOpen, canvas, ...BADGE_SPOT, onProfile && !badgesOpen && !boxed);
     place(badgePage, canvas, 0, 0, 480, 270, badgesOpen);
     place(pauseMenu, canvas, 0, 0, 480, 270, paused);
+    place(tossPage, canvas, 0, 0, 480, 270, !!toss);
   }
   setInterval(() => {
     const name = room ? room() : '';

@@ -111,7 +111,8 @@
       const [name] = FEATURES[i] || ['replays'];
       if (hit(infoOf(i))) { info = i; drawPage(); return; }
       if (!hit(spotOf(i))) return;
-      settings[name] = name === 'replays' ? (replays() + 1) % REPLAYS.length : name === 'clutch' ? (clutch() + 1) % CLUTCH.length : !settings[name];
+      if (name === 'bonus') nextBonus();
+      else settings[name] = name === 'replays' ? (replays() + 1) % REPLAYS.length : name === 'clutch' ? (clutch() + 1) % CLUTCH.length : !settings[name];
       save();
       if (name === 'legend' && window.__brb.showLevel) window.__brb.showLevel();
       drawPage();

@@ -36,6 +36,8 @@ Don't edit `menu.js`, `qb.js`, `field.js` or anything in `dist/`: the build over
 | `src/field/34-catch-poses.js` | The one-handed catch and the MOSS leap |
 | `src/field/35-weather-looks.js` | What weather looks like on a play: wind streaks, a wet or frosted ball, snow at the feet |
 | `src/field/37-clutch.js` | CLUTCH: late in close games the other team's drives leave the result up to you |
+| `src/field/39-overtime.js` | NFL OT: both teams get the ball in overtime |
+| `src/menu/77-coin-toss.js` | The coin toss before NFL overtime |
 | `38-receiver-rushing.js` | The RUSHING page for tight ends and receivers |
 | `src/field/36-bonus-credits.js` | BONUS CC and BONUS XP: what you earn counts 2x on Extreme, 3x on LEGEND |
 | `src/menu/74-badges.js` | The badge screen and the weather sign |
