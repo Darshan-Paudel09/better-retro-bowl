@@ -2435,12 +2435,16 @@
     // The game throws his route away as he takes the ball and he runs straight. That is meant to be, and its own plays keep it.
     // The mod's plays are drawn with a hole on the route, so there he stays on it to the end, or until you press anything. Not on a route that comes back.
     const drawnPlay = () => !!(window.__brb.playbook && window.__brb.playbook.play);
-    let trip = null, pressed = 0;    // trip: { rb, points, next, from }
-    for (const kind of ['keydown', 'pointerdown', 'touchstart']) window.addEventListener(kind, () => { pressed = performance.now(); }, true);
+    let trip = null, pressed = 0;    // trip: { noted, points, next, from }
+    for (const kind of ['keydown', 'pointerdown', 'touchstart']) window.addEventListener(kind, (e) => {
+      if (kind === 'keydown' ? e.code !== 'Escape' : e.target === document.querySelector('canvas')) pressed = performance.now();      // pausing isn't steering
+    }, true);
     function followPath(rb) {
       const now = performance.now(), ahead = (p) => -field().depthOf(p) + field().depthOf(rb);      // px upfield of him
-      if (!trip || trip.rb !== rb || now - trip.at > 500) {
-        const noted = paths.get(rb) || [], depth = field().depthOf;
+      const noted = paths.get(rb);     // noted again before every handoff, and never after it: a new one is a new run
+      if (!noted) return;
+      if (!trip || trip.noted !== noted) {
+        const depth = field().depthOf;
         const points = noted.some((p, i) => i && depth(p) > depth(noted[i - 1]) + 4) ? [] : noted;      // it comes back: not a run, so go straight
         // Pick up the path at the leg he is on.
         let next = points.length, best = Infinity;
@@ -2449,9 +2453,8 @@
           const t = clamp(((rb.x - a.x) * dx + (rb.y - a.y) * dy) / (dx * dx + dy * dy || 1), 0, 1), far = Math.hypot(a.x + dx * t - rb.x, a.y + dy * t - rb.y);
           if (far < best - 0.5) { best = far; next = i; }
         }
-        trip = { rb, points, next, from: now };
+        trip = { noted, points, next, from: now };
       }
-      trip.at = now;
       if (pressed > trip.from) trip.next = trip.points.length;
       while (trip.next < trip.points.length && Math.hypot(trip.points[trip.next].x - rb.x, trip.points[trip.next].y - rb.y) < 14) trip.next++;
       const to = trip.points[trip.next];
