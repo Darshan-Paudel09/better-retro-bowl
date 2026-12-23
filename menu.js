@@ -8,13 +8,14 @@
     ['pocket', 'POCKET', 'ON PASS PLAYS THE LINE AND BLOCKING TIGHT ENDS FORM A POCKET YOU CAN STEP UP INTO. EDGE RUSHERS GET PUSHED PAST THE QB. BLOCKERS STAY UP FOR 3.5 SECONDS.'],
     ['runBlock', 'RUN BLOCK', 'AFTER A HANDOFF THE LINEMEN DRIVE DEFENDERS AWAY TO OPEN A LANE. TIGHT ENDS AND RECEIVERS EACH PICK A MAN AND BLOCK HIM TOO. THE LINE BLOCKS BEST, THEN TIGHT ENDS, THEN RECEIVERS.'],
     ['longThrow', 'LONG PASS', 'A FULL DRAG THROWS FARTHER, UP TO ABOUT 50 YARDS WITH A 10 ARM. WEAKER WHILE MOVING BACK OR SIDEWAYS. THE CAMERA SLIDES DOWNFIELD. RECEIVERS USE THE WHOLE END ZONE.'],
-    ['plays', 'NEW PLAYS', 'REAL FORMATIONS LIKE TRIPS, BUNCH, EMPTY AND I FORMATION, WITH NEW ROUTES. TIGHT ENDS AND RECEIVERS CAN LINE UP IN THE BACKFIELD. TAP ANYONE WITH A BLUE ROUTE TO HAND OFF. ON THESE PLAYS HE RUNS HIS ROUTE UNTIL YOU STEER.'],
+    ['plays', 'NEW PLAYS', 'REAL FORMATIONS LIKE TRIPS, BUNCH, EMPTY AND I FORMATION, WITH NEW ROUTES. TIGHT ENDS AND RECEIVERS CAN LINE UP IN THE BACKFIELD. TAP ANYONE WITH A BLUE ROUTE TO HAND OFF. ON THESE PLAYS HE RUNS HIS ROUTE UNTIL YOU STEER. EVERY RECEIVER HAS HIS OWN ROUTE COLOR.'],
     ['myPlays', 'MY PLAYS', 'DRAW UP TO 3 PLAYS OF YOUR OWN IN THE PLAYBOOK AND CALL EACH ONE ONCE PER GAME, BEFORE THE SNAP. PLAY 1 NEEDS A 4 STAR OFFENSIVE COORDINATOR, PLAY 2 A 4 STAR QB, PLAY 3 BOTH AT 5 STARS.'],
     ['legend', 'LEGEND', 'ADDS A LEVEL PAST EXTREME. TURN THIS ON, THEN PICK LEGEND ON THE DIFFICULTY BUTTON. A FASTER, TIGHTER DEFENSE THAT LEARNS: IT DOUBLES YOUR FAVORITE TARGET, JUMPS THE RUN IF YOU RUN A LOT AND CHASES A QB WHO LEAVES THE POCKET.'],
     ['weather', 'WEATHER', 'ACCURATE WEATHER BY CITY AND SEASON, AND IT MATTERS. RAIN: SHORTER, WILDER THROWS, A FEW DROPS, MISSED TACKLES AND DROPPED INTERCEPTIONS. SNOW: BOTH TEAMS SLOW DOWN AND TIRE, AND THE SAME AS RAIN BUT LESS. WIND PUSHES THROWS THE WAY THE ARROW POINTS. HURTS THE OTHER OFFENSE TOO. STARTS NEXT GAME.'],
     ['badges', 'BADGES', 'A 5 STAR PLAYER ON OFFENSE, OR A KICKER, WEARS 1 OF 3 BADGES, AND 2 AT 6 STARS. CHANGE THEM ANY TIME ON HIS PAGE. WITH A TALENT SPOTTER ON OFFENSE, 5 STAR POTENTIAL BECOMES 6 WHILE HE IS YOUR COACH, WITH RATINGS UP TO 12. STAMINA PAST 10: HE GETS STRONGER EVERY QUARTER.'],
     ['positions', 'POSITIONS', 'PLAY ONE BACK, TIGHT END OR RECEIVER AT ANOTHER OF THOSE SPOTS. PRESS SWITCH ON THE ROSTER BETWEEN GAMES. HE FILLS AN OPEN SPOT OR SWAPS WITH A STARTER, AND KEEPS HIS OWN RATINGS, SPEED, BADGES AND STATS.'],
     ['bonus', 'BONUS', 'HARDER GAMES PAY MORE: DOUBLE ON EXTREME, TRIPLE ON LEGEND. CC IS THE COACHING CREDITS YOU EARN. XP IS WHAT YOUR PLAYERS AND COORDINATORS LEARN FROM A GAME. PICK ONE OR BOTH.'],
+    ['awards', 'AWARDS', 'OPOY, DPOY AND ROTY NO LONGER NEED A DIVISION TITLE. MVP STILL DOES, UNLESS THE SEASON IS RIDICULOUS, LIKE 5000 YARDS AND 40 TOUCHDOWNS FOR A QB. ADDS PRO BOWL AND ALL PRO. A PLAYER NEEDS 13 GAMES. SEE THEM IN THE NEWS AND UNDER BY SEASON.'],
     ['nflOt', 'NFL OT', 'OVERTIME BY THE NFL RULES. CALL THE COIN TOSS. BOTH TEAMS GET THE BALL, EVEN AFTER A TOUCHDOWN. STILL TIED AFTER THAT, THE NEXT SCORE WINS. A SEASON GAME CAN END IN A TIE, A PLAYOFF GAME PLAYS ON.'],
     ['clutch', 'CLUTCH', 'CLOSE GAMES COME DOWN TO YOU. LATE IN THE 4TH AND IN OVERTIME THE OTHER TEAM IS LESS LIKELY TO PUT IT OUT OF REACH OR RUN OUT THE CLOCK. IF YOU LEAD BY ONE SCORE THEY SCORE MORE, BUT LEAVE YOU TIME: ABOUT 45 SECONDS, 35 ON EXTREME, 30 ON LEGEND. HAPPENS ABOUT 2 TIMES IN 3. PICK PLAYOFFS, SEASON OR BOTH.'],
   ];
@@ -517,12 +518,12 @@
   const at = (name) => FEATURES.findIndex(([key]) => key === name);
   const MOD_PAGES = [
     ['OFFENSE', [
-      ['QUARTERBACK', [at('qbMove'), at('longThrow')]],
-      ['BLOCKING', [at('pocket'), at('runBlock')]],
+      ['PASSING', [at('qbMove'), at('longThrow'), at('pocket')]],
       ['PLAYS', [at('plays'), at('myPlays'), PLAYBOOK_AT]],
+      ['PLAYERS', [at('badges'), at('positions'), at('runBlock')]],
     ]],
     ['SEASON', [
-      ['TEAM', [at('badges'), at('positions'), at('bonus')]],
+      ['REWARDS', [at('bonus'), at('awards')]],
       ['CHALLENGE', [at('legend'), at('weather'), at('clutch')]],
       ['GAME DAY', [at('nflOt'), REPLAYS_AT, HIGHLIGHTS_AT]],
     ]],
@@ -1376,7 +1377,7 @@
   // of fame. What is in it comes from src/field/38-season-stats.js.
   const seasonOpen = surface(120, 68, 'cursor:pointer;');
   const seasonPage = surface(960, 540, 'cursor:pointer;');
-  const SEASON_ROWS = 9, SEASON_TOP = 170, SEASON_LINE = 27;
+  const SEASON_ROWS = 8, SEASON_TOP = 194, SEASON_LINE = 27;
   const SEASON_UP = [780, 464, 68, 68], SEASON_DOWN = [872, 464, 68, 68], PER_WIDE = 186;
   const FACT = '#a9c4ff';
   // The game's own arrows to the player before and after, and where they are on its page underneath.
@@ -1416,19 +1417,17 @@
     g.fillRect(0, 0, 960, 540);
     text(g, his.name, 480, 19, 0.5, 2);
     g.fillStyle = PANEL;
-    g.fillRect(12, 60, 936, 72);
+    g.fillRect(12, 60, 936, 94);
     const wides = his.facts.map((fact) => Math.max(...fact.map((word) => measure(word, 1)))), between = Math.min(70, (912 - wides.reduce((a, b) => a + b, 0)) / (wides.length - 1));
     his.facts.reduce((x, [what, value], i) => {
       text(g, what, x, 66, 0, 1, FACT);
       text(g, value, x, 86);
       return x + wides[i] + between;
     }, 24);
-    let at = 24;
-    for (const [what, value] of [['BADGES', his.badges], ['AWARDS', his.awards]]) {
-      text(g, what, at, 110, 0, 1, FACT);
-      text(g, value, at + measure(what, 1) + 14, 110);
-      at = Math.max(420, at + measure(`${what}${value}`, 1) + 50);
-    }
+    [['BADGES', his.badges], ['AWARDS', his.awards]].forEach(([what, value], i) => {
+      text(g, what, 24, 110 + i * 22, 0, 1, FACT);
+      text(g, value, 134, 110 + i * 22);
+    });
     // Every column as wide as its widest number, and the room that is left shared out.
     const all = [table.heads, ...table.rows, table.total], wide = table.heads.map((_, i) => Math.max(...all.map((row) => measure(row[i], 1))));
     const gap = Math.min(90, (904 - wide.reduce((a, b) => a + b, 0)) / (wide.length - 1));
@@ -1949,52 +1948,68 @@
     }
   }
 
-  // SWITCH, on the roster: pick a back, tight end or receiver on the left, then the spot he plays on the right. One switch at
-  // a time. The lineup itself is in src/field/45-out-of-position.js.
+  // SWITCH, on the roster: the five starters as cards, the bench under them. Tap a player, then the card of the spot he should
+  // play. One switch at a time. The lineup itself is in src/field/45-out-of-position.js.
   const spotOpen = surface(120, 36, 'cursor:pointer;'), SWITCH_AT = [386, 7, 60, 18];
   const spotPage = surface(960, 540, 'cursor:pointer;');
-  const SPOT_TOP = 112, manAt = (i, many) => { const step = Math.min(58, 340 / many); return [30, SPOT_TOP + i * step, 400, Math.min(52, step - 4)]; };
-  const spotAt = (i) => [470, SPOT_TOP + i * 58, 460, 52], takeOf = ([x, y, w]) => [x + w - 132, y + 4, 126, 44], ALL_BACK = [690, 464, 240, 68];
-  let spotsUp = false, moving = null;                                   // moving: the man picked on the left
+  const spotAt = (i) => [26 + i * 184, 112, 172, 170], actOf = ([x, y, w, h]) => [x + 10, y + h - 54, w - 20, 44];
+  const benchAt = (i, many) => { const step = Math.min(184, 920 / many); return [26 + i * step, 330, step - 12, 74]; }, UNDO = [690, 464, 240, 68];
+  let spotsUp = false, moving = null, changed = false;                                   // moving: the man who was tapped first
   const spotsOf = () => (window.__brb.positions ? window.__brb.positions.now() : null);
   function drawSpotOpen() { const g = spotOpen.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, 120, 36); button(g, [0, 0, 120, 36], RED, 'SWITCH'); }
   drawSpotOpen();
+  const shorten = (words, wide) => { let out = words; while (out.length > 1 && measure(out, 1) > wide) out = out.slice(0, -1); return out; };
+  const starsText = (who) => `${who.stars} STAR${who.stars === 1 ? '' : 'S'}`;
+  // What tapping a spot does for the man who was tapped first. Empty where he can't go.
+  const actionAt = (man, spot) => (!man || man.home === spot.label ? '' : !spot.who ? 'PLAY HERE' : man.now ? 'SWAP' : 'REPLACE');
   function drawSpots() {
     const g = spotPage.getContext('2d'), all = spotsOf();
     if (!all) { spotsUp = false; return; }
-    const man = all.men.find((one) => one.id === moving);
+    const of = (id) => all.men.find((one) => one.id === id), man = of(moving), out = of(all.moved), bench = all.men.filter((one) => !one.now);
     g.imageSmoothingEnabled = false;
     g.fillStyle = BLUE;
     g.fillRect(0, 0, 960, 540);
     text(g, 'SWITCH POSITIONS', 480, 19, 0.5, 2);
-    text(g, !man ? 'PICK A PLAYER.' : `NOW PICK WHERE ${man.name} PLAYS.`, 480, 74, 0.5);
-    all.men.forEach((one, i) => {
-      const spot = manAt(i, all.men.length), [x, y, w, h] = spot, line = y + h / 2 - 7;
-      box(g, ...spot, one === man ? RED : NAVY);
-      text(g, one.home, x + 16, line, 0, 1, one.fit ? WHITE : FACT);
-      text(g, one.name, x + 70, line, 0, 1, one.fit ? WHITE : FACT);
-      text(g, !one.fit ? 'OUT' : one.switched ? `AT ${one.now}` : one.now ? '' : 'BENCH', x + w - 16, line, 1, 1, one.switched ? YELLOW : FACT);
-    });
+    text(g, out ? `${out.name} (${out.home}) NOW PLAYS ${out.now}.` : man ? `NOW TAP WHERE ${man.name} SHOULD PLAY.` : 'TAP THE PLAYER YOU WANT TO MOVE.', 480, 78, 0.5, 1, out || man ? YELLOW : WHITE);
     all.spots.forEach((spot, i) => {
-      const at = spotAt(i), [x, y] = at, out = spot.home && spot.home !== spot.label;
-      box(g, ...at, NAVY);
-      text(g, spot.label, x + 16, y + 19);
-      text(g, spot.who ? `${spot.who}${out ? ` (${spot.home})` : ''}` : 'OPEN', x + 70, y + 19, 0, 1, out ? YELLOW : spot.who ? WHITE : FACT);
-      if (man && man.home !== spot.label && spot.id !== man.id) button(g, takeOf(at), RED, !spot.who ? 'FILL' : man.now ? 'SWAP' : 'TAKE');
+      const at = spotAt(i), [x, y, w] = at, who = of(spot.id), action = actionAt(man, spot), middle = x + w / 2;
+      box(g, ...at, who && who === man ? RED : NAVY);
+      text(g, spot.label, middle, y + 14, 0.5, 2, man && who !== man && !action ? FACT : WHITE);
+      text(g, who ? shorten(who.name, w - 16) : 'OPEN', middle, y + 58, 0.5, 1, who ? WHITE : FACT);
+      if (who) text(g, who.switched ? `${who.home} AT ${who.now}` : starsText(who), middle, y + 84, 0.5, 1, who.switched ? YELLOW : FACT);
+      if (action) button(g, actOf(at), RED, action);
     });
-    text(g, 'ONE SWITCH AT A TIME.', 480, 490, 0.5);
+    text(g, 'BENCH', 26, 302, 0, 1, FACT);
+    if (!bench.length) text(g, 'NOBODY', 120, 302, 0, 1, FACT);
+    bench.forEach((one, i) => {
+      const at = benchAt(i, bench.length), [x, y, w] = at;
+      box(g, ...at, one === man ? RED : NAVY);
+      text(g, shorten(one.name, w - 16), x + w / 2, y + 16, 0.5, 1, one.fit ? WHITE : FACT);
+      text(g, `${one.home}  ${one.fit ? starsText(one) : 'OUT'}`, x + w / 2, y + 42, 0.5, 1, FACT);
+    });
+    text(g, out ? 'UNDO THIS SWITCH TO MAKE ANOTHER.' : 'ONE SWITCH AT A TIME.', 480, 430, 0.5);
     button(g, BACK, RED, '<');
-    if (all.moved) button(g, ALL_BACK, RED, 'SWITCH BACK');
+    if (out) button(g, UNDO, RED, 'UNDO SWITCH');
+    else if (man) button(g, UNDO, BLUE, 'CANCEL');
   }
-  spotOpen.addEventListener('click', () => { spotsUp = true; moving = null; drawSpots(); update(); });
+  spotOpen.addEventListener('click', () => { spotsUp = true; moving = null; changed = false; drawSpots(); update(); });
   spotPage.addEventListener('click', (e) => {
     const r = spotPage.getBoundingClientRect(), px = (e.clientX - r.left) * 960 / r.width, py = (e.clientY - r.top) * 540 / r.height;
     const hit = ([x, y, w, h]) => px >= x && px <= x + w && py >= y && py <= y + h, all = spotsOf();
-    if (!all || hit(BACK)) { spotsUp = false; update(); return; }
-    const picked = all.men.find((_, i) => hit(manAt(i, all.men.length))), at = all.spots.findIndex((_, i) => hit(takeOf(spotAt(i))));
-    if (picked && picked.fit) moving = picked.id;
-    else if (at >= 0 && moving !== null) { if (window.__brb.positions.put(moving, at)) moving = null; }
-    else if (all.moved && hit(ALL_BACK)) { window.__brb.positions.reset(); moving = null; }
+    if (!all || hit(BACK)) {
+      spotsUp = false;
+      if (changed) window.__brb.positions.showRoster();
+      update();
+      return;
+    }
+    const bench = all.men.filter((one) => !one.now), at = all.spots.findIndex((_, i) => hit(spotAt(i))), man = all.men.find((one) => one.id === moving);
+    if (all.moved !== null) { if (hit(UNDO)) { window.__brb.positions.reset(); changed = true; } }
+    else if (hit(UNDO)) moving = null;
+    else if (at >= 0 && actionAt(man, all.spots[at])) { changed = window.__brb.positions.put(moving, at) || changed; moving = null; }
+    else {
+      const tapped = at >= 0 ? all.men.find((one) => one.id === all.spots[at].id) : bench.find((_, i) => hit(benchAt(i, bench.length)));
+      if (tapped && tapped.fit) moving = tapped === man ? null : tapped.id;        // a second tap lets go of him
+    }
     drawSpots();
   });
   // If the game itself stops on an error, say what it was on the screen, for a screenshot. The page has no easy console.

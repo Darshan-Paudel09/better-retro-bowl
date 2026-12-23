@@ -18,13 +18,14 @@
     ['pocket', 'POCKET', 'ON PASS PLAYS THE LINE AND BLOCKING TIGHT ENDS FORM A POCKET YOU CAN STEP UP INTO. EDGE RUSHERS GET PUSHED PAST THE QB. BLOCKERS STAY UP FOR 3.5 SECONDS.'],
     ['runBlock', 'RUN BLOCK', 'AFTER A HANDOFF THE LINEMEN DRIVE DEFENDERS AWAY TO OPEN A LANE. TIGHT ENDS AND RECEIVERS EACH PICK A MAN AND BLOCK HIM TOO. THE LINE BLOCKS BEST, THEN TIGHT ENDS, THEN RECEIVERS.'],
     ['longThrow', 'LONG PASS', 'A FULL DRAG THROWS FARTHER, UP TO ABOUT 50 YARDS WITH A 10 ARM. WEAKER WHILE MOVING BACK OR SIDEWAYS. THE CAMERA SLIDES DOWNFIELD. RECEIVERS USE THE WHOLE END ZONE.'],
-    ['plays', 'NEW PLAYS', 'REAL FORMATIONS LIKE TRIPS, BUNCH, EMPTY AND I FORMATION, WITH NEW ROUTES. TIGHT ENDS AND RECEIVERS CAN LINE UP IN THE BACKFIELD. TAP ANYONE WITH A BLUE ROUTE TO HAND OFF. ON THESE PLAYS HE RUNS HIS ROUTE UNTIL YOU STEER.'],
+    ['plays', 'NEW PLAYS', 'REAL FORMATIONS LIKE TRIPS, BUNCH, EMPTY AND I FORMATION, WITH NEW ROUTES. TIGHT ENDS AND RECEIVERS CAN LINE UP IN THE BACKFIELD. TAP ANYONE WITH A BLUE ROUTE TO HAND OFF. ON THESE PLAYS HE RUNS HIS ROUTE UNTIL YOU STEER. EVERY RECEIVER HAS HIS OWN ROUTE COLOR.'],
     ['myPlays', 'MY PLAYS', 'DRAW UP TO 3 PLAYS OF YOUR OWN IN THE PLAYBOOK AND CALL EACH ONE ONCE PER GAME, BEFORE THE SNAP. PLAY 1 NEEDS A 4 STAR OFFENSIVE COORDINATOR, PLAY 2 A 4 STAR QB, PLAY 3 BOTH AT 5 STARS.'],
     ['legend', 'LEGEND', 'ADDS A LEVEL PAST EXTREME. TURN THIS ON, THEN PICK LEGEND ON THE DIFFICULTY BUTTON. A FASTER, TIGHTER DEFENSE THAT LEARNS: IT DOUBLES YOUR FAVORITE TARGET, JUMPS THE RUN IF YOU RUN A LOT AND CHASES A QB WHO LEAVES THE POCKET.'],
     ['weather', 'WEATHER', 'ACCURATE WEATHER BY CITY AND SEASON, AND IT MATTERS. RAIN: SHORTER, WILDER THROWS, A FEW DROPS, MISSED TACKLES AND DROPPED INTERCEPTIONS. SNOW: BOTH TEAMS SLOW DOWN AND TIRE, AND THE SAME AS RAIN BUT LESS. WIND PUSHES THROWS THE WAY THE ARROW POINTS. HURTS THE OTHER OFFENSE TOO. STARTS NEXT GAME.'],
     ['badges', 'BADGES', 'A 5 STAR PLAYER ON OFFENSE, OR A KICKER, WEARS 1 OF 3 BADGES, AND 2 AT 6 STARS. CHANGE THEM ANY TIME ON HIS PAGE. WITH A TALENT SPOTTER ON OFFENSE, 5 STAR POTENTIAL BECOMES 6 WHILE HE IS YOUR COACH, WITH RATINGS UP TO 12. STAMINA PAST 10: HE GETS STRONGER EVERY QUARTER.'],
     ['positions', 'POSITIONS', 'PLAY ONE BACK, TIGHT END OR RECEIVER AT ANOTHER OF THOSE SPOTS. PRESS SWITCH ON THE ROSTER BETWEEN GAMES. HE FILLS AN OPEN SPOT OR SWAPS WITH A STARTER, AND KEEPS HIS OWN RATINGS, SPEED, BADGES AND STATS.'],
     ['bonus', 'BONUS', 'HARDER GAMES PAY MORE: DOUBLE ON EXTREME, TRIPLE ON LEGEND. CC IS THE COACHING CREDITS YOU EARN. XP IS WHAT YOUR PLAYERS AND COORDINATORS LEARN FROM A GAME. PICK ONE OR BOTH.'],
+    ['awards', 'AWARDS', 'OPOY, DPOY AND ROTY NO LONGER NEED A DIVISION TITLE. MVP STILL DOES, UNLESS THE SEASON IS RIDICULOUS, LIKE 5000 YARDS AND 40 TOUCHDOWNS FOR A QB. ADDS PRO BOWL AND ALL PRO. A PLAYER NEEDS 13 GAMES. SEE THEM IN THE NEWS AND UNDER BY SEASON.'],
     ['nflOt', 'NFL OT', 'OVERTIME BY THE NFL RULES. CALL THE COIN TOSS. BOTH TEAMS GET THE BALL, EVEN AFTER A TOUCHDOWN. STILL TIED AFTER THAT, THE NEXT SCORE WINS. A SEASON GAME CAN END IN A TIE, A PLAYOFF GAME PLAYS ON.'],
     ['clutch', 'CLUTCH', 'CLOSE GAMES COME DOWN TO YOU. LATE IN THE 4TH AND IN OVERTIME THE OTHER TEAM IS LESS LIKELY TO PUT IT OUT OF REACH OR RUN OUT THE CLOCK. IF YOU LEAD BY ONE SCORE THEY SCORE MORE, BUT LEAVE YOU TIME: ABOUT 45 SECONDS, 35 ON EXTREME, 30 ON LEGEND. HAPPENS ABOUT 2 TIMES IN 3. PICK PLAYOFFS, SEASON OR BOTH.'],
   ];
@@ -527,12 +528,12 @@
   const at = (name) => FEATURES.findIndex(([key]) => key === name);
   const MOD_PAGES = [
     ['OFFENSE', [
-      ['QUARTERBACK', [at('qbMove'), at('longThrow')]],
-      ['BLOCKING', [at('pocket'), at('runBlock')]],
+      ['PASSING', [at('qbMove'), at('longThrow'), at('pocket')]],
       ['PLAYS', [at('plays'), at('myPlays'), PLAYBOOK_AT]],
+      ['PLAYERS', [at('badges'), at('positions'), at('runBlock')]],
     ]],
     ['SEASON', [
-      ['TEAM', [at('badges'), at('positions'), at('bonus')]],
+      ['REWARDS', [at('bonus'), at('awards')]],
       ['CHALLENGE', [at('legend'), at('weather'), at('clutch')]],
       ['GAME DAY', [at('nflOt'), REPLAYS_AT, HIGHLIGHTS_AT]],
     ]],
@@ -1386,7 +1387,7 @@
   // of fame. What is in it comes from src/field/38-season-stats.js.
   const seasonOpen = surface(120, 68, 'cursor:pointer;');
   const seasonPage = surface(960, 540, 'cursor:pointer;');
-  const SEASON_ROWS = 9, SEASON_TOP = 170, SEASON_LINE = 27;
+  const SEASON_ROWS = 8, SEASON_TOP = 194, SEASON_LINE = 27;
   const SEASON_UP = [780, 464, 68, 68], SEASON_DOWN = [872, 464, 68, 68], PER_WIDE = 186;
   const FACT = '#a9c4ff';
   // The game's own arrows to the player before and after, and where they are on its page underneath.
@@ -1426,19 +1427,17 @@
     g.fillRect(0, 0, 960, 540);
     text(g, his.name, 480, 19, 0.5, 2);
     g.fillStyle = PANEL;
-    g.fillRect(12, 60, 936, 72);
+    g.fillRect(12, 60, 936, 94);
     const wides = his.facts.map((fact) => Math.max(...fact.map((word) => measure(word, 1)))), between = Math.min(70, (912 - wides.reduce((a, b) => a + b, 0)) / (wides.length - 1));
     his.facts.reduce((x, [what, value], i) => {
       text(g, what, x, 66, 0, 1, FACT);
       text(g, value, x, 86);
       return x + wides[i] + between;
     }, 24);
-    let at = 24;
-    for (const [what, value] of [['BADGES', his.badges], ['AWARDS', his.awards]]) {
-      text(g, what, at, 110, 0, 1, FACT);
-      text(g, value, at + measure(what, 1) + 14, 110);
-      at = Math.max(420, at + measure(`${what}${value}`, 1) + 50);
-    }
+    [['BADGES', his.badges], ['AWARDS', his.awards]].forEach(([what, value], i) => {
+      text(g, what, 24, 110 + i * 22, 0, 1, FACT);
+      text(g, value, 134, 110 + i * 22);
+    });
     // Every column as wide as its widest number, and the room that is left shared out.
     const all = [table.heads, ...table.rows, table.total], wide = table.heads.map((_, i) => Math.max(...all.map((row) => measure(row[i], 1))));
     const gap = Math.min(90, (904 - wide.reduce((a, b) => a + b, 0)) / (wide.length - 1));
@@ -1959,52 +1958,68 @@
     }
   }
 
-  // SWITCH, on the roster: pick a back, tight end or receiver on the left, then the spot he plays on the right. One switch at
-  // a time. The lineup itself is in src/field/45-out-of-position.js.
+  // SWITCH, on the roster: the five starters as cards, the bench under them. Tap a player, then the card of the spot he should
+  // play. One switch at a time. The lineup itself is in src/field/45-out-of-position.js.
   const spotOpen = surface(120, 36, 'cursor:pointer;'), SWITCH_AT = [386, 7, 60, 18];
   const spotPage = surface(960, 540, 'cursor:pointer;');
-  const SPOT_TOP = 112, manAt = (i, many) => { const step = Math.min(58, 340 / many); return [30, SPOT_TOP + i * step, 400, Math.min(52, step - 4)]; };
-  const spotAt = (i) => [470, SPOT_TOP + i * 58, 460, 52], takeOf = ([x, y, w]) => [x + w - 132, y + 4, 126, 44], ALL_BACK = [690, 464, 240, 68];
-  let spotsUp = false, moving = null;                                   // moving: the man picked on the left
+  const spotAt = (i) => [26 + i * 184, 112, 172, 170], actOf = ([x, y, w, h]) => [x + 10, y + h - 54, w - 20, 44];
+  const benchAt = (i, many) => { const step = Math.min(184, 920 / many); return [26 + i * step, 330, step - 12, 74]; }, UNDO = [690, 464, 240, 68];
+  let spotsUp = false, moving = null, changed = false;                                   // moving: the man who was tapped first
   const spotsOf = () => (window.__brb.positions ? window.__brb.positions.now() : null);
   function drawSpotOpen() { const g = spotOpen.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, 120, 36); button(g, [0, 0, 120, 36], RED, 'SWITCH'); }
   drawSpotOpen();
+  const shorten = (words, wide) => { let out = words; while (out.length > 1 && measure(out, 1) > wide) out = out.slice(0, -1); return out; };
+  const starsText = (who) => `${who.stars} STAR${who.stars === 1 ? '' : 'S'}`;
+  // What tapping a spot does for the man who was tapped first. Empty where he can't go.
+  const actionAt = (man, spot) => (!man || man.home === spot.label ? '' : !spot.who ? 'PLAY HERE' : man.now ? 'SWAP' : 'REPLACE');
   function drawSpots() {
     const g = spotPage.getContext('2d'), all = spotsOf();
     if (!all) { spotsUp = false; return; }
-    const man = all.men.find((one) => one.id === moving);
+    const of = (id) => all.men.find((one) => one.id === id), man = of(moving), out = of(all.moved), bench = all.men.filter((one) => !one.now);
     g.imageSmoothingEnabled = false;
     g.fillStyle = BLUE;
     g.fillRect(0, 0, 960, 540);
     text(g, 'SWITCH POSITIONS', 480, 19, 0.5, 2);
-    text(g, !man ? 'PICK A PLAYER.' : `NOW PICK WHERE ${man.name} PLAYS.`, 480, 74, 0.5);
-    all.men.forEach((one, i) => {
-      const spot = manAt(i, all.men.length), [x, y, w, h] = spot, line = y + h / 2 - 7;
-      box(g, ...spot, one === man ? RED : NAVY);
-      text(g, one.home, x + 16, line, 0, 1, one.fit ? WHITE : FACT);
-      text(g, one.name, x + 70, line, 0, 1, one.fit ? WHITE : FACT);
-      text(g, !one.fit ? 'OUT' : one.switched ? `AT ${one.now}` : one.now ? '' : 'BENCH', x + w - 16, line, 1, 1, one.switched ? YELLOW : FACT);
-    });
+    text(g, out ? `${out.name} (${out.home}) NOW PLAYS ${out.now}.` : man ? `NOW TAP WHERE ${man.name} SHOULD PLAY.` : 'TAP THE PLAYER YOU WANT TO MOVE.', 480, 78, 0.5, 1, out || man ? YELLOW : WHITE);
     all.spots.forEach((spot, i) => {
-      const at = spotAt(i), [x, y] = at, out = spot.home && spot.home !== spot.label;
-      box(g, ...at, NAVY);
-      text(g, spot.label, x + 16, y + 19);
-      text(g, spot.who ? `${spot.who}${out ? ` (${spot.home})` : ''}` : 'OPEN', x + 70, y + 19, 0, 1, out ? YELLOW : spot.who ? WHITE : FACT);
-      if (man && man.home !== spot.label && spot.id !== man.id) button(g, takeOf(at), RED, !spot.who ? 'FILL' : man.now ? 'SWAP' : 'TAKE');
+      const at = spotAt(i), [x, y, w] = at, who = of(spot.id), action = actionAt(man, spot), middle = x + w / 2;
+      box(g, ...at, who && who === man ? RED : NAVY);
+      text(g, spot.label, middle, y + 14, 0.5, 2, man && who !== man && !action ? FACT : WHITE);
+      text(g, who ? shorten(who.name, w - 16) : 'OPEN', middle, y + 58, 0.5, 1, who ? WHITE : FACT);
+      if (who) text(g, who.switched ? `${who.home} AT ${who.now}` : starsText(who), middle, y + 84, 0.5, 1, who.switched ? YELLOW : FACT);
+      if (action) button(g, actOf(at), RED, action);
     });
-    text(g, 'ONE SWITCH AT A TIME.', 480, 490, 0.5);
+    text(g, 'BENCH', 26, 302, 0, 1, FACT);
+    if (!bench.length) text(g, 'NOBODY', 120, 302, 0, 1, FACT);
+    bench.forEach((one, i) => {
+      const at = benchAt(i, bench.length), [x, y, w] = at;
+      box(g, ...at, one === man ? RED : NAVY);
+      text(g, shorten(one.name, w - 16), x + w / 2, y + 16, 0.5, 1, one.fit ? WHITE : FACT);
+      text(g, `${one.home}  ${one.fit ? starsText(one) : 'OUT'}`, x + w / 2, y + 42, 0.5, 1, FACT);
+    });
+    text(g, out ? 'UNDO THIS SWITCH TO MAKE ANOTHER.' : 'ONE SWITCH AT A TIME.', 480, 430, 0.5);
     button(g, BACK, RED, '<');
-    if (all.moved) button(g, ALL_BACK, RED, 'SWITCH BACK');
+    if (out) button(g, UNDO, RED, 'UNDO SWITCH');
+    else if (man) button(g, UNDO, BLUE, 'CANCEL');
   }
-  spotOpen.addEventListener('click', () => { spotsUp = true; moving = null; drawSpots(); update(); });
+  spotOpen.addEventListener('click', () => { spotsUp = true; moving = null; changed = false; drawSpots(); update(); });
   spotPage.addEventListener('click', (e) => {
     const r = spotPage.getBoundingClientRect(), px = (e.clientX - r.left) * 960 / r.width, py = (e.clientY - r.top) * 540 / r.height;
     const hit = ([x, y, w, h]) => px >= x && px <= x + w && py >= y && py <= y + h, all = spotsOf();
-    if (!all || hit(BACK)) { spotsUp = false; update(); return; }
-    const picked = all.men.find((_, i) => hit(manAt(i, all.men.length))), at = all.spots.findIndex((_, i) => hit(takeOf(spotAt(i))));
-    if (picked && picked.fit) moving = picked.id;
-    else if (at >= 0 && moving !== null) { if (window.__brb.positions.put(moving, at)) moving = null; }
-    else if (all.moved && hit(ALL_BACK)) { window.__brb.positions.reset(); moving = null; }
+    if (!all || hit(BACK)) {
+      spotsUp = false;
+      if (changed) window.__brb.positions.showRoster();
+      update();
+      return;
+    }
+    const bench = all.men.filter((one) => !one.now), at = all.spots.findIndex((_, i) => hit(spotAt(i))), man = all.men.find((one) => one.id === moving);
+    if (all.moved !== null) { if (hit(UNDO)) { window.__brb.positions.reset(); changed = true; } }
+    else if (hit(UNDO)) moving = null;
+    else if (at >= 0 && actionAt(man, all.spots[at])) { changed = window.__brb.positions.put(moving, at) || changed; moving = null; }
+    else {
+      const tapped = at >= 0 ? all.men.find((one) => one.id === all.spots[at].id) : bench.find((_, i) => hit(benchAt(i, bench.length)));
+      if (tapped && tapped.fit) moving = tapped === man ? null : tapped.id;        // a second tap lets go of him
+    }
     drawSpots();
   });
   // If the game itself stops on an error, say what it was on the screen, for a screenshot. The page has no easy console.
@@ -3454,6 +3469,9 @@
     }
 
 
+    // On LEGEND, the speed of the fastest defender of these positions. 0 on the game's own levels.
+    const legendBacks = (...positions) => (legend.active() ? Math.max(0, ...[...defenders].filter((d) => positions.includes(Number(d[N.position]))).map((d) => d[N.my_accel])) : 0);
+
     // The game only keeps a defender from wrestling a receiver while his route lasts. After that, whoever touches him locks up
     // with him and knocks him down. On a pass, nobody holds a receiver past 5 yards, and before that it is only a bump.
     const untouchable = new WeakMap();     // player -> how close the game locks him up with someone, while that is switched off
@@ -3482,7 +3500,7 @@
       hooks.safe(() => legend.receiver(self));
       runDeep(self);
       hooks.safe(() => getOpen(self));
-      if (self.brbBadges) badges.tick(self, field().depthOf(self), runner(), field().depthOf);
+      if (self.brbBadges) badges.tick(self, field().depthOf(self), runner(), field().depthOf, legendBacks);
       if (self[N.position] === POS_RB && !runner()) notePath(self);
       const inLine = self[N.position] === POS_BLOCKER && SLOTS[self[N.inum]] && !isWide(self);
       if (on('runBlock') && canStalk(self) && (!inLine || runner())) {
@@ -3634,6 +3652,7 @@
     installRouteColors(N, hooks);
     installQuickLevels(N, hooks, team);
     installSeasonStats(N, hooks, team);
+    installBetterAwards(N, hooks, team);
     installOneHand(N, hooks);
     installCatching(N, inst, hooks, legend, badges, weather);
     installSnap();
@@ -3662,6 +3681,15 @@
       from('set', s, /(\w+)\(\w+, "skill_points", 0\)/);                              // (record, name, value)
       if (fn.length === 3 && s.includes('"s_get_player_potential = "')) g.spotted = k;                // (self, other, coach): his players' potential goes up
       if (fn.length === 3 && s.includes('"flash_time"') && /"strength", 10\)/.test(s)) g.tidyPlayer = k;   // (self, other, record): checks a loaded player
+      if (s.includes('"s_do_player_awards"')) {                                     // at the end of a season: MVP and the others
+        g.awards = k;
+        from('leader', s, new RegExp(`yyfequal\\(\\s*(\\w+)\\(\\s*\\w+,\\s*\\w+,\\s*\\w+\\.${N.myconference}`));      // (self, other, conference, division): the team on top
+        from('rookieAge', s, /"age"\),\s*(\w+)\(/);                                  // (self, other)
+        const news = /= (\w+)\(\s*\w+\(\s*\w+,\s*\w+,\s*"news_mvp"\s*\),\s*"\$playername",\s*(\w+)\([\s\S]*?"\$position",\s*(\w+)\([\s\S]*?;\s*(\w+)\(/.exec(s);
+        if (news) [, g.swap, g.shortName, g.jobName, g.addNews] = news;            // (words, what, with), (self, other, record, short), (self, other, position), (self, other, words)
+      }
+      const again = !g.sameRoom && s.length < 3000 && /\b(\w+)\(\s*(\w+)\.(\w+)\(\)\s*\);[\s}]*$/.exec(s);        // opens the page you are on again: (page), and what says which page that is
+      if (again && source(read(window, again[1])).includes('is not a valid room index')) g.sameRoom = again.slice(1);
       if (s.includes('"msg_QB_aging"')) g.aging = k;                                // a new season: everyone is a year older
       if (fn.length === 3 && s.includes('"max_stamina"') && /return \w+\(round\(/.test(s)) g.potentialStars = k;   // (self, other, record), in half stars
       if (fn.length === 3 && /return 10\b/.test(s)) for (const side of ['offense', 'defense']) {
@@ -5103,14 +5131,9 @@
     };
     const me = {}, starsOf = (map) => window[team.stars](me, me, map), potentialOf = (map) => window[hooks.potentialStars](me, me, map);
 
-    // 6 star potential: every limit goes to 10, then random ones up to 12 until there is room for the 6th star.
-    function raise(map) {
-      for (const key of RATINGS) if (get(map, `max_${key}`) < 10) window[hooks.set](map, `max_${key}`, 10);
-      for (let i = 0; i < 200 && total(map, 'max_') < SIX_STARS; i++) {
-        const key = `max_${RATINGS[Math.floor(Math.random() * 4)]}`;
-        window[hooks.set](map, key, Math.min(TOP_RATING, get(map, key) + 1));
-      }
-    }
+    // 6 star potential: every rating can go to 12.
+    const room = (map) => RATINGS.filter((key) => get(map, `max_${key}`) < TOP_RATING);
+    const raise = (map) => { for (const key of room(map)) window[hooks.set](map, `max_${key}`, TOP_RATING); };
     // While a talent spotter coaches the offense, 5 star potential is 6. It is lent: when he goes so does the room above,
     // but a rating keeps what it has, and a player who made it to 6 stars stays there. The game's own half star for
     // players below 5 comes first, and whoever got that from this coach needs another one to go past 5.
@@ -5133,7 +5156,7 @@
       for (const map of hooks.team()) {
         if (!canReach(map)) continue;
         const id = idOf(map), potential = potentialOf(map);
-        if (coach && potential >= 10 && potential < 12 && !done.includes(id)) {
+        if (coach && potential >= 10 && room(map).length && !done.includes(id)) {
           if (!mod.backUp(true)) return;
           raise(map);
           spotter.lent[id] = changed = true;
@@ -5199,8 +5222,8 @@
   const BADGES = {                      // by position: id, name, what it says
     1: [['run', 'ON THE RUN', 'FULL POWER THROWS ON THE MOVE AND QUICKER LEGS'], ['dime', 'DIME', 'SEE WHERE THE BALL LANDS. WEATHER DOES NOT MOVE HIS PASSES'], ['escape', 'ESCAPE ARTIST', 'SHAKES OFF ABOUT 1 IN 3 SACKS']],
     2: [['truck', 'TRUCK', 'BREAKS ONE EXTRA TACKLE, WHEN HE WOULD HAVE GONE DOWN. IT SLOWS HIM FOR A MOMENT'], ['burst', 'BURST', 'EXTRA SPEED CARRYING A HANDOFF, UNTIL 10 YARDS PAST THE LINE'], ['grip', 'BALL SECURITY', 'NEVER FUMBLES OR DROPS A PASS, EVEN IN RAIN OR SNOW']],
-    3: [['deep', 'DEEP THREAT', '10% FASTER PAST 10 YARDS, AND STAYS FAST WITH THE BALL'], ['wreck', 'WRECKING BALL', 'ONCE A PLAY, FLATTENS A DEFENDER IN THE FIRST 10 YARDS OF HIS ROUTE'], ['truck', 'TRUCK', 'BREAKS TWO EXTRA TACKLES, WHEN HE WOULD HAVE GONE DOWN. EACH SLOWS HIM FOR A MOMENT']],
-    4: [['onehand', 'ONE HAND', 'CATCHES FROM FARTHER AWAY, EVEN OVER HIS HEAD, AND THOSE ARE HARDER TO BREAK UP'], ['deep', 'DEEP THREAT', '10% FASTER PAST 5 YARDS, AND SETTLES UNDER DEEP BALLS'], ['moss', 'MOSS', 'WINS MORE 50/50 BALLS AND BREAKS UP PICKS. NEEDS A GOOD THROW: NO HELP ON LOW BALLS OR DIVES']],
+    3: [['deep', 'DEEP THREAT', '10% FASTER PAST 10 YARDS, AND STAYS FAST WITH THE BALL. ON LEGEND HE ALSO PULLS AWAY DEEP'], ['wreck', 'WRECKING BALL', 'ONCE A PLAY, FLATTENS A DEFENDER IN THE FIRST 10 YARDS OF HIS ROUTE'], ['truck', 'TRUCK', 'BREAKS TWO EXTRA TACKLES, WHEN HE WOULD HAVE GONE DOWN. EACH SLOWS HIM FOR A MOMENT']],
+    4: [['onehand', 'ONE HAND', 'CATCHES FROM FARTHER AWAY, EVEN OVER HIS HEAD, AND THOSE ARE HARDER TO BREAK UP'], ['deep', 'DEEP THREAT', '10% FASTER PAST 10 YARDS, AND SETTLES UNDER DEEP BALLS. ON LEGEND HE ALSO PULLS AWAY DEEP'], ['moss', 'MOSS', 'WINS MORE 50/50 BALLS AND BREAKS UP PICKS. NEEDS A GOOD THROW: NO HELP ON LOW BALLS OR DIVES']],
     5: [['wall', 'BRICK WALL', 'HOLDS HIS PASS BLOCKS MUCH LONGER'], ['grader', 'ROAD GRADER', 'A STRONGER AND QUICKER BLOCKER, BEST ON RUNS'], ['pancake', 'PANCAKE', 'FLATTENS HIS MAN ON 1 IN 4 RUNS']],
     10: [['bigleg', 'BIG LEG', 'HIS LONGEST KICK IS ABOUT 10 YARDS LONGER'], ['onside', 'ONSIDE KING', 'ONSIDE KICKS WORK ABOUT HALF THE TIME'], ['ice', 'ICE', 'WIND DOES NOT MOVE HIS KICKS']],
   };
@@ -5210,8 +5233,10 @@
   const SHED_TIME = 700, TRUCK_TIME = 120;   // ms nobody else can bring him down
   const TRUCK_SLOWS = 0.2, TRUCK_BACK = 0.65 / 60, TRUCKS_TE = 2, TRUCK_TIRES = 8;   // what running a man over costs him: speed, which comes back bit by bit in about a second (a tight end gets two of them), and points of stamina
   const SECOND_WIND = 0.01, SECOND_WIND_LEG = 0.005;   // per point above 10 and quarter played. 12 stamina in the 4th: 6% faster, a kicker's leg 3%
-  const DEEP_FROM = 200, DEEP_FROM_WR = 100;      // px past the line where DEEP THREAT starts
+  const DEEP_FROM = 200;      // px past the line where DEEP THREAT starts
   const DEEP_SPEED = 1.1;               // next to his own
+  const DEEP_EDGE = 1.05, DEEP_EDGE_FROM = 300;   // on LEGEND, 15 yards deep: at least this much of their fastest man's speed
+  const DEEP_SLOWER = 0.015;            // less of it for each point of speed below 10, like the game's own ratings
   const DEEP_SETTLE = 25, DEEP_BRAKE = 0.7;       // px before the spot a deep ball comes down where he slows, and how fast
   const DEEP_AFTER = 1;                // his top speed once the ball is up, next to when it was thrown: any faster and he outruns every pass
   const DEEP_KEEPS = 0.5;              // how much of it a receiver keeps with the ball. A tight end keeps it all
@@ -5454,7 +5479,7 @@
       icy: () => !!kicker && has(kicker, 'ice'),
       steady: () => !!thrower && has(thrower, 'dime'),                         // wind leaves his passes alone
       // Every tick, for each player on offense.
-      tick(p, depth, runner, depthOf) {
+      tick(p, depth, runner, depthOf, legendBacks) {
         if (!p.brbBadges) return;
         const play = p.brbPlay;
         if (play.slowed < 1) slow(p, Math.min(1, play.slowed + TRUCK_BACK));
@@ -5469,10 +5494,14 @@
             helped(p, 'wreck');
           }
         }
-        if (has(p, 'deep') && depth < -(play.te ? DEEP_FROM : DEEP_FROM_WR) && !play.caught && (play.deep || hooks.ball()[N.state] !== 3)) {      // not while a pass is on its way: he would run past it
+        if (has(p, 'deep') && depth < -DEEP_FROM && !play.caught && (play.deep || hooks.ball()[N.state] !== 3)) {      // not while a pass is on its way: he would run past it
           if (!play.deep) {
             play.normal = p[N.my_accel];
             play.deep = play.normal * DEEP_SPEED;
+          }
+          if (!play.edge && depth < -DEEP_EDGE_FROM) {
+            play.edge = true;
+            play.deep = Math.max(play.deep, legendBacks(...(play.te ? [7] : [8, 9])) * (DEEP_EDGE - DEEP_SLOWER * Math.max(0, 10 - (Number(field(p[N.pmap], 'speed')) || 0))));
           }
           p[N.my_accel] = play.deep / clamp(p[N.jforce], 1, 1.3);             // some routes already push him harder
         }
@@ -6128,7 +6157,7 @@
     'attempts', 'complete', 'yards', 'longest', 'touchdowns', 'fumbles', 'int', 'sacks', 'tackles', 'rush_attempts', 'rush_yards', 'rush_longest',
     'rush_touchdowns', 'return_attempts', 'return_yards', 'return_longest', 'return_tds', 'attempts_XP', 'complete_XP',
   ];
-  const AWARDS = [['rings', 'RING'], ['mvp', 'MVP'], ['opoy', 'OPOY'], ['dpoy', 'DPOY'], ['roty', 'ROTY'], ['rbmvp', 'RBMVP']];
+  const AWARDS = [['rings', 'RING'], ['mvp', 'MVP'], ['opoy', 'OPOY'], ['dpoy', 'DPOY'], ['roty', 'ROTY'], ['rbmvp', 'RBMVP'], ['pro_bowl', 'PRO BOWL'], ['all_pro', 'ALL PRO']];       // the last two: 47-better-awards.js
   const rate = (part, all, digits, times = 1) => (all ? (part * times / all).toFixed(digits) : '-');
   // The tables: a heading, and what goes under it.
   const TABLES = {
@@ -6212,12 +6241,12 @@
         const missing = games - rows.reduce((n, row) => n + row.games, 0);
         // His first year here, after as many as it takes to play the games from before.
         const first = rows.length ? rows[0].year - Math.ceil(Math.max(0, missing) / mod.seasonGames()) : 0, began = Number(game[N.start_year]) || 2022;
-        const lines = rows.map((row, i) => ({ name: `${row.year - first + 1} (${began + row.year})`, age: row.age, games: row.games, stats: named(row.stats), won: won(row.had, i + 1 < rows.length ? rows[i + 1].had : awards) }));
+        const lines = rows.map((row, i) => ({ name: `${row.year - first + 1} (${began + row.year})`, age: row.age, games: row.games, stats: named(row.stats), won: won(row.had, i + 1 < rows.length ? rows[i + 1].had : awards).replace(/PRO BOWL ALL PRO|ALL PRO/, 'AP').replace('PRO BOWL', 'PB') }));      // little room in a row
         if (missing > 0) {                                      // from before the mod kept count: the rest of his career in one row
           const rest = { ...total };
           for (const line of lines) for (const key of STAT_KEYS) rest[key] = /longest/.test(key) ? -1 : Math.max(0, rest[key] - line.stats[key]);
           if (!lines.length) for (const key of STAT_KEYS) rest[key] = total[key];
-          lines.unshift({ name: 'EARLIER', age: '-', games: missing, stats: rest, won: won(AWARDS.map(() => 0), rows.length ? rows[0].had : awards) });
+          lines.unshift({ name: 'EARLIER', age: '-', games: missing, stats: rest, won: '' });      // his awards from then are in the line above the table
         }
         const season = rows.length ? rows[rows.length - 1].year - first + 1 : Math.max(1, Math.ceil(missing / mod.seasonGames()));
         const badges = mod.badges && mod.badges.profile(), worn = badges ? badges.list.filter(([badge]) => badges.picked.includes(badge)).map(([, badge]) => badge) : [];
@@ -6524,14 +6553,14 @@
     };
   }
   // Every receiver has his own route color, and his initials are written in it, so you can tell who runs what where routes
-  // cross. The running back keeps the game's blue and a blocker its white.
+  // cross. Part of NEW PLAYS. The running back keeps the game's blue and a blocker its white.
   const ROUTE_COLORS = { 9: 0x3ce6ff, 11: 0xe07bff, 10: 0x3c9cff, 8: 0x9dff7a };      // by his place in the lineup: yellow, pink, orange, green (blue, green, red)
 
   function installRouteColors(N, hooks) {
     const world = window.global, sourceOf = (k) => { const fn = read(window, k); return typeof fn === 'function' ? source(fn) : ''; };
     const key = Object.keys(window).find((k) => { const s = sourceOf(k); return s.includes(`.${N.my_route_startx}`) && s.includes(`.${N.my_route_end_dir} = 999`) && s.includes('2.5'); });
     if (!key || !N.c_routes || !world) { console.warn('[brb] route drawing not found: every route has the same color'); return; }
-    const draw = window[key], colorOf = (self) => (self[N.inum] === 2 ? world[N.c_routes_rb] : ROUTE_COLORS[self[N.inum]]);      // blue even when he lines up out wide
+    const draw = window[key], colorOf = (self) => (!on('plays') ? undefined : self[N.inum] === 2 ? world[N.c_routes_rb] : ROUTE_COLORS[self[N.inum]]);      // blue even when he lines up out wide
     window[key] = function (self) {
       const mine = colorOf(self), own = world[N.c_routes];
       if (mine === undefined) return draw.apply(this, arguments);
@@ -6645,10 +6674,10 @@
           if (!on('positions') || !movable().length) return null;
           const { start, moved } = lineup();
           return {
-            moved: moved !== null,
+            moved,
             men: movable().sort((a, b) => homeOf(a) - homeOf(b) || starsOf(b) - starsOf(a)).map((map) => {
               const i = start.indexOf(map);
-              return { id: map, name: named(map), home: POSITIONS[homeOf(map)], fit: fit(map), now: i < 0 ? '' : LINEUP[i][0], switched: i >= 0 && homeOf(map) !== LINEUP[i][1] };
+              return { id: map, name: named(map), home: POSITIONS[homeOf(map)], fit: fit(map), stars: starsOf(map) / 2, now: i < 0 ? '' : LINEUP[i][0], switched: i >= 0 && homeOf(map) !== LINEUP[i][1] };
             }),
             spots: start.map((map, i) => ({ label: LINEUP[i][0], id: map, who: map === null ? '' : named(map), home: map === null ? '' : POSITIONS[homeOf(map)] })),
           };
@@ -6664,17 +6693,27 @@
         return true;
       },
       reset: () => keep(null),
+      // The roster sorts its cards and grays out who sits only when it opens, so open it again.
+      showRoster() {
+        if (!hooks.sameRoom) return;
+        const [go, page, now] = hooks.sameRoom;
+        hooks.safe(() => window[go](window[page][now]()));
+      },
     };
 
-    // On the player cards: the position he plays now, in yellow, for whoever is switched.
-    const write = hooks.text && window[hooks.text], colour = hooks.setColour && window[hooks.setColour];
+    // On the player cards of whoever is switched: his own position, and in yellow the one he plays now.
+    if (!hooks.sameRoom) console.warn('[brb] roster page not found: a switch shows the next time you open it');
+    const S = mod.sprites && mod.sprites(), write = hooks.text && window[hooks.text], colour = hooks.setColour && window[hooks.setColour];
     if (!write || !colour) { console.warn('[brb] player cards not found: they only show his own position'); return; }
     window[hooks.text] = function (self, other, x, y, words) {
       const card = self && self[N.pmap] > 0 && self[N.sprite_width] === 64 && self[N.sprite_height] === 80 && y - self.y < 20 && words === POSITIONS[homeOf(self[N.pmap])] && active();
       const now = card && hooks.safe(() => { const i = lineup().start.indexOf(self[N.pmap]); return i >= 0 && LINEUP[i][1] !== homeOf(self[N.pmap]) ? LINEUP[i][0] : ''; }, '');
       if (!now) return write.apply(this, arguments);
+      write.apply(this, arguments);
+      const at = `AT ${now}`, wide = Math.max(0, ...(hooks.measures || []).map((k) => Number(window[k](null, null, at)) || 0)), left = self.x + 32 - wide / 2;
+      if (S) S.fill(self, left - 2, self.y + 29, wide + 4, 11, 0x202020, 1);       // over his shirt, between the medals
       colour(SWITCHED);
-      try { return write.call(this, self, other, x, y, now); } finally { colour(0xffffff); }
+      try { return write.call(this, self, other, left, self.y + 35, at); } finally { colour(0xffffff); }
     };
   }
   // The XP a player or coach earned is counted up on his page one point a frame: 1000 XP takes 17 seconds. This adds a
@@ -6703,6 +6742,68 @@
     };
   }
 
+  // BETTER AWARDS. The game only gives awards to a team that won its division, and never in a career's first year. With this
+  // on, OPOY, DPOY and ROTY only take the numbers, and an MVP without a division title takes ridiculous ones. It also adds
+  // PRO BOWL and ALL PRO. The game gives its own awards first, and this only fills in what is missing.
+  const PRO_BOWL = 75, ALL_PRO = 90;                               // where the game starts to call a season great, and incredible
+  const MVP_NEEDS = 90, OPOY_NEEDS = 90, ROOKIE_NEEDS = 85, DPOY_NEEDS = 85, FULL_SEASON = 12;       // the game's own: more than 12 games
+  const MVP_ALONE = { 1: 180, 2: 170, 3: 130, 4: 120 };            // by position. About 5000 yards and 40 touchdowns for a QB, 2000 and 20 for a back or receiver, 1500 and 15 for a tight end
+  const FULL_YARDS = { 1: 3300, 2: 1750, 3: 1350, 4: 2100 };       // the game's own: worth 100 points
+
+  function installBetterAwards(N, hooks, team) {
+    const practice = (window.__brb && window.__brb.practice) || {};
+    const give = hooks.awards && window[hooks.awards];
+    const missing = ['awards', 'set', 'words', 'addNews', 'swap', 'shortName', 'jobName', 'leader', 'rookieAge'].filter((name) => !hooks[name]);
+    if (missing.length || !team.read || typeof N.myconference !== 'string' || typeof N.mydivision !== 'string') { console.warn('[brb] BETTER AWARDS not available, not found:', missing.join(', ')); return; }
+    const number = (map, key) => Number(window[team.read](map, key)) || 0;
+    // How good his season was, by the game's own sums.
+    const rate = (map) => {
+      const s = (key) => number(map, `season_${key}`), job = number(map, 'position');
+      const yards = s('yards') + 1.35 * s('rush_yards'), share = (full, most) => clamp(yards / full * 100, 1, most);
+      if (job === 1) return Math.round(share(FULL_YARDS[1], 150) + s('touchdowns') - s('int') - s('sacks') / 2);
+      if (FULL_YARDS[job]) return Math.round(share(FULL_YARDS[job], 150) - 5 * s('fumbles') + 1.25 * s('touchdowns'));
+      if (job === 5) return Math.round(1.25 * s('tackles'));
+      if (job === 10) return Math.round((share(4000, 100) + (s('attempts') ? s('complete') / s('attempts') * 100 : 0)) / 2);
+      return Math.round(s('tackles') / 2 + 3 * (s('int') + s('sacks') + s('fumbles')));
+    };
+    const AWARD_KEYS = ['mvp', 'opoy', 'dpoy', 'roty'];
+    window[hooks.awards] = function (self, other) {
+      const men = on('awards') && !practice.active ? hooks.safe(() => hooks.team().map((map) => ({ map, job: number(map, 'position'), had: AWARD_KEYS.map((key) => number(map, key)) })), null) : null;
+      const result = give.apply(this, arguments);
+      if (men) hooks.safe(() => fillIn(self, other, men));
+      return result;
+    };
+    function fillIn(self, other, men) {
+      const game = hooks.game(), call = (name, ...args) => window[hooks[name]](self, other, ...args);
+      const add = (man, key) => window[hooks.set](man.map, key, number(man.map, key) + 1);
+      const winner = {};
+      for (const man of men) AWARD_KEYS.forEach((key, i) => { if (number(man.map, key) > man.had[i]) winner[key] = man; });
+      const full = men.filter((man) => number(man.map, 'season_games') > FULL_SEASON);
+      for (const man of full) man.rating = rate(man.map);
+      const best = (list, needs) => list.filter((man) => man.rating >= needs(man)).sort((a, b) => b.rating - a.rating)[0];
+      const hand = (key, list, needs) => {
+        const man = winner[key] ? null : best(list, needs);
+        if (!man) return;
+        winner[key] = man;
+        add(man, key);
+        const line = window[hooks.swap](call('words', `news_${key}`), '$playername', call('shortName', man.map, false));
+        call('addNews', window[hooks.swap](line, '$position', call('jobName', man.job)));
+      };
+      const titled = window[hooks.leader](self, other, game[N.myconference], game[N.mydivision]) === game[N.myteam], young = call('rookieAge');
+      const offense = full.filter((man) => FULL_YARDS[man.job]);
+      hand('roty', full.filter((man) => number(man.map, 'age') === young && (FULL_YARDS[man.job] || man.job === 10)), () => ROOKIE_NEEDS);
+      const others = offense.filter((man) => man !== winner.roty);
+      hand('mvp', others, (man) => (titled ? MVP_NEEDS : MVP_ALONE[man.job]));
+      hand('opoy', others.filter((man) => man.job !== 1 && man !== winner.mvp), () => OPOY_NEEDS);
+      hand('dpoy', full.filter((man) => man.job >= 6 && man.job <= 9), () => DPOY_NEEDS);
+      // An ALL PRO is always in the PRO BOWL too.
+      for (const [key, title, needs] of [['pro_bowl', 'PRO BOWL', PRO_BOWL], ['all_pro', 'ALL PRO', ALL_PRO]]) {
+        const named = full.filter((man) => man.rating >= needs).sort((a, b) => b.rating - a.rating);
+        for (const man of named) add(man, key);
+        if (named.length) call('addNews', `${title}: ${named.map((man) => call('shortName', man.map, true)).join(', ')}`);
+      }
+    }
+  }
   // The game's camera can't show a very long throw. While one is being aimed, and while it is in the
   // air, slide the view downfield (and widen it a little: any more shows blank space above the field).
   const MAX_ZOOM = 1.06;

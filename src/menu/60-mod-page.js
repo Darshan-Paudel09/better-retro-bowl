@@ -29,12 +29,12 @@
   const at = (name) => FEATURES.findIndex(([key]) => key === name);
   const MOD_PAGES = [
     ['OFFENSE', [
-      ['QUARTERBACK', [at('qbMove'), at('longThrow')]],
-      ['BLOCKING', [at('pocket'), at('runBlock')]],
+      ['PASSING', [at('qbMove'), at('longThrow'), at('pocket')]],
       ['PLAYS', [at('plays'), at('myPlays'), PLAYBOOK_AT]],
+      ['PLAYERS', [at('badges'), at('positions'), at('runBlock')]],
     ]],
     ['SEASON', [
-      ['TEAM', [at('badges'), at('positions'), at('bonus')]],
+      ['REWARDS', [at('bonus'), at('awards')]],
       ['CHALLENGE', [at('legend'), at('weather'), at('clutch')]],
       ['GAME DAY', [at('nflOt'), REPLAYS_AT, HIGHLIGHTS_AT]],
     ]],

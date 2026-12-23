@@ -93,10 +93,10 @@
           if (!on('positions') || !movable().length) return null;
           const { start, moved } = lineup();
           return {
-            moved: moved !== null,
+            moved,
             men: movable().sort((a, b) => homeOf(a) - homeOf(b) || starsOf(b) - starsOf(a)).map((map) => {
               const i = start.indexOf(map);
-              return { id: map, name: named(map), home: POSITIONS[homeOf(map)], fit: fit(map), now: i < 0 ? '' : LINEUP[i][0], switched: i >= 0 && homeOf(map) !== LINEUP[i][1] };
+              return { id: map, name: named(map), home: POSITIONS[homeOf(map)], fit: fit(map), stars: starsOf(map) / 2, now: i < 0 ? '' : LINEUP[i][0], switched: i >= 0 && homeOf(map) !== LINEUP[i][1] };
             }),
             spots: start.map((map, i) => ({ label: LINEUP[i][0], id: map, who: map === null ? '' : named(map), home: map === null ? '' : POSITIONS[homeOf(map)] })),
           };
@@ -112,16 +112,26 @@
         return true;
       },
       reset: () => keep(null),
+      // The roster sorts its cards and grays out who sits only when it opens, so open it again.
+      showRoster() {
+        if (!hooks.sameRoom) return;
+        const [go, page, now] = hooks.sameRoom;
+        hooks.safe(() => window[go](window[page][now]()));
+      },
     };
 
-    // On the player cards: the position he plays now, in yellow, for whoever is switched.
-    const write = hooks.text && window[hooks.text], colour = hooks.setColour && window[hooks.setColour];
+    // On the player cards of whoever is switched: his own position, and in yellow the one he plays now.
+    if (!hooks.sameRoom) console.warn('[brb] roster page not found: a switch shows the next time you open it');
+    const S = mod.sprites && mod.sprites(), write = hooks.text && window[hooks.text], colour = hooks.setColour && window[hooks.setColour];
     if (!write || !colour) { console.warn('[brb] player cards not found: they only show his own position'); return; }
     window[hooks.text] = function (self, other, x, y, words) {
       const card = self && self[N.pmap] > 0 && self[N.sprite_width] === 64 && self[N.sprite_height] === 80 && y - self.y < 20 && words === POSITIONS[homeOf(self[N.pmap])] && active();
       const now = card && hooks.safe(() => { const i = lineup().start.indexOf(self[N.pmap]); return i >= 0 && LINEUP[i][1] !== homeOf(self[N.pmap]) ? LINEUP[i][0] : ''; }, '');
       if (!now) return write.apply(this, arguments);
+      write.apply(this, arguments);
+      const at = `AT ${now}`, wide = Math.max(0, ...(hooks.measures || []).map((k) => Number(window[k](null, null, at)) || 0)), left = self.x + 32 - wide / 2;
+      if (S) S.fill(self, left - 2, self.y + 29, wide + 4, 11, 0x202020, 1);       // over his shirt, between the medals
       colour(SWITCHED);
-      try { return write.call(this, self, other, x, y, now); } finally { colour(0xffffff); }
+      try { return write.call(this, self, other, left, self.y + 35, at); } finally { colour(0xffffff); }
     };
   }

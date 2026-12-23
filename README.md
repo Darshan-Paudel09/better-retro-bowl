@@ -43,6 +43,7 @@ Don't edit `menu.js`, `qb.js`, `field.js` or anything in `dist/`: the build over
 | `38-receiver-rushing.js` | The RUSHING page for tight ends and receivers |
 | `src/field/43-button-rows.js` | Room for BADGES and BY SEASON in the bottom row of a player's pages |
 | `src/field/44-route-colors.js` | A color for each receiver's route and initials |
+| `src/field/47-better-awards.js` | AWARDS: OPOY, DPOY and ROTY without a division title, PRO BOWL and ALL PRO |
 | `src/field/38-season-stats.js` | BY SEASON: writes down every player's season after each game, and the tables |
 | `src/menu/78-season-stats.js` | The BY SEASON page, on a player's stats and in the hall of fame |
 | `src/field/36-bonus-credits.js` | BONUS CC and BONUS XP: what you earn counts 2x on Extreme, 3x on LEGEND |

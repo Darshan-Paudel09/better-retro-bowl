@@ -2,7 +2,7 @@
   // of fame. What is in it comes from src/field/38-season-stats.js.
   const seasonOpen = surface(120, 68, 'cursor:pointer;');
   const seasonPage = surface(960, 540, 'cursor:pointer;');
-  const SEASON_ROWS = 9, SEASON_TOP = 170, SEASON_LINE = 27;
+  const SEASON_ROWS = 8, SEASON_TOP = 194, SEASON_LINE = 27;
   const SEASON_UP = [780, 464, 68, 68], SEASON_DOWN = [872, 464, 68, 68], PER_WIDE = 186;
   const FACT = '#a9c4ff';
   // The game's own arrows to the player before and after, and where they are on its page underneath.
@@ -42,19 +42,17 @@
     g.fillRect(0, 0, 960, 540);
     text(g, his.name, 480, 19, 0.5, 2);
     g.fillStyle = PANEL;
-    g.fillRect(12, 60, 936, 72);
+    g.fillRect(12, 60, 936, 94);
     const wides = his.facts.map((fact) => Math.max(...fact.map((word) => measure(word, 1)))), between = Math.min(70, (912 - wides.reduce((a, b) => a + b, 0)) / (wides.length - 1));
     his.facts.reduce((x, [what, value], i) => {
       text(g, what, x, 66, 0, 1, FACT);
       text(g, value, x, 86);
       return x + wides[i] + between;
     }, 24);
-    let at = 24;
-    for (const [what, value] of [['BADGES', his.badges], ['AWARDS', his.awards]]) {
-      text(g, what, at, 110, 0, 1, FACT);
-      text(g, value, at + measure(what, 1) + 14, 110);
-      at = Math.max(420, at + measure(`${what}${value}`, 1) + 50);
-    }
+    [['BADGES', his.badges], ['AWARDS', his.awards]].forEach(([what, value], i) => {
+      text(g, what, 24, 110 + i * 22, 0, 1, FACT);
+      text(g, value, 134, 110 + i * 22);
+    });
     // Every column as wide as its widest number, and the room that is left shared out.
     const all = [table.heads, ...table.rows, table.total], wide = table.heads.map((_, i) => Math.max(...all.map((row) => measure(row[i], 1))));
     const gap = Math.min(90, (904 - wide.reduce((a, b) => a + b, 0)) / (wide.length - 1));

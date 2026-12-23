@@ -16,6 +16,15 @@
       from('set', s, /(\w+)\(\w+, "skill_points", 0\)/);                              // (record, name, value)
       if (fn.length === 3 && s.includes('"s_get_player_potential = "')) g.spotted = k;                // (self, other, coach): his players' potential goes up
       if (fn.length === 3 && s.includes('"flash_time"') && /"strength", 10\)/.test(s)) g.tidyPlayer = k;   // (self, other, record): checks a loaded player
+      if (s.includes('"s_do_player_awards"')) {                                     // at the end of a season: MVP and the others
+        g.awards = k;
+        from('leader', s, new RegExp(`yyfequal\\(\\s*(\\w+)\\(\\s*\\w+,\\s*\\w+,\\s*\\w+\\.${N.myconference}`));      // (self, other, conference, division): the team on top
+        from('rookieAge', s, /"age"\),\s*(\w+)\(/);                                  // (self, other)
+        const news = /= (\w+)\(\s*\w+\(\s*\w+,\s*\w+,\s*"news_mvp"\s*\),\s*"\$playername",\s*(\w+)\([\s\S]*?"\$position",\s*(\w+)\([\s\S]*?;\s*(\w+)\(/.exec(s);
+        if (news) [, g.swap, g.shortName, g.jobName, g.addNews] = news;            // (words, what, with), (self, other, record, short), (self, other, position), (self, other, words)
+      }
+      const again = !g.sameRoom && s.length < 3000 && /\b(\w+)\(\s*(\w+)\.(\w+)\(\)\s*\);[\s}]*$/.exec(s);        // opens the page you are on again: (page), and what says which page that is
+      if (again && source(read(window, again[1])).includes('is not a valid room index')) g.sameRoom = again.slice(1);
       if (s.includes('"msg_QB_aging"')) g.aging = k;                                // a new season: everyone is a year older
       if (fn.length === 3 && s.includes('"max_stamina"') && /return \w+\(round\(/.test(s)) g.potentialStars = k;   // (self, other, record), in half stars
       if (fn.length === 3 && /return 10\b/.test(s)) for (const side of ['offense', 'defense']) {

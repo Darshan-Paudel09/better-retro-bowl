@@ -92,14 +92,9 @@
     };
     const me = {}, starsOf = (map) => window[team.stars](me, me, map), potentialOf = (map) => window[hooks.potentialStars](me, me, map);
 
-    // 6 star potential: every limit goes to 10, then random ones up to 12 until there is room for the 6th star.
-    function raise(map) {
-      for (const key of RATINGS) if (get(map, `max_${key}`) < 10) window[hooks.set](map, `max_${key}`, 10);
-      for (let i = 0; i < 200 && total(map, 'max_') < SIX_STARS; i++) {
-        const key = `max_${RATINGS[Math.floor(Math.random() * 4)]}`;
-        window[hooks.set](map, key, Math.min(TOP_RATING, get(map, key) + 1));
-      }
-    }
+    // 6 star potential: every rating can go to 12.
+    const room = (map) => RATINGS.filter((key) => get(map, `max_${key}`) < TOP_RATING);
+    const raise = (map) => { for (const key of room(map)) window[hooks.set](map, `max_${key}`, TOP_RATING); };
     // While a talent spotter coaches the offense, 5 star potential is 6. It is lent: when he goes so does the room above,
     // but a rating keeps what it has, and a player who made it to 6 stars stays there. The game's own half star for
     // players below 5 comes first, and whoever got that from this coach needs another one to go past 5.
@@ -122,7 +117,7 @@
       for (const map of hooks.team()) {
         if (!canReach(map)) continue;
         const id = idOf(map), potential = potentialOf(map);
-        if (coach && potential >= 10 && potential < 12 && !done.includes(id)) {
+        if (coach && potential >= 10 && room(map).length && !done.includes(id)) {
           if (!mod.backUp(true)) return;
           raise(map);
           spotter.lent[id] = changed = true;
