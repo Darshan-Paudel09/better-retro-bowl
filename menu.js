@@ -86,6 +86,21 @@
     if (games === null) delete legends[id]; else legends[id] = games;
     try { localStorage.setItem(LEGEND_KEY, JSON.stringify(legends)); } catch (err) { console.warn('[brb] could not save the difficulty', err); }
   };
+  // Each player's stats by season, by career and then by player. Kept apart, because it is only read when it is needed.
+  const SEASONS_KEY = 'brb.seasons';
+  const numbers = (list) => Array.isArray(list) && list.every(Number.isFinite);
+  const isSeason = (row) => !!row && numbers([row.year, row.age, row.games]) && numbers(row.had) && numbers(row.stats);
+  let bySeason = null;
+  const allSeasons = () => bySeason || (bySeason = readStored(SEASONS_KEY));
+  window.__brb.seasons = (id) => {
+    const players = allSeasons()[id], out = {};
+    if (players && typeof players === 'object') for (const [who, rows] of Object.entries(players)) if (Array.isArray(rows)) out[who] = rows.filter(isSeason);
+    return out;
+  };
+  window.__brb.keepSeasons = (id, players) => {
+    allSeasons()[id] = players;
+    try { localStorage.setItem(SEASONS_KEY, JSON.stringify(bySeason)); } catch (err) { console.warn('[brb] could not save the stats by season', err); }
+  };
   // The talent spotter's work, by player: lent: 6 star potential that goes when he does. raised: who each coach took up to 5.
   const SPOTTER_KEY = 'brb.spotter';
   const spotter = { lent: {}, raised: {}, ...readStored(SPOTTER_KEY) };
@@ -1324,6 +1339,64 @@
     else if (toss.step === 'won') { if (hit(LEFT)) endToss(false); else if (hit(RIGHT)) endToss(true); }
     else if (toss.step === 'lost' && hit(MIDDLE)) endToss(toss.youKick);
   });
+  // BY SEASON: a page with a player's stats one season to a row, opened from his stats page, on the roster and in the hall
+  // of fame. What is in it comes from src/field/38-season-stats.js.
+  const seasonOpen = surface(210, 32, 'cursor:pointer;');
+  const seasonPage = surface(960, 540, 'cursor:pointer;');
+  const SEASON_ROWS = 11, SEASON_TOP = 104, SEASON_LINE = 27;
+  const SEASON_BACK = [780, 464, 68, 68], SEASON_NEXT = [872, 464, 68, 68];
+  const tableButton = (i) => [100 + i * 218, 464, 208, 68];
+  let seasonsUp = false, seasonTable = 0, seasonAt = 0;     // seasonAt: which page of seasons, 0 is the latest
+  function drawSeasonOpen() { const g = seasonOpen.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, 210, 32); button(g, [0, 0, 210, 32], RED, 'BY SEASON'); }
+  drawSeasonOpen();
+  function drawSeasons() {
+    const g = seasonPage.getContext('2d'), his = window.__brb.bySeason();
+    if (!his) { seasonsUp = false; return; }
+    const table = his.tables[seasonTable] || his.tables[0], sheets = Math.max(1, Math.ceil(table.rows.length / SEASON_ROWS));
+    seasonAt = Math.min(seasonAt, sheets - 1);
+    const end = table.rows.length - seasonAt * SEASON_ROWS, rows = table.rows.slice(Math.max(0, end - SEASON_ROWS), end);
+    g.imageSmoothingEnabled = false;
+    g.fillStyle = BLUE;
+    g.fillRect(0, 0, 960, 540);
+    text(g, his.name, 480, 19, 0.5, 2);
+    // Every column as wide as its widest number, and the room that is left shared out.
+    const all = [table.heads, ...table.rows, table.total], wide = table.heads.map((_, i) => Math.max(...all.map((row) => measure(row[i], 1))));
+    const gap = Math.min(44, (912 - wide.reduce((a, b) => a + b, 0)) / (wide.length - 1));
+    const line = (row, y) => {
+      let x = 24;
+      row.forEach((cell, i) => {
+        const last = i === row.length - 1;                     // the season and the awards start at the left, numbers end at the right
+        text(g, cell, i && !last ? x + wide[i] : x, y, i && !last ? 1 : 0);
+        x += wide[i] + gap;
+      });
+    };
+    line(table.heads, SEASON_TOP - 26);
+    rows.forEach((row, i) => {
+      if (i % 2 === 0) { g.fillStyle = PANEL; g.fillRect(12, SEASON_TOP + i * SEASON_LINE - 4, 936, SEASON_LINE); }
+      line(row, SEASON_TOP + i * SEASON_LINE);
+    });
+    const under = SEASON_TOP + rows.length * SEASON_LINE;
+    g.fillStyle = RED;
+    g.fillRect(12, under - 2, 936, SEASON_LINE + 2);
+    line(table.total, under + 3);
+    if (his.earlier && rows.length < SEASON_ROWS) text(g, 'EARLIER: SEASONS FROM BEFORE THE MOD KEPT COUNT.', 480, under + 38, 0.5);
+    button(g, BACK, RED, '<');
+    his.tables.forEach((one, i) => button(g, tableButton(i), one === table ? RED : BLUE, one.title));
+    if (seasonAt < sheets - 1) button(g, SEASON_BACK, RED, '<');
+    if (seasonAt > 0) button(g, SEASON_NEXT, RED, '>');
+  }
+  seasonOpen.addEventListener('click', () => { seasonsUp = true; seasonTable = 0; seasonAt = 0; drawSeasons(); update(); });
+  seasonPage.addEventListener('click', (e) => {
+    const r = seasonPage.getBoundingClientRect(), px = (e.clientX - r.left) * 960 / r.width, py = (e.clientY - r.top) * 540 / r.height;
+    const hit = ([x, y, w, h]) => px >= x && px <= x + w && py >= y && py <= y + h, his = window.__brb.bySeason();
+    if (!his || hit(BACK)) { seasonsUp = false; update(); return; }
+    const table = his.tables.findIndex((_, i) => hit(tableButton(i))), sheets = Math.ceil(his.tables[0].rows.length / SEASON_ROWS);
+    if (table >= 0) seasonTable = table;
+    if (hit(SEASON_BACK) && seasonAt < sheets - 1) seasonAt++;
+    else if (hit(SEASON_NEXT) && seasonAt > 0) seasonAt--;
+    drawSeasons();
+  });
+
   // Season highlights. Every replay is filmed off the game's own canvas from its first frame, and thrown away unless you press
   // FAVORITE, so saving only waits for the rest of the play. Only the play at normal speed is filmed, once and in order: the film stops while
   // you hold, rewind or speed up, and carries on where it stopped. A highlight is a short video: it looks the same for good, plays without a match, and can be saved as a file.
@@ -1778,10 +1851,11 @@
     [node.style.left, node.style.top, node.style.width, node.style.height] = spot;
   }
   drawOpen();
-  loadArt(() => { drawOpen(); openShown = null; drawBadgeOpen(); if (badgesOpen) drawBadges(); drawTitle(); if (pageOpen) drawPage(); });
+  loadArt(() => { drawOpen(); openShown = null; drawBadgeOpen(); if (badgesOpen) drawBadges(); drawSeasonOpen(); if (seasonsUp) drawSeasons(); drawTitle(); if (pageOpen) drawPage(); });
   practice.show = drawThrown;
   moveRing();
   const BADGE_SPOT = [39, 128, 105, 19];           // on a player's profile, in the gap under VALUE
+  const SEASON_SPOT = [339, 204, 105, 16];         // on his stats page, at the bottom of CAREER STATS
   let playing = false;
   const started = Date.now();
   function update() {
@@ -1819,6 +1893,10 @@
     if (!onProfile) badgesOpen = false;
     place(badgeOpen, canvas, ...BADGE_SPOT, onProfile && !badgesOpen && !boxed);
     place(badgePage, canvas, 0, 0, 480, 270, badgesOpen);
+    const onStats = name === 'rm_stats_player' && !!window.__brb.bySeason && !!window.__brb.bySeason();
+    if (!onStats) seasonsUp = false;
+    place(seasonOpen, canvas, ...SEASON_SPOT, onStats && !seasonsUp && !boxed);
+    place(seasonPage, canvas, 0, 0, 480, 270, seasonsUp);
     place(pauseMenu, canvas, 0, 0, 480, 270, paused);
     place(tossPage, canvas, 0, 0, 480, 270, !!toss);
   }
@@ -1834,7 +1912,7 @@
   afterGame = () => {
     if (!room) return;
     followFilm();
-    const now = `${room()}|${pageOpen}|${badgesOpen}|${boxUp()}|${favoriteUp()}|${ready.length > 0 && bookOf().snapped()}`;
+    const now = `${room()}|${pageOpen}|${badgesOpen}|${seasonsUp}|${boxUp()}|${favoriteUp()}|${ready.length > 0 && bookOf().snapped()}`;
     if (now !== before) { before = now; update(); }
   };
   gateFrames();                                      // from the start: without it the buttons only follow the timer above

@@ -1,0 +1,91 @@
+
+  // BY SEASON: a player's stats one season at a time. The game only keeps his current season and his career, so after every
+  // game the mod writes down his season so far, in its own storage. Drawn by src/menu/78-season-stats.js.
+  // The order is how a season is stored: add new ones at the end.
+  const STAT_KEYS = [
+    'attempts', 'complete', 'yards', 'longest', 'touchdowns', 'fumbles', 'int', 'sacks', 'tackles', 'rush_attempts', 'rush_yards', 'rush_longest',
+    'rush_touchdowns', 'return_attempts', 'return_yards', 'return_longest', 'return_tds', 'attempts_XP', 'complete_XP',
+  ];
+  const AWARDS = [['rings', 'RING'], ['mvp', 'MVP'], ['opoy', 'OPOY'], ['dpoy', 'DPOY'], ['roty', 'ROTY'], ['rbmvp', 'RBMVP']];
+  const rate = (part, all, digits, times = 1) => (all ? (part * times / all).toFixed(digits) : '-');
+  // The tables: a heading, and what goes under it.
+  const TABLES = {
+    PASSING: [['ATT', (s) => s.attempts], ['CMP', (s) => s.complete], ['PCT', (s) => rate(s.complete, s.attempts, 0, 100)], ['YDS', (s) => s.yards], ['AVG', (s) => rate(s.yards, s.complete, 1)],     // for each completion, like the game
+      ['TD', (s) => s.touchdowns], ['INT', (s) => s.int], ['LNG', (s) => s.longest], ['SCK', (s) => s.sacks]],
+    RUSHING: [['ATT', (s) => s.rush_attempts], ['YDS', (s) => s.rush_yards], ['AVG', (s) => rate(s.rush_yards, s.rush_attempts, 1)], ['TD', (s) => s.rush_touchdowns], ['LNG', (s) => s.rush_longest], ['FUM', (s) => s.fumbles]],
+    RECEIVING: [['REC', (s) => s.attempts], ['YDS', (s) => s.yards], ['AVG', (s) => rate(s.yards, s.attempts, 1)], ['TD', (s) => s.touchdowns], ['LNG', (s) => s.longest], ['FUM', (s) => s.fumbles]],
+    RETURNS: [['RET', (s) => s.return_attempts], ['YDS', (s) => s.return_yards], ['AVG', (s) => rate(s.return_yards, s.return_attempts, 1)], ['TD', (s) => s.return_tds], ['LNG', (s) => s.return_longest]],
+    KICKING: [['FGA', (s) => s.attempts], ['FGM', (s) => s.complete], ['PCT', (s) => rate(s.complete, s.attempts, 0, 100)], ['LNG', (s) => s.longest], ['XPA', (s) => s.attempts_XP], ['XPM', (s) => s.complete_XP]],
+    BLOCKING: [['BLOCKS', (s) => s.tackles]],
+    DEFENSE: [['TCK', (s) => s.tackles], ['SCK', (s) => s.sacks], ['INT', (s) => s.int], ['FF', (s) => s.fumbles]],
+  };
+  const TABLES_OF = { 1: ['PASSING', 'RUSHING'], 2: ['RUSHING', 'RECEIVING', 'RETURNS'], 3: ['RECEIVING', 'RUSHING', 'RETURNS'], 4: ['RECEIVING', 'RUSHING', 'RETURNS'], 5: ['BLOCKING'], 10: ['KICKING'] };
+
+  function installSeasonStats(N, hooks, team) {
+    const mod = window.__brb, over = hooks.gameOver && window[hooks.gameOver];
+    if (!mod || !mod.seasons || !over || !team.read || !hooks.at || typeof N.hoflist !== 'string') { console.warn('[brb] BY SEASON not available: player records not found'); return; }
+    const number = (map, key) => Number(window[team.read](map, key)) || 0;
+    const idOf = (map) => ['randnum', 'position', 'skin'].map((key) => window[team.read](map, key)).join('|');       // his number for life, as for badges
+    const statsOf = (map, kind) => STAT_KEYS.map((key) => Math.round(number(map, kind + key)));
+    const awardsOf = (map) => AWARDS.map(([key]) => number(map, key));
+    const famous = (game) => {
+      const out = [];
+      for (let i = 0; i < 200; i++) {
+        let map;
+        try { map = window[hooks.at](game[N.hoflist], i); } catch (e) { break; }
+        if (!(map >= 0)) break;
+        out.push(map);
+      }
+      return out;
+    };
+    // This season's row. had: the awards he came into it with, so a new one can be put next to the season he won it in.
+    const writeDown = (rows, map, year) => {
+      const kept = rows.filter((row) => row.year < year), now = rows.find((row) => row.year === year);        // later ones are from a save that was put back
+      if (number(map, 'season_games') > 0) kept.push({ year, age: number(map, 'age'), games: number(map, 'season_games'), had: now ? now.had : awardsOf(map), stats: statsOf(map, 'season_') });
+      return kept;
+    };
+    const record = (roster) => {
+      const game = hooks.game(), career = mod.careerNow();
+      if (!game || !career || mod.practice.active) return;
+      const year = Number(game[N.year]), players = { ...mod.seasons(career) };
+      for (const map of roster) players[idOf(map)] = writeDown(players[idOf(map)] || [], map, year);
+      const here = new Set([...hooks.team(), ...famous(game)].map(idOf));
+      for (const [id, rows] of Object.entries(players)) if (!rows.length || (!here.has(id) && rows[rows.length - 1].year < year - 1)) delete players[id];    // gone for good
+      mod.keepSeasons(career, players);
+    };
+    window[hooks.gameOver] = function () {
+      const result = over.apply(this, arguments);
+      hooks.safe(() => record(hooks.team()));
+      return result;
+    };
+
+    // For the page: the player who is open, or null.
+    mod.bySeason = () => {
+      try {
+        const game = hooks.game(), map = game ? game[N.player_profile] : -1, career = mod.careerNow();
+        if (!(map >= 0) || !career) return null;
+        const id = idOf(map), mine = hooks.team().includes(map);
+        const rows = mine && !mod.practice.active ? writeDown((mod.seasons(career)[id] || []), map, Number(game[N.year])) : mod.seasons(career)[id] || [];
+        const named = (values) => Object.fromEntries(STAT_KEYS.map((key, i) => [key, values[i] || 0]));
+        const total = named(statsOf(map, 'career_')), games = number(map, 'career_games'), awards = awardsOf(map);
+        const won = (from, to) => AWARDS.map(([, name], i) => [name, to[i] - (from[i] || 0)]).filter(([, n]) => n > 0).map(([name, n]) => (n > 1 ? `${n} ${name}` : name)).join(' ');
+        const lines = rows.map((row, i) => ({ name: `SEASON ${row.year}`, age: row.age, games: row.games, stats: named(row.stats), won: won(row.had, i + 1 < rows.length ? rows[i + 1].had : awards) }));
+        const missing = games - rows.reduce((n, row) => n + row.games, 0);
+        if (missing > 0) {                                      // from before the mod kept count: the rest of his career in one row
+          const rest = { ...total };
+          for (const line of lines) for (const key of STAT_KEYS) rest[key] = /longest/.test(key) ? -1 : Math.max(0, rest[key] - line.stats[key]);
+          if (!lines.length) for (const key of STAT_KEYS) rest[key] = total[key];
+          lines.unshift({ name: 'EARLIER', age: '-', games: missing, stats: rest, won: won(AWARDS.map(() => 0), rows.length ? rows[0].had : awards) });
+        }
+        const position = number(map, 'position'), tables = TABLES_OF[position] || ['DEFENSE', 'RETURNS'];
+        const cells = (line, table) => [line.name, line.age, line.games, ...TABLES[table].map(([, of]) => { const v = of(line.stats); return v === -1 ? '-' : v; }), line.won].map(String);
+        return {
+          id, name: `${window[team.read](map, 'fname')} ${window[team.read](map, 'lname')}`.toUpperCase(), earlier: missing > 0,
+          tables: tables.map((table) => ({
+            title: table, heads: ['', 'AGE', 'G', ...TABLES[table].map(([head]) => head), ''], rows: lines.map((line) => cells(line, table)),
+            total: cells({ name: 'CAREER', age: '', games, stats: total, won: '' }, table),
+          })),
+        };
+      } catch (e) { return null; }
+    };
+  }

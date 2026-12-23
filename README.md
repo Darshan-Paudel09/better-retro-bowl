@@ -34,12 +34,14 @@ Don't edit `menu.js`, `qb.js`, `field.js` or anything in `dist/`: the build over
 | `src/field/32-badges.js` | Badges: the list and what each one does |
 | `src/menu/55-badge-art.js` | A picture for each badge, one letter per pixel |
 | `src/field/34-catch-poses.js` | The one-handed catch and the MOSS leap |
-| `src/field/35-weather-looks.js` | What weather looks like on a play: wind streaks, a wet or frosted ball, snow at the feet |
+| `src/field/35-weather-looks.js` | What weather looks like on a play: curling wind, a wet or frosted ball, snow at the feet |
 | `src/field/37-clutch.js` | CLUTCH: late in close games the other team's drives leave the result up to you |
 | `src/field/41-exit-game.js` | EXIT GAME saves and goes back to the saves instead of wiping the career |
 | `src/field/39-overtime.js` | NFL OT: both teams get the ball in overtime |
 | `src/menu/77-coin-toss.js` | The coin toss before NFL overtime |
 | `38-receiver-rushing.js` | The RUSHING page for tight ends and receivers |
+| `src/field/38-season-stats.js` | BY SEASON: writes down every player's season after each game, and the tables |
+| `src/menu/78-season-stats.js` | The BY SEASON page, on a player's stats and in the hall of fame |
 | `src/field/36-bonus-credits.js` | BONUS CC and BONUS XP: what you earn counts 2x on Extreme, 3x on LEGEND |
 | `src/menu/74-badges.js` | The badge screen and the weather sign |
 | `src/menu/76-popups.js` | Signs over players: badges and BROKEN UP |

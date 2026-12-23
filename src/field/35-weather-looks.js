@@ -1,4 +1,4 @@
-  // What the weather does to a play, shown on the field and in replays: streaks blowing over the field and past the ball in the wind, a wet ball that drips,
+  // What the weather does to a play, shown on the field and in replays: curling gusts blowing over the field and past the ball in the wind, a wet ball that drips,
   // a frosted one that sheds flakes, a splash or a puff where it lands, and snow kicked up by anyone who runs.
   const DROP = 0xffd08a, FLAKE = 0xffffff;         // blue, green, red
   const SPLASH_TIME = 380;                          // ms
@@ -8,16 +8,26 @@
     const draw = window[S.draw];
     let splash = null, wasUp = false, blownAt = 0;
     const inReplay = () => !!(mod.replaying && mod.replaying());
-    // Short streaks crossing the whole screen, more and faster in a stronger wind. Drawn once a frame, with the first player.
+    // A gust drifts along with the wind and curls over once in a while. How far along and how far aside it is after s px,
+    // when its loops are so big (px), start every so many px and take so many px.
+    const curl = (s, size, every, length) => {
+      const t = Math.min(1, (((s % every) + every) % every) / length), turn = 2 * Math.PI * t * t * (3 - 2 * t);
+      return [s + size * Math.sin(turn), size * (1 - Math.cos(turn))];
+    };
+    // Curling gusts crossing the whole screen, more and faster in a stronger wind. Drawn once a frame, with the first player.
     function wind(self, sky, now) {
       const view = mod.view, force = Number(sky[N.wind]);
       if (now - blownAt < 8 || !(force > 0) || !view) return;
       blownAt = now;
       const angle = Number(sky[N.wind_dir]) * Math.PI / 4, dx = Math.cos(angle), dy = -Math.sin(angle), wrap = (v) => ((v % 1) + 1) % 1;
-      for (let i = 0; i < 4 + force; i++) {
-        const gone = now / 1000 * (90 + force * 40) * (0.8 + (i % 4) * 0.15);          // px so far
-        const x = view.x + wrap(i * 0.618 + gone * dx / (view.w + 60)) * (view.w + 60) - 30, y = view.y + wrap(i * 0.381 + 0.13 + gone * dy / (view.h + 60)) * (view.h + 60) - 30;
-        for (let n = 0; n < 3 + force; n++) S.fill(self, x - dx * n * 3, y - dy * n * 3 + Math.sin((gone + n * 6 + i * 50) / 45) * 3, 2, 2, n < 2 + force / 2 ? 0xffffff : 0xc8e6c8, 1);
+      const long = 26 + force * 2, size = 13 + force * 0.4;
+      for (let i = 0; i < 2 + force * 1.2; i++) {
+        const gone = now / 1000 * (60 + force * 24) * (0.8 + (i % 4) * 0.15), from = gone + i * 57, side = i % 2 ? 1 : -1;
+        const x = view.x + wrap(i * 0.618 + gone * dx / (view.w + 160)) * (view.w + 160) - 80, y = view.y + wrap(i * 0.381 + 0.13 + gone * dy / (view.h + 160)) * (view.h + 160) - 80;
+        for (let n = 0; n < long; n++) {
+          const [along, aside] = curl(from - n * 3, size, 125, 95), on = along - from, off = aside * side + Math.sin((from - n * 3) / 22) * 5, thick = n < long * 0.4 ? 3 : n < long * 0.75 ? 2 : 1;    // thinner toward its tail
+          S.fill(self, x + dx * on - dy * off, y + dy * on + dx * off, thick, thick, FLAKE, 1);
+        }
       }
     }
     const share = (now, time, i, of) => (now / time + i / of) % 1;       // where one bit is on its way, 0 to 1
@@ -35,8 +45,11 @@
       if (wind > 0 && !badges.steady()) {
         const angle = Number(sky[N.wind_dir]) * Math.PI / 4, dx = Math.cos(angle), dy = -Math.sin(angle), many = 2 + Math.ceil(wind / 2);
         for (let i = 0; i < many; i++) {
-          const t = share(now, 520 - wind * 28, i * 0.618, 1), along = (t - 0.5) * (44 + wind * 3), aside = ((i * 7) % 5 - 2) * 6;
-          for (let n = 0; n < 3 + wind / 2; n++) dot(ball, x + dx * (along + n * 2) - dy * aside, y + dy * (along + n * 2) + dx * aside, 2, FLAKE, Math.sin(t * Math.PI) * 0.75);
+          const t = share(now, 620 - wind * 28, i * 0.618, 1), at = (t - 0.5) * (56 + wind * 3), lane = ((i * 7) % 5 - 2) * 6, side = i % 2 ? 1 : -1;
+          for (let n = 0; n < 6 + wind / 2; n++) {
+            const [along, aside] = curl(at + 14 - n * 3, 5, 200, 32), off = lane + aside * side;
+            dot(ball, x + dx * (along - 14) - dy * off, y + dy * (along - 14) + dx * off, 2, FLAKE, Math.sin(t * Math.PI) * 0.75);
+          }
         }
       }
       if (type === 1) {

@@ -4,13 +4,14 @@
   //   hold   behind or tied: they don't score out of reach, and don't run out the clock
   //   push   ahead by one score: they keep moving, as long as you would have time to answer
   // A drive that isn't picked goes the game's own way, so a stop or a dagger can still happen.
-  // A picked drive also leaves you about TIME_TO_ANSWER if you were tied or ahead, and if there was that much when they got the ball.
+  // A picked drive also leaves you about TIME_TO_ANSWER if you were tied, or ahead and they push, and if there was that much when they got the ball.
   const CLUTCH_PLAYOFFS = 1, CLUTCH_SEASON = 2;                  // the setting: these, or 3 for both
   const LATE = 120;                                              // seconds left in the 4th quarter
   const PICKED = 2 / 3, PUSH_ODDS = 0.6;                         // how many drives, and how many of those push when you are ahead
   const ONE_SCORE = 8;
   const TIME_TO_ANSWER = { legend: 30, extreme: 35, other: 45 };  // seconds left for you, by difficulty,
   const LESS = 3, MORE = 8;                                       // and each drive leaves up to this much less or more
+  const SPREAD = 0.6;                                             // how much of the time above that is left after a play, at least
   const KICK = 6, QUICK_STOP = 6;                                // the step before a field goal, and seconds a stop takes
   const NO_DEFENDER = -4, FIELD_END = 50;
 
@@ -20,7 +21,7 @@
     const original = hooks.drive && window[hooks.drive];
     if (!original || lost.length) { console.warn('[brb] CLUTCH not available:', lost.join(', ') || 'no drives'); return; }
 
-    let plan = null;                                             // for one drive of theirs: { match, drive, hold, push, time }
+    let plan = null;                                             // for one drive of theirs: { match, drive, hold, push, time, start }
     const theirs = (match) => Number(match[N.possession]) !== Number(match[N.human_team]);
     const lead = (match) => { const me = Number(match[N.human_team]), s = match[N.team_score]; return Number(s[me]) - Number(s[1 - me]); };
     const left = (match) => Number(match[N.minutes]) * 60 + Number(match[N.seconds]) - Number(match[N.time_subtract] || 0);
@@ -39,7 +40,7 @@
       const drive = `${quarter}|${match[N.drives]}|${match[N.team_score].join()}`;
       if (!plan || plan.match !== match || plan.drive !== drive) {
         const hold = Math.random() < PICKED;
-        plan = { match, drive, hold, push: hold && !overtime && ahead > 0 && Math.random() < PUSH_ODDS, time: Math.round(usual() - LESS + Math.random() * (LESS + MORE)) };
+        plan = { match, drive, hold, push: hold && !overtime && ahead > 0 && Math.random() < PUSH_ODDS, time: Math.round(usual() - LESS + Math.random() * (LESS + MORE)), start: left(match) };
       }
       return plan;
     }
@@ -72,11 +73,13 @@
         match[N.comm_stage] = score ? SCORED : NEW_SPOT;
       }
     }
-    // While you are tied or ahead their plays can't take the clock below what you need to answer a score. Neither can a score
-    // that leaves you behind by one. (The clock runs down between their plays, so it has to be kept up as they go.)
+    // While you are tied, or ahead and they push, their plays can't take the clock below what you need to answer a score. Neither can a score
+    // that leaves you behind by one. (The clock runs down between their plays, so it has to be kept up as they go.) Each play
+    // takes part of what is above that. Did they start with less? Then the clock is the game's: it must not stand still for them.
     function leaveTime(match, clock) {
-      if (Number(match[N.quarter]) !== 4 || !(planFor(match) || {}).hold) return;
-      const step = Number(match[N.comm_stage]), short = Math.min(plan.time, clock) - left(match), after = lead(match) - (step === SCORED ? 7 : step === KICK ? 3 : 0);
+      const now = planFor(match);
+      if (Number(match[N.quarter]) !== 4 || !now || !now.hold || now.start < now.time || (lead(match) > 0 && !now.push)) return;
+      const step = Number(match[N.comm_stage]), keep = now.time + Math.max(0, clock - now.time) * SPREAD, short = Math.min(keep, clock) - left(match), after = lead(match) - (step === SCORED ? 7 : step === KICK ? 3 : 0);
       if (short > 0 && (lead(match) >= 0 || (step === SCORED && after >= -ONE_SCORE))) match[N.time_subtract] = Math.max(0, Number(match[N.time_subtract] || 0) - short);
     }
     window[hooks.drive] = function (match) {
@@ -87,6 +90,7 @@
         return now && step === SERIES ? { now, spot: Number(match[N.scrimmage]), clock: Number(match[N.time_subtract] || 0) } : null;
       }, null);
       const result = original.apply(this, arguments);
+      hooks.safe(() => { if (theirs(match)) leaveTime(match, clock); });          // first, or the play looks like it took all their time
       if (before) hooks.safe(() => { if (theirs(match)) bend(match, before.now, before.spot, before.clock); });
       hooks.safe(() => { if (theirs(match)) leaveTime(match, clock); });
       return result;

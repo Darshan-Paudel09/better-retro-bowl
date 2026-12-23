@@ -83,6 +83,21 @@
     if (games === null) delete legends[id]; else legends[id] = games;
     try { localStorage.setItem(LEGEND_KEY, JSON.stringify(legends)); } catch (err) { console.warn('[brb] could not save the difficulty', err); }
   };
+  // Each player's stats by season, by career and then by player. Kept apart, because it is only read when it is needed.
+  const SEASONS_KEY = 'brb.seasons';
+  const numbers = (list) => Array.isArray(list) && list.every(Number.isFinite);
+  const isSeason = (row) => !!row && numbers([row.year, row.age, row.games]) && numbers(row.had) && numbers(row.stats);
+  let bySeason = null;
+  const allSeasons = () => bySeason || (bySeason = readStored(SEASONS_KEY));
+  window.__brb.seasons = (id) => {
+    const players = allSeasons()[id], out = {};
+    if (players && typeof players === 'object') for (const [who, rows] of Object.entries(players)) if (Array.isArray(rows)) out[who] = rows.filter(isSeason);
+    return out;
+  };
+  window.__brb.keepSeasons = (id, players) => {
+    allSeasons()[id] = players;
+    try { localStorage.setItem(SEASONS_KEY, JSON.stringify(bySeason)); } catch (err) { console.warn('[brb] could not save the stats by season', err); }
+  };
   // The talent spotter's work, by player: lent: 6 star potential that goes when he does. raised: who each coach took up to 5.
   const SPOTTER_KEY = 'brb.spotter';
   const spotter = { lent: {}, raised: {}, ...readStored(SPOTTER_KEY) };

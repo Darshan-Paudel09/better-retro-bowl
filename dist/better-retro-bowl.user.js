@@ -96,6 +96,21 @@
     if (games === null) delete legends[id]; else legends[id] = games;
     try { localStorage.setItem(LEGEND_KEY, JSON.stringify(legends)); } catch (err) { console.warn('[brb] could not save the difficulty', err); }
   };
+  // Each player's stats by season, by career and then by player. Kept apart, because it is only read when it is needed.
+  const SEASONS_KEY = 'brb.seasons';
+  const numbers = (list) => Array.isArray(list) && list.every(Number.isFinite);
+  const isSeason = (row) => !!row && numbers([row.year, row.age, row.games]) && numbers(row.had) && numbers(row.stats);
+  let bySeason = null;
+  const allSeasons = () => bySeason || (bySeason = readStored(SEASONS_KEY));
+  window.__brb.seasons = (id) => {
+    const players = allSeasons()[id], out = {};
+    if (players && typeof players === 'object') for (const [who, rows] of Object.entries(players)) if (Array.isArray(rows)) out[who] = rows.filter(isSeason);
+    return out;
+  };
+  window.__brb.keepSeasons = (id, players) => {
+    allSeasons()[id] = players;
+    try { localStorage.setItem(SEASONS_KEY, JSON.stringify(bySeason)); } catch (err) { console.warn('[brb] could not save the stats by season', err); }
+  };
   // The talent spotter's work, by player: lent: 6 star potential that goes when he does. raised: who each coach took up to 5.
   const SPOTTER_KEY = 'brb.spotter';
   const spotter = { lent: {}, raised: {}, ...readStored(SPOTTER_KEY) };
@@ -1334,6 +1349,64 @@
     else if (toss.step === 'won') { if (hit(LEFT)) endToss(false); else if (hit(RIGHT)) endToss(true); }
     else if (toss.step === 'lost' && hit(MIDDLE)) endToss(toss.youKick);
   });
+  // BY SEASON: a page with a player's stats one season to a row, opened from his stats page, on the roster and in the hall
+  // of fame. What is in it comes from src/field/38-season-stats.js.
+  const seasonOpen = surface(210, 32, 'cursor:pointer;');
+  const seasonPage = surface(960, 540, 'cursor:pointer;');
+  const SEASON_ROWS = 11, SEASON_TOP = 104, SEASON_LINE = 27;
+  const SEASON_BACK = [780, 464, 68, 68], SEASON_NEXT = [872, 464, 68, 68];
+  const tableButton = (i) => [100 + i * 218, 464, 208, 68];
+  let seasonsUp = false, seasonTable = 0, seasonAt = 0;     // seasonAt: which page of seasons, 0 is the latest
+  function drawSeasonOpen() { const g = seasonOpen.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, 210, 32); button(g, [0, 0, 210, 32], RED, 'BY SEASON'); }
+  drawSeasonOpen();
+  function drawSeasons() {
+    const g = seasonPage.getContext('2d'), his = window.__brb.bySeason();
+    if (!his) { seasonsUp = false; return; }
+    const table = his.tables[seasonTable] || his.tables[0], sheets = Math.max(1, Math.ceil(table.rows.length / SEASON_ROWS));
+    seasonAt = Math.min(seasonAt, sheets - 1);
+    const end = table.rows.length - seasonAt * SEASON_ROWS, rows = table.rows.slice(Math.max(0, end - SEASON_ROWS), end);
+    g.imageSmoothingEnabled = false;
+    g.fillStyle = BLUE;
+    g.fillRect(0, 0, 960, 540);
+    text(g, his.name, 480, 19, 0.5, 2);
+    // Every column as wide as its widest number, and the room that is left shared out.
+    const all = [table.heads, ...table.rows, table.total], wide = table.heads.map((_, i) => Math.max(...all.map((row) => measure(row[i], 1))));
+    const gap = Math.min(44, (912 - wide.reduce((a, b) => a + b, 0)) / (wide.length - 1));
+    const line = (row, y) => {
+      let x = 24;
+      row.forEach((cell, i) => {
+        const last = i === row.length - 1;                     // the season and the awards start at the left, numbers end at the right
+        text(g, cell, i && !last ? x + wide[i] : x, y, i && !last ? 1 : 0);
+        x += wide[i] + gap;
+      });
+    };
+    line(table.heads, SEASON_TOP - 26);
+    rows.forEach((row, i) => {
+      if (i % 2 === 0) { g.fillStyle = PANEL; g.fillRect(12, SEASON_TOP + i * SEASON_LINE - 4, 936, SEASON_LINE); }
+      line(row, SEASON_TOP + i * SEASON_LINE);
+    });
+    const under = SEASON_TOP + rows.length * SEASON_LINE;
+    g.fillStyle = RED;
+    g.fillRect(12, under - 2, 936, SEASON_LINE + 2);
+    line(table.total, under + 3);
+    if (his.earlier && rows.length < SEASON_ROWS) text(g, 'EARLIER: SEASONS FROM BEFORE THE MOD KEPT COUNT.', 480, under + 38, 0.5);
+    button(g, BACK, RED, '<');
+    his.tables.forEach((one, i) => button(g, tableButton(i), one === table ? RED : BLUE, one.title));
+    if (seasonAt < sheets - 1) button(g, SEASON_BACK, RED, '<');
+    if (seasonAt > 0) button(g, SEASON_NEXT, RED, '>');
+  }
+  seasonOpen.addEventListener('click', () => { seasonsUp = true; seasonTable = 0; seasonAt = 0; drawSeasons(); update(); });
+  seasonPage.addEventListener('click', (e) => {
+    const r = seasonPage.getBoundingClientRect(), px = (e.clientX - r.left) * 960 / r.width, py = (e.clientY - r.top) * 540 / r.height;
+    const hit = ([x, y, w, h]) => px >= x && px <= x + w && py >= y && py <= y + h, his = window.__brb.bySeason();
+    if (!his || hit(BACK)) { seasonsUp = false; update(); return; }
+    const table = his.tables.findIndex((_, i) => hit(tableButton(i))), sheets = Math.ceil(his.tables[0].rows.length / SEASON_ROWS);
+    if (table >= 0) seasonTable = table;
+    if (hit(SEASON_BACK) && seasonAt < sheets - 1) seasonAt++;
+    else if (hit(SEASON_NEXT) && seasonAt > 0) seasonAt--;
+    drawSeasons();
+  });
+
   // Season highlights. Every replay is filmed off the game's own canvas from its first frame, and thrown away unless you press
   // FAVORITE, so saving only waits for the rest of the play. Only the play at normal speed is filmed, once and in order: the film stops while
   // you hold, rewind or speed up, and carries on where it stopped. A highlight is a short video: it looks the same for good, plays without a match, and can be saved as a file.
@@ -1788,10 +1861,11 @@
     [node.style.left, node.style.top, node.style.width, node.style.height] = spot;
   }
   drawOpen();
-  loadArt(() => { drawOpen(); openShown = null; drawBadgeOpen(); if (badgesOpen) drawBadges(); drawTitle(); if (pageOpen) drawPage(); });
+  loadArt(() => { drawOpen(); openShown = null; drawBadgeOpen(); if (badgesOpen) drawBadges(); drawSeasonOpen(); if (seasonsUp) drawSeasons(); drawTitle(); if (pageOpen) drawPage(); });
   practice.show = drawThrown;
   moveRing();
   const BADGE_SPOT = [39, 128, 105, 19];           // on a player's profile, in the gap under VALUE
+  const SEASON_SPOT = [339, 204, 105, 16];         // on his stats page, at the bottom of CAREER STATS
   let playing = false;
   const started = Date.now();
   function update() {
@@ -1829,6 +1903,10 @@
     if (!onProfile) badgesOpen = false;
     place(badgeOpen, canvas, ...BADGE_SPOT, onProfile && !badgesOpen && !boxed);
     place(badgePage, canvas, 0, 0, 480, 270, badgesOpen);
+    const onStats = name === 'rm_stats_player' && !!window.__brb.bySeason && !!window.__brb.bySeason();
+    if (!onStats) seasonsUp = false;
+    place(seasonOpen, canvas, ...SEASON_SPOT, onStats && !seasonsUp && !boxed);
+    place(seasonPage, canvas, 0, 0, 480, 270, seasonsUp);
     place(pauseMenu, canvas, 0, 0, 480, 270, paused);
     place(tossPage, canvas, 0, 0, 480, 270, !!toss);
   }
@@ -1844,7 +1922,7 @@
   afterGame = () => {
     if (!room) return;
     followFilm();
-    const now = `${room()}|${pageOpen}|${badgesOpen}|${boxUp()}|${favoriteUp()}|${ready.length > 0 && bookOf().snapped()}`;
+    const now = `${room()}|${pageOpen}|${badgesOpen}|${seasonsUp}|${boxUp()}|${favoriteUp()}|${ready.length > 0 && bookOf().snapped()}`;
     if (now !== before) { before = now; update(); }
   };
   gateFrames();                                      // from the start: without it the buttons only follow the timer above
@@ -3342,6 +3420,7 @@
     installOvertime(N, hooks);
     installExit(hooks);
     installReceiverRushing(N, hooks, team);
+    installSeasonStats(N, hooks, team);
     installOneHand(N, hooks);
     installCatching(N, inst, hooks, legend, badges, weather);
     installSnap();
@@ -4851,7 +4930,7 @@
   // Every badge is good at one thing, so there is no single right pick.
   const BADGES = {                      // by position: id, name, what it says
     1: [['run', 'ON THE RUN', 'FULL POWER THROWS ON THE MOVE AND QUICKER LEGS'], ['dime', 'DIME', 'SEE WHERE THE BALL LANDS. WEATHER DOES NOT MOVE HIS PASSES'], ['escape', 'ESCAPE ARTIST', 'SHAKES OFF ABOUT 1 IN 3 SACKS']],
-    2: [['truck', 'TRUCK', 'ALWAYS BREAKS THE FIRST TACKLE'], ['burst', 'BURST', 'EXTRA SPEED UNTIL HE IS 10 YARDS PAST THE LINE'], ['grip', 'BALL SECURITY', 'NEVER FUMBLES']],
+    2: [['truck', 'TRUCK', 'ALWAYS BREAKS THE FIRST TACKLE'], ['burst', 'BURST', 'EXTRA SPEED CARRYING A HANDOFF, UNTIL 10 YARDS PAST THE LINE'], ['grip', 'BALL SECURITY', 'NEVER FUMBLES']],
     3: [['deep', 'DEEP THREAT', 'FASTER PAST 10 YARDS. WITH 10 SPEED HE OUTRUNS LINEBACKERS, EVEN ON LEGEND'], ['wreck', 'WRECKING BALL', 'ONCE A PLAY, FLATTENS A DEFENDER IN THE FIRST 10 YARDS OF HIS ROUTE'], ['truck', 'TRUCK', 'ALWAYS BREAKS THE FIRST TACKLE']],
     4: [['onehand', 'ONE HAND', 'CATCHES FROM TWICE AS FAR AWAY, EVEN OVER HIS HEAD. STILL GETS BROKEN UP'], ['deep', 'DEEP THREAT', 'FASTER PAST 10 YARDS. WITH 10 SPEED HE OUTRUNS DEFENSIVE BACKS, EVEN ON LEGEND'], ['moss', 'MOSS', 'CATCHES IT OVER THE DEFENDER. HARDLY EVER BROKEN UP']],
     5: [['wall', 'BRICK WALL', 'HOLDS HIS PASS BLOCKS MUCH LONGER'], ['grader', 'ROAD GRADER', 'A STRONGER AND QUICKER BLOCKER, BEST ON RUNS'], ['pancake', 'PANCAKE', 'FLATTENS HIS MAN ON 1 IN 4 RUNS']],
@@ -5435,7 +5514,7 @@
     };
   }
 
-  // What the weather does to a play, shown on the field and in replays: streaks blowing over the field and past the ball in the wind, a wet ball that drips,
+  // What the weather does to a play, shown on the field and in replays: curling gusts blowing over the field and past the ball in the wind, a wet ball that drips,
   // a frosted one that sheds flakes, a splash or a puff where it lands, and snow kicked up by anyone who runs.
   const DROP = 0xffd08a, FLAKE = 0xffffff;         // blue, green, red
   const SPLASH_TIME = 380;                          // ms
@@ -5445,16 +5524,26 @@
     const draw = window[S.draw];
     let splash = null, wasUp = false, blownAt = 0;
     const inReplay = () => !!(mod.replaying && mod.replaying());
-    // Short streaks crossing the whole screen, more and faster in a stronger wind. Drawn once a frame, with the first player.
+    // A gust drifts along with the wind and curls over once in a while. How far along and how far aside it is after s px,
+    // when its loops are so big (px), start every so many px and take so many px.
+    const curl = (s, size, every, length) => {
+      const t = Math.min(1, (((s % every) + every) % every) / length), turn = 2 * Math.PI * t * t * (3 - 2 * t);
+      return [s + size * Math.sin(turn), size * (1 - Math.cos(turn))];
+    };
+    // Curling gusts crossing the whole screen, more and faster in a stronger wind. Drawn once a frame, with the first player.
     function wind(self, sky, now) {
       const view = mod.view, force = Number(sky[N.wind]);
       if (now - blownAt < 8 || !(force > 0) || !view) return;
       blownAt = now;
       const angle = Number(sky[N.wind_dir]) * Math.PI / 4, dx = Math.cos(angle), dy = -Math.sin(angle), wrap = (v) => ((v % 1) + 1) % 1;
-      for (let i = 0; i < 4 + force; i++) {
-        const gone = now / 1000 * (90 + force * 40) * (0.8 + (i % 4) * 0.15);          // px so far
-        const x = view.x + wrap(i * 0.618 + gone * dx / (view.w + 60)) * (view.w + 60) - 30, y = view.y + wrap(i * 0.381 + 0.13 + gone * dy / (view.h + 60)) * (view.h + 60) - 30;
-        for (let n = 0; n < 3 + force; n++) S.fill(self, x - dx * n * 3, y - dy * n * 3 + Math.sin((gone + n * 6 + i * 50) / 45) * 3, 2, 2, n < 2 + force / 2 ? 0xffffff : 0xc8e6c8, 1);
+      const long = 26 + force * 2, size = 13 + force * 0.4;
+      for (let i = 0; i < 2 + force * 1.2; i++) {
+        const gone = now / 1000 * (60 + force * 24) * (0.8 + (i % 4) * 0.15), from = gone + i * 57, side = i % 2 ? 1 : -1;
+        const x = view.x + wrap(i * 0.618 + gone * dx / (view.w + 160)) * (view.w + 160) - 80, y = view.y + wrap(i * 0.381 + 0.13 + gone * dy / (view.h + 160)) * (view.h + 160) - 80;
+        for (let n = 0; n < long; n++) {
+          const [along, aside] = curl(from - n * 3, size, 125, 95), on = along - from, off = aside * side + Math.sin((from - n * 3) / 22) * 5, thick = n < long * 0.4 ? 3 : n < long * 0.75 ? 2 : 1;    // thinner toward its tail
+          S.fill(self, x + dx * on - dy * off, y + dy * on + dx * off, thick, thick, FLAKE, 1);
+        }
       }
     }
     const share = (now, time, i, of) => (now / time + i / of) % 1;       // where one bit is on its way, 0 to 1
@@ -5472,8 +5561,11 @@
       if (wind > 0 && !badges.steady()) {
         const angle = Number(sky[N.wind_dir]) * Math.PI / 4, dx = Math.cos(angle), dy = -Math.sin(angle), many = 2 + Math.ceil(wind / 2);
         for (let i = 0; i < many; i++) {
-          const t = share(now, 520 - wind * 28, i * 0.618, 1), along = (t - 0.5) * (44 + wind * 3), aside = ((i * 7) % 5 - 2) * 6;
-          for (let n = 0; n < 3 + wind / 2; n++) dot(ball, x + dx * (along + n * 2) - dy * aside, y + dy * (along + n * 2) + dx * aside, 2, FLAKE, Math.sin(t * Math.PI) * 0.75);
+          const t = share(now, 620 - wind * 28, i * 0.618, 1), at = (t - 0.5) * (56 + wind * 3), lane = ((i * 7) % 5 - 2) * 6, side = i % 2 ? 1 : -1;
+          for (let n = 0; n < 6 + wind / 2; n++) {
+            const [along, aside] = curl(at + 14 - n * 3, 5, 200, 32), off = lane + aside * side;
+            dot(ball, x + dx * (along - 14) - dy * off, y + dy * (along - 14) + dx * off, 2, FLAKE, Math.sin(t * Math.PI) * 0.75);
+          }
         }
       }
       if (type === 1) {
@@ -5564,13 +5656,14 @@
   //   hold   behind or tied: they don't score out of reach, and don't run out the clock
   //   push   ahead by one score: they keep moving, as long as you would have time to answer
   // A drive that isn't picked goes the game's own way, so a stop or a dagger can still happen.
-  // A picked drive also leaves you about TIME_TO_ANSWER if you were tied or ahead, and if there was that much when they got the ball.
+  // A picked drive also leaves you about TIME_TO_ANSWER if you were tied, or ahead and they push, and if there was that much when they got the ball.
   const CLUTCH_PLAYOFFS = 1, CLUTCH_SEASON = 2;                  // the setting: these, or 3 for both
   const LATE = 120;                                              // seconds left in the 4th quarter
   const PICKED = 2 / 3, PUSH_ODDS = 0.6;                         // how many drives, and how many of those push when you are ahead
   const ONE_SCORE = 8;
   const TIME_TO_ANSWER = { legend: 30, extreme: 35, other: 45 };  // seconds left for you, by difficulty,
   const LESS = 3, MORE = 8;                                       // and each drive leaves up to this much less or more
+  const SPREAD = 0.6;                                             // how much of the time above that is left after a play, at least
   const KICK = 6, QUICK_STOP = 6;                                // the step before a field goal, and seconds a stop takes
   const NO_DEFENDER = -4, FIELD_END = 50;
 
@@ -5580,7 +5673,7 @@
     const original = hooks.drive && window[hooks.drive];
     if (!original || lost.length) { console.warn('[brb] CLUTCH not available:', lost.join(', ') || 'no drives'); return; }
 
-    let plan = null;                                             // for one drive of theirs: { match, drive, hold, push, time }
+    let plan = null;                                             // for one drive of theirs: { match, drive, hold, push, time, start }
     const theirs = (match) => Number(match[N.possession]) !== Number(match[N.human_team]);
     const lead = (match) => { const me = Number(match[N.human_team]), s = match[N.team_score]; return Number(s[me]) - Number(s[1 - me]); };
     const left = (match) => Number(match[N.minutes]) * 60 + Number(match[N.seconds]) - Number(match[N.time_subtract] || 0);
@@ -5599,7 +5692,7 @@
       const drive = `${quarter}|${match[N.drives]}|${match[N.team_score].join()}`;
       if (!plan || plan.match !== match || plan.drive !== drive) {
         const hold = Math.random() < PICKED;
-        plan = { match, drive, hold, push: hold && !overtime && ahead > 0 && Math.random() < PUSH_ODDS, time: Math.round(usual() - LESS + Math.random() * (LESS + MORE)) };
+        plan = { match, drive, hold, push: hold && !overtime && ahead > 0 && Math.random() < PUSH_ODDS, time: Math.round(usual() - LESS + Math.random() * (LESS + MORE)), start: left(match) };
       }
       return plan;
     }
@@ -5632,11 +5725,13 @@
         match[N.comm_stage] = score ? SCORED : NEW_SPOT;
       }
     }
-    // While you are tied or ahead their plays can't take the clock below what you need to answer a score. Neither can a score
-    // that leaves you behind by one. (The clock runs down between their plays, so it has to be kept up as they go.)
+    // While you are tied, or ahead and they push, their plays can't take the clock below what you need to answer a score. Neither can a score
+    // that leaves you behind by one. (The clock runs down between their plays, so it has to be kept up as they go.) Each play
+    // takes part of what is above that. Did they start with less? Then the clock is the game's: it must not stand still for them.
     function leaveTime(match, clock) {
-      if (Number(match[N.quarter]) !== 4 || !(planFor(match) || {}).hold) return;
-      const step = Number(match[N.comm_stage]), short = Math.min(plan.time, clock) - left(match), after = lead(match) - (step === SCORED ? 7 : step === KICK ? 3 : 0);
+      const now = planFor(match);
+      if (Number(match[N.quarter]) !== 4 || !now || !now.hold || now.start < now.time || (lead(match) > 0 && !now.push)) return;
+      const step = Number(match[N.comm_stage]), keep = now.time + Math.max(0, clock - now.time) * SPREAD, short = Math.min(keep, clock) - left(match), after = lead(match) - (step === SCORED ? 7 : step === KICK ? 3 : 0);
       if (short > 0 && (lead(match) >= 0 || (step === SCORED && after >= -ONE_SCORE))) match[N.time_subtract] = Math.max(0, Number(match[N.time_subtract] || 0) - short);
     }
     window[hooks.drive] = function (match) {
@@ -5647,6 +5742,7 @@
         return now && step === SERIES ? { now, spot: Number(match[N.scrimmage]), clock: Number(match[N.time_subtract] || 0) } : null;
       }, null);
       const result = original.apply(this, arguments);
+      hooks.safe(() => { if (theirs(match)) leaveTime(match, clock); });          // first, or the play looks like it took all their time
       if (before) hooks.safe(() => { if (theirs(match)) bend(match, before.now, before.spot, before.clock); });
       hooks.safe(() => { if (theirs(match)) leaveTime(match, clock); });
       return result;
@@ -5712,6 +5808,97 @@
     mod.statTabs = (onPage) => {
       if (onPage && receiver()) for (const t of tabs) t[hooks.shownKey] = true;
       if (!onPage) { shown = null; tabs = []; }
+    };
+  }
+
+  // BY SEASON: a player's stats one season at a time. The game only keeps his current season and his career, so after every
+  // game the mod writes down his season so far, in its own storage. Drawn by src/menu/78-season-stats.js.
+  // The order is how a season is stored: add new ones at the end.
+  const STAT_KEYS = [
+    'attempts', 'complete', 'yards', 'longest', 'touchdowns', 'fumbles', 'int', 'sacks', 'tackles', 'rush_attempts', 'rush_yards', 'rush_longest',
+    'rush_touchdowns', 'return_attempts', 'return_yards', 'return_longest', 'return_tds', 'attempts_XP', 'complete_XP',
+  ];
+  const AWARDS = [['rings', 'RING'], ['mvp', 'MVP'], ['opoy', 'OPOY'], ['dpoy', 'DPOY'], ['roty', 'ROTY'], ['rbmvp', 'RBMVP']];
+  const rate = (part, all, digits, times = 1) => (all ? (part * times / all).toFixed(digits) : '-');
+  // The tables: a heading, and what goes under it.
+  const TABLES = {
+    PASSING: [['ATT', (s) => s.attempts], ['CMP', (s) => s.complete], ['PCT', (s) => rate(s.complete, s.attempts, 0, 100)], ['YDS', (s) => s.yards], ['AVG', (s) => rate(s.yards, s.complete, 1)],     // for each completion, like the game
+      ['TD', (s) => s.touchdowns], ['INT', (s) => s.int], ['LNG', (s) => s.longest], ['SCK', (s) => s.sacks]],
+    RUSHING: [['ATT', (s) => s.rush_attempts], ['YDS', (s) => s.rush_yards], ['AVG', (s) => rate(s.rush_yards, s.rush_attempts, 1)], ['TD', (s) => s.rush_touchdowns], ['LNG', (s) => s.rush_longest], ['FUM', (s) => s.fumbles]],
+    RECEIVING: [['REC', (s) => s.attempts], ['YDS', (s) => s.yards], ['AVG', (s) => rate(s.yards, s.attempts, 1)], ['TD', (s) => s.touchdowns], ['LNG', (s) => s.longest], ['FUM', (s) => s.fumbles]],
+    RETURNS: [['RET', (s) => s.return_attempts], ['YDS', (s) => s.return_yards], ['AVG', (s) => rate(s.return_yards, s.return_attempts, 1)], ['TD', (s) => s.return_tds], ['LNG', (s) => s.return_longest]],
+    KICKING: [['FGA', (s) => s.attempts], ['FGM', (s) => s.complete], ['PCT', (s) => rate(s.complete, s.attempts, 0, 100)], ['LNG', (s) => s.longest], ['XPA', (s) => s.attempts_XP], ['XPM', (s) => s.complete_XP]],
+    BLOCKING: [['BLOCKS', (s) => s.tackles]],
+    DEFENSE: [['TCK', (s) => s.tackles], ['SCK', (s) => s.sacks], ['INT', (s) => s.int], ['FF', (s) => s.fumbles]],
+  };
+  const TABLES_OF = { 1: ['PASSING', 'RUSHING'], 2: ['RUSHING', 'RECEIVING', 'RETURNS'], 3: ['RECEIVING', 'RUSHING', 'RETURNS'], 4: ['RECEIVING', 'RUSHING', 'RETURNS'], 5: ['BLOCKING'], 10: ['KICKING'] };
+
+  function installSeasonStats(N, hooks, team) {
+    const mod = window.__brb, over = hooks.gameOver && window[hooks.gameOver];
+    if (!mod || !mod.seasons || !over || !team.read || !hooks.at || typeof N.hoflist !== 'string') { console.warn('[brb] BY SEASON not available: player records not found'); return; }
+    const number = (map, key) => Number(window[team.read](map, key)) || 0;
+    const idOf = (map) => ['randnum', 'position', 'skin'].map((key) => window[team.read](map, key)).join('|');       // his number for life, as for badges
+    const statsOf = (map, kind) => STAT_KEYS.map((key) => Math.round(number(map, kind + key)));
+    const awardsOf = (map) => AWARDS.map(([key]) => number(map, key));
+    const famous = (game) => {
+      const out = [];
+      for (let i = 0; i < 200; i++) {
+        let map;
+        try { map = window[hooks.at](game[N.hoflist], i); } catch (e) { break; }
+        if (!(map >= 0)) break;
+        out.push(map);
+      }
+      return out;
+    };
+    // This season's row. had: the awards he came into it with, so a new one can be put next to the season he won it in.
+    const writeDown = (rows, map, year) => {
+      const kept = rows.filter((row) => row.year < year), now = rows.find((row) => row.year === year);        // later ones are from a save that was put back
+      if (number(map, 'season_games') > 0) kept.push({ year, age: number(map, 'age'), games: number(map, 'season_games'), had: now ? now.had : awardsOf(map), stats: statsOf(map, 'season_') });
+      return kept;
+    };
+    const record = (roster) => {
+      const game = hooks.game(), career = mod.careerNow();
+      if (!game || !career || mod.practice.active) return;
+      const year = Number(game[N.year]), players = { ...mod.seasons(career) };
+      for (const map of roster) players[idOf(map)] = writeDown(players[idOf(map)] || [], map, year);
+      const here = new Set([...hooks.team(), ...famous(game)].map(idOf));
+      for (const [id, rows] of Object.entries(players)) if (!rows.length || (!here.has(id) && rows[rows.length - 1].year < year - 1)) delete players[id];    // gone for good
+      mod.keepSeasons(career, players);
+    };
+    window[hooks.gameOver] = function () {
+      const result = over.apply(this, arguments);
+      hooks.safe(() => record(hooks.team()));
+      return result;
+    };
+
+    // For the page: the player who is open, or null.
+    mod.bySeason = () => {
+      try {
+        const game = hooks.game(), map = game ? game[N.player_profile] : -1, career = mod.careerNow();
+        if (!(map >= 0) || !career) return null;
+        const id = idOf(map), mine = hooks.team().includes(map);
+        const rows = mine && !mod.practice.active ? writeDown((mod.seasons(career)[id] || []), map, Number(game[N.year])) : mod.seasons(career)[id] || [];
+        const named = (values) => Object.fromEntries(STAT_KEYS.map((key, i) => [key, values[i] || 0]));
+        const total = named(statsOf(map, 'career_')), games = number(map, 'career_games'), awards = awardsOf(map);
+        const won = (from, to) => AWARDS.map(([, name], i) => [name, to[i] - (from[i] || 0)]).filter(([, n]) => n > 0).map(([name, n]) => (n > 1 ? `${n} ${name}` : name)).join(' ');
+        const lines = rows.map((row, i) => ({ name: `SEASON ${row.year}`, age: row.age, games: row.games, stats: named(row.stats), won: won(row.had, i + 1 < rows.length ? rows[i + 1].had : awards) }));
+        const missing = games - rows.reduce((n, row) => n + row.games, 0);
+        if (missing > 0) {                                      // from before the mod kept count: the rest of his career in one row
+          const rest = { ...total };
+          for (const line of lines) for (const key of STAT_KEYS) rest[key] = /longest/.test(key) ? -1 : Math.max(0, rest[key] - line.stats[key]);
+          if (!lines.length) for (const key of STAT_KEYS) rest[key] = total[key];
+          lines.unshift({ name: 'EARLIER', age: '-', games: missing, stats: rest, won: won(AWARDS.map(() => 0), rows.length ? rows[0].had : awards) });
+        }
+        const position = number(map, 'position'), tables = TABLES_OF[position] || ['DEFENSE', 'RETURNS'];
+        const cells = (line, table) => [line.name, line.age, line.games, ...TABLES[table].map(([, of]) => { const v = of(line.stats); return v === -1 ? '-' : v; }), line.won].map(String);
+        return {
+          id, name: `${window[team.read](map, 'fname')} ${window[team.read](map, 'lname')}`.toUpperCase(), earlier: missing > 0,
+          tables: tables.map((table) => ({
+            title: table, heads: ['', 'AGE', 'G', ...TABLES[table].map(([head]) => head), ''], rows: lines.map((line) => cells(line, table)),
+            total: cells({ name: 'CAREER', age: '', games, stats: total, won: '' }, table),
+          })),
+        };
+      } catch (e) { return null; }
     };
   }
   // NFL OT: the NFL's overtime (2025 on). A coin toss, then both teams get the ball, even after a touchdown. After that the
