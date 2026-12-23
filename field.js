@@ -857,7 +857,9 @@
     else console.warn('[brb] menu size not found: menus can be off center after a match');
     installPractice(N, inst, controllerId);
     installReplay(N, inst, controllerId);
-    installPlaybook(N, inst, controllerId, touch, installOneOfEach(N));
+    const roster = installOneOfEach(N);
+    installOutOfPosition(N, hooks, team);              // under the playbook and badges, which need his spot on the field
+    installPlaybook(N, inst, controllerId, touch, roster);
     installMyPlays(N, inst, controllerId, team);
     badges = installBadges(N, inst, hooks, team);
     legend = installLegend(N, hooks, team);
@@ -893,6 +895,8 @@
       if (typeof fn !== 'function') continue;
       const s = source(fn);
       if (s.includes('"catch radius fail"')) g.catching = k;                        // (player, other): can he catch it now
+      if (s.includes('"s_tag_backups"')) g.tagBackups = k;                          // (game, other): marks everyone on your team who sits
+      from('teCount', s.includes('"strenth"') ? s : '', /yyfequal\((\w+)\(\w+,\s*\w+,\s*3\),\s*1\)/);      // (self, other, position): how many can play there
       if (s.includes('"strenth"')) g.setUpPlayer = k;                               // (player, other): his ratings for this play
       if (s.includes('"s_update_commentary: "')) g.drive = k;                       // (match, other): one step of a drive you don't play
       if (s.includes('"Verify team data..."')) g.save = k;                         // writes the career
@@ -1417,6 +1421,7 @@
   const AT_THE_BALL = 26;              // px: and this close to the ball he can get a hand on it
   const KNOCKED_DOWN = 0.35;           // LEGEND: how many of the defense's interceptions become a broken up pass instead
   const NORMAL_REACH = 19;             // px: about how far anyone catches from
+  const SURE_REACH = 15, LOOK_AHEAD = 25;   // px: anyone catches a ball this close. Ticks: how far ahead he sees one coming
   const OVERHEAD = 30, HIGHEST = 90;   // px: a ball above this is too high for anyone, and above the second even with a badge
   const MOSS_WINS = 0.8;               // how many 50/50 balls he takes from the man on him that he would have lost
   const MOSS_GUARDS = 0.8, GUARDS_WITHIN = 45;   // how many picks by a man this close to him (px) he knocks loose
@@ -1433,6 +1438,18 @@
       const foe = p[N.nearest_opp] > 0 ? inst(p[N.nearest_opp]) : null;
       return foe && Math.hypot(foe.x - p.x, foe.y - p.y) < CONTESTED && foe[N.balldist] < AT_THE_BALL ? foe : null;
     };
+    // Is the ball on its way into his hands? Then he waits for it. Where it was next to him a tick ago says where it is going.
+    function comingToHim(p, ball, roll) {
+      const was = roll.at, now = roll.at = { x: ball.x - p.x, y: ball.y - p.y, high: ball[N.height], rise: was ? ball[N.height] - was.high : 0 };
+      if (!was) return true;                                            // the first look: wait one tick
+      const dx = now.x - was.x, dy = now.y - was.y, fall = Math.min(0, now.rise - was.rise);
+      for (let t = 1; t <= LOOK_AHEAD; t++) {
+        const high = now.high + now.rise * t + fall * t * (t + 1) / 2;
+        if (high < 0) return false;
+        if (high <= OVERHEAD && Math.hypot(now.x + dx * t, now.y + dy * t) < SURE_REACH) return true;
+      }
+      return false;
+    }
     const leap = (p) => { if (CAN_MOVE.includes(p[N.anim])) window[hooks.setAnim](p, p, LEAP); };
 
     const original = window[catching];
@@ -1445,10 +1462,11 @@
         const leaving = far > roll.last;
         roll.last = far;
         roll.save = null;
-        // A badge's extra reach waits until the ball is going past him, or a defender is about to get to it: one he would
-        // get anyway is a normal catch.
+        // A badge's extra reach is only for a ball he can't get the normal way: it is going past him, or the man on him has
+        // his hands on it already.
         const high = ball[N.height];                                       // too wide, or going over his head
-        const stretch = reach > 1 && (far > NORMAL_REACH + 2 || high > OVERHEAD) && far < NORMAL_REACH * reach && (leaving || high < 6 || markOn(self)) && high < HIGHEST;
+        const foe = reach > 1 ? markOn(self) : null, robbed = foe && foe[N.balldist] < SURE_REACH, coming = reach > 1 && comingToHim(self, ball, roll);
+        const stretch = reach > 1 && (far > NORMAL_REACH + 2 || high > OVERHEAD) && far < NORMAL_REACH * reach && high < HIGHEST && (robbed || (!coming && (leaving || high < 6)));
         roll.stretch = stretch;
         return { ball, stretch, roll };
       }, null);
@@ -2548,6 +2566,7 @@
       if (Number(field(map, 'position')) === 10) kicker = p;
       if (!picks.length) return;
       p.brbBadges = picks;
+      p.brbPlay.te = Number(field(map, 'position')) === POS_TE;     // his own position, wherever he plays: a badge stays the way it was
       if (has(p, 'run')) p[N.my_accel] *= 1.15;
       if (has(p, 'wall')) p[N.my_tackle_limit] *= 2.2;
       if (has(p, 'grader')) { p[N.my_accel] *= 1.2; p[N.strength] *= 1.5; }
@@ -2563,7 +2582,7 @@
       man[N.my_accel] *= by;
       if (play.burst) play.burst *= by;                             // what BURST gives back when it ends
     };
-    const canTruck = (man) => (man.brbPlay.trucked || 0) < (Number(man[N.position]) === POS_TE ? TRUCKS_TE : 1);
+    const canTruck = (man) => (man.brbPlay.trucked || 0) < (man.brbPlay.te ? TRUCKS_TE : 1);
     const runOver = (man) => {
       man.brbPlay.trucked = (man.brbPlay.trucked || 0) + 1;
       man.brbPlay['said truck'] = false;                            // a sign for each
@@ -2665,7 +2684,7 @@
         if (stretch) helped(p, 'onehand');
         if (p.brbPlay.deep) {
           helped(p, 'deep');
-          p[N.my_accel] = Number(p[N.position]) === POS_TE ? p.brbPlay.deep : p.brbPlay.normal + (p.brbPlay.deep - p.brbPlay.normal) * DEEP_KEEPS;
+          p[N.my_accel] = p.brbPlay.te ? p.brbPlay.deep : p.brbPlay.normal + (p.brbPlay.deep - p.brbPlay.normal) * DEEP_KEEPS;
         }
         p.brbPlay.caught = true;
         if (stretch && mod.oneHand) mod.oneHand(p);
@@ -2677,7 +2696,7 @@
       tick(p, depth, runner, depthOf, quickest) {
         if (!p.brbBadges) return;
         const play = p.brbPlay;
-        if (play.slowed < 1) slow(p, Math.min(1, play.slowed + (Number(p[N.position]) === POS_TE ? TRUCK_BACK_TE : TRUCK_BACK)));
+        if (play.slowed < 1) slow(p, Math.min(1, play.slowed + (play.te ? TRUCK_BACK_TE : TRUCK_BACK)));
         // Past the line, while the quarterback still has the ball: hitting a man once it is in the air would be a foul.
         if (has(p, 'wreck') && (play.wrecked || 0) < WRECKS && !runner && !p[N.te_blocking] && depth < -WRECK_FROM && depth > -WRECK_TO && p[N.nearest_opp] > 0 && hooks.ball()[N.state] === BALL_WITH_QB) {
           const man = inst(p[N.nearest_opp]);
@@ -2689,16 +2708,16 @@
             helped(p, 'wreck');
           }
         }
-        if (has(p, 'deep') && depth < -(Number(p[N.position]) === POS_TE ? DEEP_FROM : DEEP_FROM_WR) && !play.caught && (play.deep || hooks.ball()[N.state] !== 3)) {      // not while a pass is on its way: he would run past it
+        if (has(p, 'deep') && depth < -(play.te ? DEEP_FROM : DEEP_FROM_WR) && !play.caught && (play.deep || hooks.ball()[N.state] !== 3)) {      // not while a pass is on its way: he would run past it
           // Defenders can be 40% faster than any receiver, so his burst is measured against the fastest one out there:
           // a receiver outruns the backs, a tight end only the linebackers.
           if (!play.deep) {
             const speed = Number(field(p[N.pmap], 'speed'));
             play.normal = p[N.my_accel];
             play.deep = play.normal * 1.18;
-            play.edge = (Number(p[N.position]) === POS_TE ? DEEP_EDGE : DEEP_EDGE_WR) - 0.04 * clamp(10 - speed, 0, 10);
+            play.edge = (play.te ? DEEP_EDGE : DEEP_EDGE_WR) - 0.04 * clamp(10 - speed, 0, 10);
           }
-          play.deep = Math.max(play.deep, quickest(...(Number(p[N.position]) === POS_TE ? [7] : [8, 9])) * play.edge);
+          play.deep = Math.max(play.deep, quickest(...(play.te ? [7] : [8, 9])) * play.edge);
           p[N.my_accel] = play.deep / clamp(p[N.jforce], 1, 1.3);             // some routes already push him harder
         }
         // A deep ball: no faster than when it was thrown, and he settles under it instead of running past.
@@ -3678,11 +3697,11 @@
     });
   }
 
-  // Room for BADGES and BY SEASON in the row of buttons at the bottom of a player's pages. The game's own buttons move over
+  // Room for BADGES, SWITCH and BY SEASON in the row of buttons at the bottom of a player's pages. The game's own buttons move over
   // and get a little narrower. Everything is in the game's half pixels.
   const ROW_Y = 232, ROW_H = 34, BACK_ENDS = 41;               // the row, and where its back arrow ends
   const OWN_ROW = [96, 192, 288, 384];                         // BENCH, STATS, MEETING and TRADE
-  const ROW_OF_FIVE = { left: 48, step: 87, wide: 74 };
+  const ROW_LEFT = 48, ROWS = { 1: { step: 87, wide: 74, art: 'spr_button_74' }, 2: { step: 71, wide: 68, art: 'spr_button_64' } };      // by how many of the mod's buttons come first
   const STAT_TABS = [316, 397], STAT_TABS_TO = [[327, 78], [408, 67]];  // the two kinds of stats. RECEIVING needs the wide one
   const MEDALS = [67, 111, 155, 199, 243, 289], MEDALS_TO = [64, 98, 129, 165, 201, 240];     // RINGS to RBMVP, the middle of each
   const MEDALS_Y = [241, 255], COUNT_X = 3;                    // the names, and the numbers under them, a little to the right
@@ -3690,10 +3709,11 @@
   function installButtonRows(N, hooks) {
     const mod = window.__brb, none = () => null;
     mod.editing = () => false;
-    const buttonId = listed('ui_selectable'), textIds = ['obj_text', 'obj_text_exp'].map((name) => listed(name)), narrow = listed('spr_button_74');     // the game's own narrower button
-    mod.badgeSpot = mod.seasonSpot = none;
-    if (!hooks.all || !hooks.shownKey || buttonId < 0 || textIds.includes(-1) || narrow < 0 || typeof N.sprite_index !== 'string' || typeof N.image_xscale !== 'string' || typeof N.layer !== 'string' || !hooks.layerShown) {
-      console.warn('[brb] bottom row not found: no BADGES or BY SEASON button');
+    const buttonId = listed('ui_selectable'), textIds = ['obj_text', 'obj_text_exp'].map((name) => listed(name)), ROW_ART = [1, 2].map((n) => listed(ROWS[n].art));     // the game's own narrower buttons
+    mod.profileSpots = () => ({});
+    mod.seasonSpot = none;
+    if (!hooks.all || !hooks.shownKey || buttonId < 0 || textIds.includes(-1) || ROW_ART.some((art) => art < 0) || typeof N.sprite_index !== 'string' || typeof N.image_xscale !== 'string' || typeof N.layer !== 'string' || !hooks.layerShown) {
+      console.warn('[brb] bottom row not found: no BADGES, SWITCH or BY SEASON button');
       return;
     }
     const editorId = Number(hooks.editorId);
@@ -3703,13 +3723,20 @@
     // The page holds buttons for every occasion, on layers it shows and hides.
     const row = () => every(buttonId).filter((b) => b.y === ROW_Y && b.x > BACK_ENDS && b[hooks.shownKey] && layerShown(b[N.layer])).sort((a, b) => a.x - b.x);
     const at = (list, xs) => list.length === xs.length && list.every((b, i) => b.x === xs[i]);
-    // Where BADGES goes, or null while the row is busy with something else, like spending upgrades.
-    mod.badgeSpot = () => {
-      const buttons = row(), { left, step, wide } = ROW_OF_FIVE, moved = OWN_ROW.map((_, i) => left + (i + 1) * step);
-      if (at(buttons, OWN_ROW)) buttons.forEach((b, i) => { b[N.sprite_index] = narrow; b.x = moved[i]; });
-      else if (buttons.length && buttons[0].x >= left + step) return [buttons[0].x - step, ROW_Y, wide, ROW_H];     // room as it is
-      else if (!at(buttons, moved)) return null;
-      return [left, ROW_Y, wide, ROW_H];
+    const placed = (own) => OWN_ROW.map((_, i) => ROW_LEFT + (i + own) * ROWS[own].step);
+    // Where BADGES and SWITCH go on a player's page: { badges, positions }, each only if he has it. Nothing while the row is
+    // busy with something else, like spending upgrades.
+    mod.profileSpots = () => {
+      const mine = [mod.badges && mod.badges.profile() ? 'badges' : '', mod.canSwitch && mod.canSwitch() ? 'positions' : ''].filter(Boolean), own = mine.length;
+      if (!own) return {};
+      const buttons = row(), { step, wide } = ROWS[own], to = placed(own);
+      let left = ROW_LEFT;
+      if (!at(buttons, to)) {
+        if ([OWN_ROW, placed(1), placed(2)].some((xs) => at(buttons, xs))) buttons.forEach((b, i) => { b[N.sprite_index] = ROW_ART[own - 1]; b.x = to[i]; });
+        else if (buttons.length && buttons[0].x >= ROW_LEFT + own * step) left = buttons[0].x - own * step;        // room as it is
+        else return {};
+      }
+      return Object.fromEntries(mine.map((name, i) => [name, [left + i * step, ROW_Y, wide, ROW_H]]));
     };
     // Where BY SEASON goes: after the awards.
     mod.seasonSpot = () => {
@@ -3735,7 +3762,7 @@
         movedAt = now;
         hooks.safe(() => {
           const page = mod.roomName ? mod.roomName() : '';
-          if (page === 'rm_profile_player') mod.badgeSpot();
+          if (page === 'rm_profile_player') mod.profileSpots();
           else if (page === 'rm_stats_player') { if (mod.statTabs) mod.statTabs(true); mod.seasonSpot(); }
         });
       }
@@ -3807,6 +3834,135 @@
     };
   }
 
+  // POSITIONS: a back, tight end or receiver can start at one of the other two positions. The mod keeps who plays where, per career,
+  // in its own storage, and answers when the game asks for its starters. The screen is src/menu/80-positions.js.
+  // He stays the player he is: his own position's speed, strength and badges, at a new spot on the field.
+  const LINEUP = [['RB', 2, 0], ['TE 1', 3, 0], ['TE 2', 3, 1], ['WR 1', 4, 0], ['WR 2', 4, 1]];      // name, position, and best or second best there
+  const MOVABLE = [2, 3, 4];
+
+  function installOutOfPosition(N, hooks, team) {
+    const mod = window.__brb, setUp = hooks.setUpPlayer, tag = hooks.tagBackups;
+    const teCount = hooks.teCount;
+    if (!mod || !mod.lineups || !setUp || !tag || !teCount || !hooks.set || !['starter', 'stars', 'read'].every((name) => team[name])) {
+      console.warn('[brb] lineup not found: everyone plays his own position');
+      return;
+    }
+    const field = (map, key) => window[team.read](map, key);
+    const homeOf = (map) => Number(field(map, 'position'));
+    const idOf = (map) => ['randnum', 'position', 'skin'].map((key) => field(map, key)).join('|');           // his number for life, as for badges
+    const starsOf = (map) => Number(window[team.stars](null, null, map)) || 0;
+    const fit = (map) => !(Number(field(map, 'condition')) < 0) && !Number(field(map, 'resting')) && !Number(field(map, 'suspended'));
+    const saved = () => { const career = mod.careerNow(); return (career && mod.lineups()[career]) || null; };
+
+    // Who starts at each of the five spots: a record, or null for nobody. own: without anyone out of position.
+    function lineup() {
+      const men = hooks.team().filter((map) => MOVABLE.includes(homeOf(map)) && fit(map));
+      const best = new Map(men.map((map) => [map, starsOf(map)]));
+      const at = (job) => men.filter((map) => homeOf(map) === job).sort((a, b) => best.get(b) - best.get(a) || (idOf(a) < idOf(b) ? -1 : 1));
+      const own = LINEUP.map(([, job, nth]) => at(job)[nth] || null), moves = saved() || [], used = new Set();
+      const start = own.map((_, i) => {
+        const man = moves[i] && men.find((map) => !used.has(map) && idOf(map) === moves[i]);
+        if (!man) return null;
+        used.add(man);
+        return man;
+      });
+      const moved = used.size > 0;
+      start.forEach((man, i) => { if (!man && own[i] && !used.has(own[i])) used.add(start[i] = own[i]); });
+      start.forEach((man, i) => {
+        const next = man ? null : at(LINEUP[i][1]).find((map) => !used.has(map));
+        if (next) used.add(start[i] = next);
+      });
+      return { start, own, moved };
+    }
+    const active = () => on('positions') && !!saved();
+    const startersAt = (job) => {
+      const { start, moved } = lineup();
+      return moved ? start.filter((man, i) => man !== null && LINEUP[i][1] === job) : null;
+    };
+
+    // While a player is being set up, the game asks who he is and how many tight ends there are.
+    let setting = null;
+    const starter = window[team.starter], count = window[teCount], original = window[setUp], tagAll = window[tag];
+    window[team.starter] = function (self, other, job, nth) {
+      const men = setting === self && MOVABLE.includes(Number(job)) && active() ? hooks.safe(() => startersAt(Number(job)), null) : null;
+      if (!men) return starter.apply(this, arguments);
+      const man = men[Number(nth) - 1];
+      if (man === undefined) return NOBODY;
+      if (homeOf(man) !== Number(job)) self[N.position] = homeOf(man);          // his ratings are worked out next, for his own position
+      return man;
+    };
+    window[teCount] = function (self, other, job) {
+      const men = setting === self && MOVABLE.includes(Number(job)) && active() ? hooks.safe(() => startersAt(Number(job)), null) : null;
+      return men ? men.length : count.apply(this, arguments);
+    };
+    window[setUp] = function (self) {
+      const spot = self[N.position], was = setting;
+      setting = self[N.offense] === false ? null : self;
+      try { return original.apply(this, arguments); } finally {
+        setting = was;
+        if (MOVABLE.includes(Number(spot)) && self[N.position] !== spot && self[N.offense] !== false) {
+          self[N.position] = self[N.te_blocking] ? POS_BLOCKER : spot;
+          const name = /^(.)\.(.)/.exec(self[N.pos_name] || '');
+          if (name && N.pos_name3 && self[N.position] !== POS_RB) self[N.pos_name3] = name[0];         // the initials of a man on a route
+        }
+      }
+    };
+
+    // The game marks who sits. They lose morale for it, so it has to know who really plays.
+    window[tag] = function () {
+      const result = tagAll.apply(this, arguments);
+      hooks.safe(() => {
+        if (!active()) return;
+        const { start, moved } = lineup();
+        if (moved) for (const map of hooks.team()) if (MOVABLE.includes(homeOf(map)) && fit(map)) window[hooks.set](map, 'backup', !start.includes(map));
+      });
+      return result;
+    };
+    const retag = () => { const game = hooks.game(); window[tag](game, game); };
+    const keep = (moves) => {
+      const career = mod.careerNow();
+      if (!career) return;
+      mod.keepLineup(career, moves.some(Boolean) ? moves : null);
+      hooks.safe(retag);
+    };
+    const named = (map) => `${String(field(map, 'fname')).slice(0, 1)}.${field(map, 'lname')}`.toUpperCase();
+    // The player whose page is open, or null if he can't move.
+    const profile = () => {
+      const game = hooks.game(), map = game ? game[N.player_profile] : -1;
+      return on('positions') && map >= 0 && hooks.team().includes(map) && MOVABLE.includes(homeOf(map)) ? map : null;
+    };
+    mod.canSwitch = () => { try { return profile() !== null; } catch (e) { return false; } };
+    mod.positions = {
+      // For the screen: him, and who has each spot.
+      profile() {
+        try {
+          const map = profile();
+          if (map === null) return null;
+          const { start, moved } = lineup(), now = start.indexOf(map);
+          return {
+            name: `${field(map, 'fname')} ${field(map, 'lname')}`.toUpperCase(), home: POSITIONS[homeOf(map)], fit: fit(map), moved, now: now < 0 ? '' : LINEUP[now][0],
+            spots: start.map((man, i) => ({ label: LINEUP[i][0], who: man === null ? '' : named(man), home: man === null ? '' : POSITIONS[homeOf(man)], out: man !== null && homeOf(man) !== LINEUP[i][1], him: man === map })),
+          };
+        } catch (e) { return null; }
+      },
+      // Puts him at a spot. Whoever had it takes his old one, or sits if he had none.
+      put(i) {
+        const map = profile();
+        if (map === null || !fit(map) || !LINEUP[i]) return false;
+        const { start, own } = lineup(), holder = start[i], from = start.indexOf(map);
+        if (holder === map) return false;
+        for (const man of [map, holder]) if (man !== null && !(Number(field(man, 'randnum')) >= 0)) window[hooks.set](man, 'randnum', Math.floor(Math.random() * 1000));    // the game gives it to him on his first play
+        const team = hooks.team().map(idOf), out = [idOf(map), holder === null ? '' : idOf(holder)];
+        const moves = LINEUP.map((_, n) => (saved() || [])[n] || null).map((id) => (out.includes(id) || !team.includes(id) ? null : id));       // and whoever left the team
+        const mark = (n, man) => { moves[n] = man === null || man === own[n] ? null : idOf(man); };
+        mark(i, map);
+        if (from >= 0) mark(from, holder);
+        keep(moves);
+        return true;
+      },
+      reset: () => keep([]),
+    };
+  }
   // The game's camera can't show a very long throw. While one is being aimed, and while it is in the
   // air, slide the view downfield (and widen it a little: any more shows blank space above the field).
   const MAX_ZOOM = 1.06;

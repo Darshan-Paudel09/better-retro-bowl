@@ -8,6 +8,8 @@
       if (typeof fn !== 'function') continue;
       const s = source(fn);
       if (s.includes('"catch radius fail"')) g.catching = k;                        // (player, other): can he catch it now
+      if (s.includes('"s_tag_backups"')) g.tagBackups = k;                          // (game, other): marks everyone on your team who sits
+      from('teCount', s.includes('"strenth"') ? s : '', /yyfequal\((\w+)\(\w+,\s*\w+,\s*3\),\s*1\)/);      // (self, other, position): how many can play there
       if (s.includes('"strenth"')) g.setUpPlayer = k;                               // (player, other): his ratings for this play
       if (s.includes('"s_update_commentary: "')) g.drive = k;                       // (match, other): one step of a drive you don't play
       if (s.includes('"Verify team data..."')) g.save = k;                         // writes the career

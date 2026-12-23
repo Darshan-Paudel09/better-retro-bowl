@@ -34,7 +34,7 @@
       ['PLAYS', [at('plays'), at('myPlays'), PLAYBOOK_AT]],
     ]],
     ['SEASON', [
-      ['TEAM', [at('badges'), at('bonus')]],
+      ['TEAM', [at('badges'), at('positions'), at('bonus')]],
       ['CHALLENGE', [at('legend'), at('weather'), at('clutch')]],
       ['GAME DAY', [at('nflOt'), REPLAYS_AT, HIGHLIGHTS_AT]],
     ]],

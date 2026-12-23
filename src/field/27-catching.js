@@ -4,6 +4,7 @@
   const AT_THE_BALL = 26;              // px: and this close to the ball he can get a hand on it
   const KNOCKED_DOWN = 0.35;           // LEGEND: how many of the defense's interceptions become a broken up pass instead
   const NORMAL_REACH = 19;             // px: about how far anyone catches from
+  const SURE_REACH = 15, LOOK_AHEAD = 25;   // px: anyone catches a ball this close. Ticks: how far ahead he sees one coming
   const OVERHEAD = 30, HIGHEST = 90;   // px: a ball above this is too high for anyone, and above the second even with a badge
   const MOSS_WINS = 0.8;               // how many 50/50 balls he takes from the man on him that he would have lost
   const MOSS_GUARDS = 0.8, GUARDS_WITHIN = 45;   // how many picks by a man this close to him (px) he knocks loose
@@ -20,6 +21,18 @@
       const foe = p[N.nearest_opp] > 0 ? inst(p[N.nearest_opp]) : null;
       return foe && Math.hypot(foe.x - p.x, foe.y - p.y) < CONTESTED && foe[N.balldist] < AT_THE_BALL ? foe : null;
     };
+    // Is the ball on its way into his hands? Then he waits for it. Where it was next to him a tick ago says where it is going.
+    function comingToHim(p, ball, roll) {
+      const was = roll.at, now = roll.at = { x: ball.x - p.x, y: ball.y - p.y, high: ball[N.height], rise: was ? ball[N.height] - was.high : 0 };
+      if (!was) return true;                                            // the first look: wait one tick
+      const dx = now.x - was.x, dy = now.y - was.y, fall = Math.min(0, now.rise - was.rise);
+      for (let t = 1; t <= LOOK_AHEAD; t++) {
+        const high = now.high + now.rise * t + fall * t * (t + 1) / 2;
+        if (high < 0) return false;
+        if (high <= OVERHEAD && Math.hypot(now.x + dx * t, now.y + dy * t) < SURE_REACH) return true;
+      }
+      return false;
+    }
     const leap = (p) => { if (CAN_MOVE.includes(p[N.anim])) window[hooks.setAnim](p, p, LEAP); };
 
     const original = window[catching];
@@ -32,10 +45,11 @@
         const leaving = far > roll.last;
         roll.last = far;
         roll.save = null;
-        // A badge's extra reach waits until the ball is going past him, or a defender is about to get to it: one he would
-        // get anyway is a normal catch.
+        // A badge's extra reach is only for a ball he can't get the normal way: it is going past him, or the man on him has
+        // his hands on it already.
         const high = ball[N.height];                                       // too wide, or going over his head
-        const stretch = reach > 1 && (far > NORMAL_REACH + 2 || high > OVERHEAD) && far < NORMAL_REACH * reach && (leaving || high < 6 || markOn(self)) && high < HIGHEST;
+        const foe = reach > 1 ? markOn(self) : null, robbed = foe && foe[N.balldist] < SURE_REACH, coming = reach > 1 && comingToHim(self, ball, roll);
+        const stretch = reach > 1 && (far > NORMAL_REACH + 2 || high > OVERHEAD) && far < NORMAL_REACH * reach && high < HIGHEST && (robbed || (!coming && (leaving || high < 6)));
         roll.stretch = stretch;
         return { ball, stretch, roll };
       }, null);

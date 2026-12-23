@@ -13,6 +13,7 @@
     ['legend', 'LEGEND', 'ADDS A LEVEL PAST EXTREME. TURN THIS ON, THEN PICK LEGEND ON THE DIFFICULTY BUTTON. A FASTER, TIGHTER DEFENSE THAT LEARNS: IT DOUBLES YOUR FAVORITE TARGET, JUMPS THE RUN IF YOU RUN A LOT AND CHASES A QB WHO LEAVES THE POCKET.'],
     ['weather', 'WEATHER', 'ACCURATE WEATHER BY CITY AND SEASON, AND IT MATTERS. RAIN: SHORTER, WILDER THROWS, A FEW DROPS, MISSED TACKLES AND DROPPED INTERCEPTIONS. SNOW: BOTH TEAMS SLOW DOWN AND TIRE, AND THE SAME AS RAIN BUT LESS. WIND PUSHES THROWS THE WAY THE ARROW POINTS. HURTS THE OTHER OFFENSE TOO. STARTS NEXT GAME.'],
     ['badges', 'BADGES', 'A 5 STAR PLAYER ON OFFENSE, OR A KICKER, WEARS 1 OF 3 BADGES, AND 2 AT 6 STARS. CHANGE THEM ANY TIME ON HIS PAGE. WITH A TALENT SPOTTER ON OFFENSE, 5 STAR POTENTIAL BECOMES 6 WHILE HE IS YOUR COACH, WITH RATINGS UP TO 12. STAMINA PAST 10: HE GETS STRONGER EVERY QUARTER.'],
+    ['positions', 'POSITIONS', 'PLAY A BACK, TIGHT END OR RECEIVER AT ANOTHER OF THOSE SPOTS. PRESS SWITCH ON HIS PAGE BETWEEN GAMES. FILL AN OPEN SPOT OR SWAP WITH SOMEONE. HE KEEPS HIS OWN RATINGS, SPEED, BADGES AND STATS.'],
     ['bonus', 'BONUS', 'HARDER GAMES PAY MORE: DOUBLE ON EXTREME, TRIPLE ON LEGEND. CC IS THE COACHING CREDITS YOU EARN. XP IS WHAT YOUR PLAYERS AND COORDINATORS LEARN FROM A GAME. PICK ONE OR BOTH.'],
     ['nflOt', 'NFL OT', 'OVERTIME BY THE NFL RULES. CALL THE COIN TOSS. BOTH TEAMS GET THE BALL, EVEN AFTER A TOUCHDOWN. STILL TIED AFTER THAT, THE NEXT SCORE WINS. A SEASON GAME CAN END IN A TIE, A PLAYOFF GAME PLAYS ON.'],
     ['clutch', 'CLUTCH', 'CLOSE GAMES COME DOWN TO YOU. LATE IN THE 4TH AND IN OVERTIME THE OTHER TEAM IS LESS LIKELY TO PUT IT OUT OF REACH OR RUN OUT THE CLOCK. IF YOU LEAD BY ONE SCORE THEY SCORE MORE, BUT LEAVE YOU TIME: ABOUT 45 SECONDS, 35 ON EXTREME, 30 ON LEGEND. HAPPENS ABOUT 2 TIMES IN 3. PICK PLAYOFFS, SEASON OR BOTH.'],
@@ -85,6 +86,16 @@
   window.__brb.keepLegend = (id, games) => {         // games: null takes it off the list
     if (games === null) delete legends[id]; else legends[id] = games;
     try { localStorage.setItem(LEGEND_KEY, JSON.stringify(legends)); } catch (err) { console.warn('[brb] could not save the difficulty', err); }
+  };
+  // Who starts out of position, by career: for each of the five spots (src/field/45-out-of-position.js) a player's id, or null for whoever is next in line.
+  const LINEUP_KEY = 'brb.lineups';
+  const lineups = readStored(LINEUP_KEY);
+  const isMove = (m) => m === null || typeof m === 'string';
+  for (const id of Object.keys(lineups)) if (!Array.isArray(lineups[id]) || lineups[id].length !== 5 || !lineups[id].every(isMove)) delete lineups[id];
+  window.__brb.lineups = () => lineups;
+  window.__brb.keepLineup = (id, moves) => {         // moves: null when everyone is back home
+    if (moves) lineups[id] = moves; else delete lineups[id];
+    try { localStorage.setItem(LINEUP_KEY, JSON.stringify(lineups)); } catch (err) { console.warn('[brb] could not save the lineup', err); }
   };
   // Each player's stats by season, by career and then by player. Kept apart, because it is only read when it is needed.
   const SEASONS_KEY = 'brb.seasons';
@@ -511,7 +522,7 @@
       ['PLAYS', [at('plays'), at('myPlays'), PLAYBOOK_AT]],
     ]],
     ['SEASON', [
-      ['TEAM', [at('badges'), at('bonus')]],
+      ['TEAM', [at('badges'), at('positions'), at('bonus')]],
       ['CHALLENGE', [at('legend'), at('weather'), at('clutch')]],
       ['GAME DAY', [at('nflOt'), REPLAYS_AT, HIGHLIGHTS_AT]],
     ]],
@@ -998,7 +1009,12 @@
   let badgesOpen = false;
   const profileOf = () => (window.__brb.badges ? window.__brb.badges.profile() : null);
   // The button in the row under a player's page.
-  function drawBadgeOpen() { const g = badgeOpen.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, 148, 68); button(g, [0, 0, 148, 68], RED, 'BADGES'); }
+  function drawBadgeOpen(wide = 148) {
+    const g = badgeOpen.getContext('2d');
+    badgeOpen.width = wide;                                    // also clears it
+    g.imageSmoothingEnabled = false;
+    button(g, [0, 0, wide, 68], RED, 'BADGES');
+  }
   drawBadgeOpen();
   // The badges he is wearing, in the gap under VALUE. Two long names don't fit, then it is only the pictures.
   const badgeWorn = surface(380, 38, 'pointer-events:none;'), WORN_SPOT = [39, 128, 190, 19];
@@ -1505,10 +1521,12 @@
 
   // ----- the button on a replay -----
   const favorite = surface(148, 68, 'cursor:pointer;');
-  let film = null, keeping = false, favNote = '', favUntil = 0, favShown = null;
+  const unsave = surface(148, 68, 'cursor:pointer;');       // next to NEXT, once a replay is saved
+  let film = null, justSaved = 0, keeping = false, favNote = '', favUntil = 0, favShown = null;
   const saving = () => !!film && film.wanted;
   window.__brb.filming = saving;                // the replay can't be skipped meanwhile
   const favoriteUp = () => !!filmType && !!(window.__brb.replaying && window.__brb.replaying());
+  const canUnsave = () => !!justSaved && !!window.__brb.replayWaits && window.__brb.replayWaits();
   function drawFavorite() {                           // a saved replay runs on until NEXT or a tap
     const label = saving() || keeping ? 'SAVING' : performance.now() < favUntil ? favNote : window.__brb.replayWaits && window.__brb.replayWaits() ? 'NEXT' : 'FAVORITE';
     if (label === favShown || !art.fonts.fnt_tecmo) return;
@@ -1516,6 +1534,7 @@
     const g = favorite.getContext('2d');
     g.clearRect(0, 0, 148, 68);
     button(g, [0, 0, 148, 68], label === 'FAVORITE' ? RED : BLUE, label);
+    button(unsave.getContext('2d'), [0, 0, 148, 68], RED, 'UNSAVE');
   }
   const tell = (note) => { favNote = note; favUntil = performance.now() + 1800; };
   let filmed = false;                                 // this replay has been filmed already
@@ -1542,13 +1561,21 @@
     }
   }
   favorite.addEventListener('click', () => {
-    if (saving() || keeping || performance.now() < favUntil) return;
+    if (saving()) { film.wanted = null; drawFavorite(); return; }        // pressed by accident: it goes on as a replay nobody saved
+    if (keeping || performance.now() < favUntil) return;
     if (window.__brb.replayWaits()) { window.__brb.endReplay(); return; }
     if (!film) { window.__brb.seekReplay(0); startFilm(); }
     else if (film.at !== film.upTo) { window.__brb.seekReplay(film.upTo); film.at = film.upTo; }      // you moved it: go on from where the film stopped
     try { film.wanted = window.__brb.replayAbout(); } catch (e) { console.warn('[brb] could not save the replay', e); endFilm(); tell('NOT SAVED'); }
     drawFavorite();
   });
+  unsave.addEventListener('click', () => {
+    const id = justSaved;
+    if (!id) return;
+    justSaved = 0;
+    throwOut(id).then(() => tell('REMOVED'), (e) => { console.warn('[brb] could not delete the highlight', e); justSaved = id; }).then(() => { drawFavorite(); update(); });
+  });
+  const throwOut = (id) => onShelf('readwrite', (list, videos) => { list.delete(id); videos.delete(id); });
   function endFilm() {
     if (!film) return;
     const { recorder, wanted } = film;
@@ -1569,7 +1596,7 @@
   function followFilm() {
     const up = favoriteUp();
     if (film && !up) endFilm();                       // the replay is over, or you left the match
-    if (!up) { filmed = false; return; }
+    if (!up) { filmed = false; justSaved = 0; return; }
     if (!film && !filmed) startFilm();
     if (!film) return;
     let at = window.__brb.replayAt();
@@ -1588,6 +1615,7 @@
     try {
       if (!video.size) throw new Error('the video is empty');
       await onShelf('readwrite', (clips, videos) => { clips.put(clip); videos.put(video, clip.id); });
+      justSaved = clip.id;
       tell('SAVED');
     } catch (e) { console.warn('[brb] could not save the highlight', e); tell('NOT SAVED'); }
     keeping = false;
@@ -1700,7 +1728,7 @@
       if (!sure) { sure = true; return; }
       const gone = clip;
       closeClip();
-      onShelf('readwrite', (list, videos) => { list.delete(gone.id); videos.delete(gone.id); }).then(() => {
+      throwOut(gone.id).then(() => {
         clips = clips.filter((c) => c !== gone);
         if (!seasons().includes(season)) season = seasons().pop() || 1;
         clipPage = Math.min(clipPage, pages() - 1);
@@ -1880,6 +1908,50 @@
     }
   }
 
+  // The page behind SWITCH on a back's, tight end's or receiver's page: who starts at the five spots, and a button to put him
+  // at each. The lineup itself is in src/field/45-out-of-position.js.
+  const spotOpen = surface(136, 68, 'cursor:pointer;');
+  const spotPage = surface(960, 540, 'cursor:pointer;');
+  const SPOT_ROWS = [0, 1, 2, 3, 4].map((i) => [150, 118 + i * 62, 660, 56]), ALL_BACK = [690, 464, 250, 68];
+  const takeOf = ([x, y, w]) => [x + w - 156, y + 6, 148, 44];
+  let spotsUp = false;
+  const spotsOf = () => (window.__brb.positions ? window.__brb.positions.profile() : null);
+  function drawSpotOpen(wide = 136) {
+    const g = spotOpen.getContext('2d');
+    spotOpen.width = wide;                                     // also clears it
+    g.imageSmoothingEnabled = false;
+    button(g, [0, 0, wide, 68], RED, 'SWITCH');
+  }
+  drawSpotOpen();
+  function drawSpots() {
+    const g = spotPage.getContext('2d'), his = spotsOf();
+    if (!his) { spotsUp = false; return; }
+    g.imageSmoothingEnabled = false;
+    g.fillStyle = BLUE;
+    g.fillRect(0, 0, 960, 540);
+    text(g, his.name, 480, 19, 0.5, 2);
+    text(g, !his.fit ? `${his.home}. HE CAN NOT PLAY RIGHT NOW.` : `${his.home}. ${his.now ? `STARTS AT ${his.now}.` : 'ON THE BENCH.'} WHERE SHOULD HE PLAY?`, 480, 82, 0.5);
+    his.spots.forEach((spot, i) => {
+      const [x, y] = SPOT_ROWS[i];
+      box(g, ...SPOT_ROWS[i], spot.him ? RED : NAVY);
+      text(g, spot.label, x + 20, y + 21);
+      text(g, spot.who ? `${spot.who}${spot.out ? `  (${spot.home})` : ''}` : 'OPEN', x + 120, y + 21, 0, 1, spot.who ? WHITE : FACT);
+      if (his.fit && !spot.him) button(g, takeOf(SPOT_ROWS[i]), BLUE, !spot.who ? 'FILL' : his.now ? 'SWAP' : 'TAKE');
+    });
+    text(g, 'HE KEEPS HIS OWN RATINGS, SPEED AND BADGES.', 480, 438, 0.5);
+    button(g, BACK, RED, '<');
+    if (his.moved) button(g, ALL_BACK, RED, 'ALL BACK HOME');
+  }
+  spotOpen.addEventListener('click', () => { spotsUp = true; drawSpots(); update(); });
+  spotPage.addEventListener('click', (e) => {
+    const r = spotPage.getBoundingClientRect(), px = (e.clientX - r.left) * 960 / r.width, py = (e.clientY - r.top) * 540 / r.height;
+    const hit = ([x, y, w, h]) => px >= x && px <= x + w && py >= y && py <= y + h, his = spotsOf();
+    if (!his || hit(BACK)) { spotsUp = false; update(); return; }
+    const at = SPOT_ROWS.findIndex((row) => hit(takeOf(row)));
+    if (at >= 0 && his.fit && !his.spots[at].him) window.__brb.positions.put(at);
+    else if (his.moved && hit(ALL_BACK)) window.__brb.positions.reset();
+    drawSpots();
+  });
   // If the game itself stops on an error, say what it was on the screen, for a screenshot. The page has no easy console.
   let crashNote = null;
   window.addEventListener('error', (e) => {
@@ -1932,7 +2004,7 @@
     [node.style.left, node.style.top, node.style.width, node.style.height] = spot;
   }
   drawOpen();
-  loadArt(() => { drawOpen(); drawBadgeOpen(); wornShown = ''; if (badgesOpen) drawBadges(); drawSeasonOpen(); if (seasonsUp) drawSeasons(); drawTitle(); if (pageOpen) drawPage(); });
+  loadArt(() => { drawOpen(); drawBadgeOpen(badgeOpen.width); drawSpotOpen(spotOpen.width); if (spotsUp) drawSpots(); wornShown = ''; if (badgesOpen) drawBadges(); drawSeasonOpen(); if (seasonsUp) drawSeasons(); drawTitle(); if (pageOpen) drawPage(); });
   practice.show = drawThrown;
   moveRing();
   let playing = false;
@@ -1962,18 +2034,26 @@
     if (aiming && name && name !== 'rm_match' && window.__brb.refit) window.__brb.refit();
     aiming = name === 'rm_match';
     drawFavorite();
-    place(favorite, canvas, 398, 228, 74, 34, inMatch && !paused && !boxed && favoriteUp());
+    const canKeep = inMatch && !paused && !boxed && favoriteUp();
+    place(favorite, canvas, 398, 228, 74, 34, canKeep);
+    place(unsave, canvas, 318, 228, 74, 34, canKeep && canUnsave());
     drawCalls(canvas, inMatch && !boxed);
     drawSky(canvas, inMatch && !paused && !boxed);
     if (!inMatch) clearPops();
     if (window.__brb.statTabs) window.__brb.statTabs(name === 'rm_stats_player');
-    const his = name === 'rm_profile_player' ? profileOf() : null, onProfile = !!his;
+    const onProfile = name === 'rm_profile_player', his = onProfile ? profileOf() : null;
     if (his) drawWorn(his);
-    place(badgeWorn, canvas, ...WORN_SPOT, onProfile && !badgesOpen && !boxed);
-    if (!onProfile) badgesOpen = false;
-    const badgeAt = onProfile && window.__brb.badgeSpot && window.__brb.badgeSpot();      // src/field/43-button-rows.js makes the room
-    place(badgeOpen, canvas, ...(badgeAt || [0, 0, 1, 1]), !!badgeAt && !badgesOpen && !boxed);
+    if (!onProfile) badgesOpen = spotsUp = false;
+    const plain = !badgesOpen && !spotsUp && !boxed;
+    place(badgeWorn, canvas, ...WORN_SPOT, !!his && plain);
+    const spots = onProfile && window.__brb.profileSpots ? window.__brb.profileSpots() : {};      // src/field/43-button-rows.js makes the room
+    for (const [which, opener, redraw] of [['badges', badgeOpen, drawBadgeOpen], ['positions', spotOpen, drawSpotOpen]]) {
+      const spot = spots[which];
+      if (spot && opener.width !== spot[2] * 2) redraw(spot[2] * 2);
+      place(opener, canvas, ...(spot || [0, 0, 1, 1]), !!spot && plain);
+    }
     place(badgePage, canvas, 0, 0, 480, 270, badgesOpen);
+    place(spotPage, canvas, 0, 0, 480, 270, spotsUp);
     const shown = name === 'rm_stats_player' && window.__brb.bySeason ? window.__brb.bySeason() : null, onStats = !!shown;
     if (!onStats) seasonsUp = false;
     else if (seasonsUp && shown.id !== seasonOf) drawSeasons();
@@ -1997,7 +2077,7 @@
   afterGame = () => {
     if (!room) return;
     followFilm();
-    const now = `${room()}|${pageOpen}|${badgesOpen}|${seasonsUp}|${boxUp()}|${favoriteUp()}|${ready.length > 0 && bookOf().snapped()}`;
+    const now = `${room()}|${pageOpen}|${badgesOpen}|${spotsUp}|${seasonsUp}|${boxUp()}|${favoriteUp()}|${canUnsave()}|${ready.length > 0 && bookOf().snapped()}`;
     if (now !== before) { before = now; update(); }
   };
   gateFrames();                                      // from the start: without it the buttons only follow the timer above

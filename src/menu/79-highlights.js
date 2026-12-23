@@ -25,10 +25,12 @@
 
   // ----- the button on a replay -----
   const favorite = surface(148, 68, 'cursor:pointer;');
-  let film = null, keeping = false, favNote = '', favUntil = 0, favShown = null;
+  const unsave = surface(148, 68, 'cursor:pointer;');       // next to NEXT, once a replay is saved
+  let film = null, justSaved = 0, keeping = false, favNote = '', favUntil = 0, favShown = null;
   const saving = () => !!film && film.wanted;
   window.__brb.filming = saving;                // the replay can't be skipped meanwhile
   const favoriteUp = () => !!filmType && !!(window.__brb.replaying && window.__brb.replaying());
+  const canUnsave = () => !!justSaved && !!window.__brb.replayWaits && window.__brb.replayWaits();
   function drawFavorite() {                           // a saved replay runs on until NEXT or a tap
     const label = saving() || keeping ? 'SAVING' : performance.now() < favUntil ? favNote : window.__brb.replayWaits && window.__brb.replayWaits() ? 'NEXT' : 'FAVORITE';
     if (label === favShown || !art.fonts.fnt_tecmo) return;
@@ -36,6 +38,7 @@
     const g = favorite.getContext('2d');
     g.clearRect(0, 0, 148, 68);
     button(g, [0, 0, 148, 68], label === 'FAVORITE' ? RED : BLUE, label);
+    button(unsave.getContext('2d'), [0, 0, 148, 68], RED, 'UNSAVE');
   }
   const tell = (note) => { favNote = note; favUntil = performance.now() + 1800; };
   let filmed = false;                                 // this replay has been filmed already
@@ -62,13 +65,21 @@
     }
   }
   favorite.addEventListener('click', () => {
-    if (saving() || keeping || performance.now() < favUntil) return;
+    if (saving()) { film.wanted = null; drawFavorite(); return; }        // pressed by accident: it goes on as a replay nobody saved
+    if (keeping || performance.now() < favUntil) return;
     if (window.__brb.replayWaits()) { window.__brb.endReplay(); return; }
     if (!film) { window.__brb.seekReplay(0); startFilm(); }
     else if (film.at !== film.upTo) { window.__brb.seekReplay(film.upTo); film.at = film.upTo; }      // you moved it: go on from where the film stopped
     try { film.wanted = window.__brb.replayAbout(); } catch (e) { console.warn('[brb] could not save the replay', e); endFilm(); tell('NOT SAVED'); }
     drawFavorite();
   });
+  unsave.addEventListener('click', () => {
+    const id = justSaved;
+    if (!id) return;
+    justSaved = 0;
+    throwOut(id).then(() => tell('REMOVED'), (e) => { console.warn('[brb] could not delete the highlight', e); justSaved = id; }).then(() => { drawFavorite(); update(); });
+  });
+  const throwOut = (id) => onShelf('readwrite', (list, videos) => { list.delete(id); videos.delete(id); });
   function endFilm() {
     if (!film) return;
     const { recorder, wanted } = film;
@@ -89,7 +100,7 @@
   function followFilm() {
     const up = favoriteUp();
     if (film && !up) endFilm();                       // the replay is over, or you left the match
-    if (!up) { filmed = false; return; }
+    if (!up) { filmed = false; justSaved = 0; return; }
     if (!film && !filmed) startFilm();
     if (!film) return;
     let at = window.__brb.replayAt();
@@ -108,6 +119,7 @@
     try {
       if (!video.size) throw new Error('the video is empty');
       await onShelf('readwrite', (clips, videos) => { clips.put(clip); videos.put(video, clip.id); });
+      justSaved = clip.id;
       tell('SAVED');
     } catch (e) { console.warn('[brb] could not save the highlight', e); tell('NOT SAVED'); }
     keeping = false;
@@ -220,7 +232,7 @@
       if (!sure) { sure = true; return; }
       const gone = clip;
       closeClip();
-      onShelf('readwrite', (list, videos) => { list.delete(gone.id); videos.delete(gone.id); }).then(() => {
+      throwOut(gone.id).then(() => {
         clips = clips.filter((c) => c !== gone);
         if (!seasons().includes(season)) season = seasons().pop() || 1;
         clipPage = Math.min(clipPage, pages() - 1);

@@ -41,11 +41,13 @@ Don't edit `menu.js`, `qb.js`, `field.js` or anything in `dist/`: the build over
 | `src/field/39-overtime.js` | NFL OT: both teams get the ball in overtime |
 | `src/menu/77-coin-toss.js` | The coin toss before NFL overtime |
 | `38-receiver-rushing.js` | The RUSHING page for tight ends and receivers |
-| `src/field/43-button-rows.js` | Room for BADGES and BY SEASON in the bottom row of a player's pages |
+| `src/field/43-button-rows.js` | Room for BADGES, SWITCH and BY SEASON in the bottom row of a player's pages |
 | `src/field/44-route-outlines.js` | A dark outline on routes that cross |
 | `src/field/38-season-stats.js` | BY SEASON: writes down every player's season after each game, and the tables |
 | `src/menu/78-season-stats.js` | The BY SEASON page, on a player's stats and in the hall of fame |
 | `src/field/36-bonus-credits.js` | BONUS CC and BONUS XP: what you earn counts 2x on Extreme, 3x on LEGEND |
+| `src/field/45-out-of-position.js` | POSITIONS: who starts at another position |
+| `src/menu/80-positions.js` | The SWITCH page on a player's page |
 | `src/menu/74-badges.js` | The badge screen and the weather sign |
 | `src/menu/76-popups.js` | Signs over players: badges and BROKEN UP |
 | `src/field/30-` to `40-` | Practice mode and the scout team |

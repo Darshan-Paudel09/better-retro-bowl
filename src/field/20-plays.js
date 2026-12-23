@@ -680,7 +680,9 @@
     else console.warn('[brb] menu size not found: menus can be off center after a match');
     installPractice(N, inst, controllerId);
     installReplay(N, inst, controllerId);
-    installPlaybook(N, inst, controllerId, touch, installOneOfEach(N));
+    const roster = installOneOfEach(N);
+    installOutOfPosition(N, hooks, team);              // under the playbook and badges, which need his spot on the field
+    installPlaybook(N, inst, controllerId, touch, roster);
     installMyPlays(N, inst, controllerId, team);
     badges = installBadges(N, inst, hooks, team);
     legend = installLegend(N, hooks, team);

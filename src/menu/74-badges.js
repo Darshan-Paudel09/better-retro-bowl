@@ -7,7 +7,12 @@
   let badgesOpen = false;
   const profileOf = () => (window.__brb.badges ? window.__brb.badges.profile() : null);
   // The button in the row under a player's page.
-  function drawBadgeOpen() { const g = badgeOpen.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, 148, 68); button(g, [0, 0, 148, 68], RED, 'BADGES'); }
+  function drawBadgeOpen(wide = 148) {
+    const g = badgeOpen.getContext('2d');
+    badgeOpen.width = wide;                                    // also clears it
+    g.imageSmoothingEnabled = false;
+    button(g, [0, 0, wide, 68], RED, 'BADGES');
+  }
   drawBadgeOpen();
   // The badges he is wearing, in the gap under VALUE. Two long names don't fit, then it is only the pictures.
   const badgeWorn = surface(380, 38, 'pointer-events:none;'), WORN_SPOT = [39, 128, 190, 19];

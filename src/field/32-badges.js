@@ -133,6 +133,7 @@
       if (Number(field(map, 'position')) === 10) kicker = p;
       if (!picks.length) return;
       p.brbBadges = picks;
+      p.brbPlay.te = Number(field(map, 'position')) === POS_TE;     // his own position, wherever he plays: a badge stays the way it was
       if (has(p, 'run')) p[N.my_accel] *= 1.15;
       if (has(p, 'wall')) p[N.my_tackle_limit] *= 2.2;
       if (has(p, 'grader')) { p[N.my_accel] *= 1.2; p[N.strength] *= 1.5; }
@@ -148,7 +149,7 @@
       man[N.my_accel] *= by;
       if (play.burst) play.burst *= by;                             // what BURST gives back when it ends
     };
-    const canTruck = (man) => (man.brbPlay.trucked || 0) < (Number(man[N.position]) === POS_TE ? TRUCKS_TE : 1);
+    const canTruck = (man) => (man.brbPlay.trucked || 0) < (man.brbPlay.te ? TRUCKS_TE : 1);
     const runOver = (man) => {
       man.brbPlay.trucked = (man.brbPlay.trucked || 0) + 1;
       man.brbPlay['said truck'] = false;                            // a sign for each
@@ -250,7 +251,7 @@
         if (stretch) helped(p, 'onehand');
         if (p.brbPlay.deep) {
           helped(p, 'deep');
-          p[N.my_accel] = Number(p[N.position]) === POS_TE ? p.brbPlay.deep : p.brbPlay.normal + (p.brbPlay.deep - p.brbPlay.normal) * DEEP_KEEPS;
+          p[N.my_accel] = p.brbPlay.te ? p.brbPlay.deep : p.brbPlay.normal + (p.brbPlay.deep - p.brbPlay.normal) * DEEP_KEEPS;
         }
         p.brbPlay.caught = true;
         if (stretch && mod.oneHand) mod.oneHand(p);
@@ -262,7 +263,7 @@
       tick(p, depth, runner, depthOf, quickest) {
         if (!p.brbBadges) return;
         const play = p.brbPlay;
-        if (play.slowed < 1) slow(p, Math.min(1, play.slowed + (Number(p[N.position]) === POS_TE ? TRUCK_BACK_TE : TRUCK_BACK)));
+        if (play.slowed < 1) slow(p, Math.min(1, play.slowed + (play.te ? TRUCK_BACK_TE : TRUCK_BACK)));
         // Past the line, while the quarterback still has the ball: hitting a man once it is in the air would be a foul.
         if (has(p, 'wreck') && (play.wrecked || 0) < WRECKS && !runner && !p[N.te_blocking] && depth < -WRECK_FROM && depth > -WRECK_TO && p[N.nearest_opp] > 0 && hooks.ball()[N.state] === BALL_WITH_QB) {
           const man = inst(p[N.nearest_opp]);
@@ -274,16 +275,16 @@
             helped(p, 'wreck');
           }
         }
-        if (has(p, 'deep') && depth < -(Number(p[N.position]) === POS_TE ? DEEP_FROM : DEEP_FROM_WR) && !play.caught && (play.deep || hooks.ball()[N.state] !== 3)) {      // not while a pass is on its way: he would run past it
+        if (has(p, 'deep') && depth < -(play.te ? DEEP_FROM : DEEP_FROM_WR) && !play.caught && (play.deep || hooks.ball()[N.state] !== 3)) {      // not while a pass is on its way: he would run past it
           // Defenders can be 40% faster than any receiver, so his burst is measured against the fastest one out there:
           // a receiver outruns the backs, a tight end only the linebackers.
           if (!play.deep) {
             const speed = Number(field(p[N.pmap], 'speed'));
             play.normal = p[N.my_accel];
             play.deep = play.normal * 1.18;
-            play.edge = (Number(p[N.position]) === POS_TE ? DEEP_EDGE : DEEP_EDGE_WR) - 0.04 * clamp(10 - speed, 0, 10);
+            play.edge = (play.te ? DEEP_EDGE : DEEP_EDGE_WR) - 0.04 * clamp(10 - speed, 0, 10);
           }
-          play.deep = Math.max(play.deep, quickest(...(Number(p[N.position]) === POS_TE ? [7] : [8, 9])) * play.edge);
+          play.deep = Math.max(play.deep, quickest(...(play.te ? [7] : [8, 9])) * play.edge);
           p[N.my_accel] = play.deep / clamp(p[N.jforce], 1, 1.3);             // some routes already push him harder
         }
         // A deep ball: no faster than when it was thrown, and he settles under it instead of running past.
