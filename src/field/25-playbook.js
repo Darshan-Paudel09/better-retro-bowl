@@ -233,6 +233,7 @@
       // The game only shows the initials of receivers and tight ends who run a route. Show everyone's but the QB's.
       const name = /^(.)\.(.)/.exec(player[N.pos_name] || '');
       if ((on('plays') || play) && name && FIVE_NUMBERS.includes(player[N.inum]) && N.pos_name3) player[N.pos_name3] = name[0];
+      if (inst(controllerId)[N.kicking]) return;                       // the last play is still kept here, and would make the returner a running back
       const job = play && play.jobs[player[N.inum]];
       if (!job) return;
       if (job === 'RB' && play.f.out) player[N.position] = 4;          // covered like a receiver, and no handoff
