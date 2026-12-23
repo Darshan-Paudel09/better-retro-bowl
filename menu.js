@@ -931,7 +931,7 @@
     art('#111', -1, 2, 2, 3);
   }
 
-  // Before the snap: a button for each of your plays, with a lock on any your team can't run any more.
+  // Before the snap: a button for each of your plays, with a lock on any your team can't run any more. Keys 1, 2 and 3 do the same.
   const calls = surface(330, 44, 'cursor:pointer;');
   const cg = calls.getContext('2d');
   let ready = [], callsDrawn = '';
@@ -959,6 +959,10 @@
     const r = calls.getBoundingClientRect(), px = (e.clientX - r.left) * 330 / r.width;
     const c = ready.find((_, i) => { const [x, , w] = callAt(i); return px >= x && px <= x + w; });
     if (c) bookOf().call(c.n);
+  });
+  window.addEventListener('keydown', (e) => {
+    const n = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
+    if (n >= 0 && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && ready.some((c) => c.n === n)) bookOf().call(n);
   });
 
   // The BADGES screen, opened from a player's profile, and the weather sign before the snap.
@@ -1591,8 +1595,13 @@
   pg.fillRect(11, 3, 2, 7);
 
   // Next to it in practice: run the same play again, right now.
-  const redo = surface(70, 15, 'cursor:pointer;');
-  box(redo.getContext('2d'), 2, 0, 68, 13, RED, 'RESET PLAY');
+  const redo = surface(17, 15, 'cursor:pointer;');
+  const rg = redo.getContext('2d');
+  box(rg, 2, 0, 15, 13, RED);
+  rg.fillStyle = WHITE;
+  ['..###..#', '.#...#.#', '#.....##', '#...####', '#.......', '#.....#.', '.#...#..', '..###...'].forEach((row, y) => {
+    [...row].forEach((dot, x) => { if (dot === '#') rg.fillRect(x + 5, y + 3, 1, 1); });
+  });
   // How far the last pass went in the air, from where it was thrown. It counts up while the ball flies.
   const thrown = surface(300, 40, 'pointer-events:none;');
   const tg = thrown.getContext('2d');
@@ -1706,6 +1715,9 @@
   const arrowsFor = (down, up) => steps().flatMap(([, , step], i) => [[down(i), () => step(-1)], [up(i), () => step(1)]]);
   holdable(page, 960, 540, () => (pageOpen && onPractice ? arrowsFor(less, more) : []), drawPage);
   holdable(pauseMenu, 960, 540, () => (paused && practice.active ? arrowsFor(pauseLess, pauseMore) : []), drawPause);
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Escape' && (paused || pause.style.display === 'block')) setPaused(!paused);
+  });
 
   // Clicks on the mod's screens must not reach the game.
   for (const node of [open, page, pause, redo, pauseMenu, calls, favorite, reel, tossPage]) {
@@ -1792,7 +1804,7 @@
     const inMatch = (name === 'rm_match' || lost) && (!practice.active || practice.playing);
     if (practice.started && name && name !== 'rm_match') location.reload();   // never carry a practice back
     place(pause, canvas, 292, 2, 17, 15, inMatch && !paused && !boxed);       // the game dims behind a message, these can't
-    place(redo, canvas, 312, 2, 70, 15, inMatch && !paused && !boxed && practice.playing);
+    place(redo, canvas, 312, 2, 17, 15, inMatch && !paused && !boxed && practice.playing);
     if (name === 'rm_match') { if (!playing && bookOf()) { playing = true; bookOf().newGame(); } } else if (name) playing = false;   // a new game: every play is ready again
     if (aiming && name && name !== 'rm_match' && window.__brb.refit) window.__brb.refit();
     aiming = name === 'rm_match';

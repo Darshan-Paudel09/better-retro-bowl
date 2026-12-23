@@ -27,8 +27,13 @@
   pg.fillRect(11, 3, 2, 7);
 
   // Next to it in practice: run the same play again, right now.
-  const redo = surface(70, 15, 'cursor:pointer;');
-  box(redo.getContext('2d'), 2, 0, 68, 13, RED, 'RESET PLAY');
+  const redo = surface(17, 15, 'cursor:pointer;');
+  const rg = redo.getContext('2d');
+  box(rg, 2, 0, 15, 13, RED);
+  rg.fillStyle = WHITE;
+  ['..###..#', '.#...#.#', '#.....##', '#...####', '#.......', '#.....#.', '.#...#..', '..###...'].forEach((row, y) => {
+    [...row].forEach((dot, x) => { if (dot === '#') rg.fillRect(x + 5, y + 3, 1, 1); });
+  });
   // How far the last pass went in the air, from where it was thrown. It counts up while the ball flies.
   const thrown = surface(300, 40, 'pointer-events:none;');
   const tg = thrown.getContext('2d');
@@ -142,6 +147,9 @@
   const arrowsFor = (down, up) => steps().flatMap(([, , step], i) => [[down(i), () => step(-1)], [up(i), () => step(1)]]);
   holdable(page, 960, 540, () => (pageOpen && onPractice ? arrowsFor(less, more) : []), drawPage);
   holdable(pauseMenu, 960, 540, () => (paused && practice.active ? arrowsFor(pauseLess, pauseMore) : []), drawPause);
+  window.addEventListener('keydown', (e) => {
+    if (e.code === 'Escape' && (paused || pause.style.display === 'block')) setPaused(!paused);
+  });
 
   // Clicks on the mod's screens must not reach the game.
   for (const node of [open, page, pause, redo, pauseMenu, calls, favorite, reel, tossPage]) {

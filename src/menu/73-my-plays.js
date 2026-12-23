@@ -205,7 +205,7 @@
     art('#111', -1, 2, 2, 3);
   }
 
-  // Before the snap: a button for each of your plays, with a lock on any your team can't run any more.
+  // Before the snap: a button for each of your plays, with a lock on any your team can't run any more. Keys 1, 2 and 3 do the same.
   const calls = surface(330, 44, 'cursor:pointer;');
   const cg = calls.getContext('2d');
   let ready = [], callsDrawn = '';
@@ -233,5 +233,9 @@
     const r = calls.getBoundingClientRect(), px = (e.clientX - r.left) * 330 / r.width;
     const c = ready.find((_, i) => { const [x, , w] = callAt(i); return px >= x && px <= x + w; });
     if (c) bookOf().call(c.n);
+  });
+  window.addEventListener('keydown', (e) => {
+    const n = ['Digit1', 'Digit2', 'Digit3'].indexOf(e.code);
+    if (n >= 0 && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey && ready.some((c) => c.n === n)) bookOf().call(n);
   });
 
