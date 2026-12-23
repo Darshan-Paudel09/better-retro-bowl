@@ -1354,7 +1354,7 @@
   let film = null, keeping = false, favNote = '', favUntil = 0, favShown = null;
   const saving = () => !!film && film.wanted;
   window.__brb.filming = saving;                // the replay can't be skipped meanwhile
-  const favoriteUp = () => !!filmType && !practice.active && !!(window.__brb.replaying && window.__brb.replaying());
+  const favoriteUp = () => !!filmType && !!(window.__brb.replaying && window.__brb.replaying());
   function drawFavorite() {                           // a saved replay runs on until NEXT or a tap
     const label = saving() || keeping ? 'SAVING' : performance.now() < favUntil ? favNote : window.__brb.replayWaits && window.__brb.replayWaits() ? 'NEXT' : 'FAVORITE';
     if (label === favShown || !art.fonts.fnt_tecmo) return;
@@ -1485,7 +1485,7 @@
       update();
     } catch (e) { console.warn('[brb] could not open the highlight', e); clipNote = 'THIS VIDEO COULD NOT BE OPENED.'; drawPage(); }
   }
-  const whenOf = (c) => `${c.round || `WEEK ${c.week}`}${c.round && c.round.length > 9 ? '' : ' VS'} ${c.them}`;     // it has to fit on a card
+  const whenOf = (c) => c.practice ? 'PRACTICE' : `${c.round || `WEEK ${c.week}`}${c.round && c.round.length > 9 ? '' : ' VS'} ${c.them}`;     // it has to fit on a card
   const scoreOf = (c) => `${c.score}${c.points ? ` +${c.points}` : ''}${c.clock ? ` ${c.clock}` : ''}`;
   function drawClips(g) {
     g.fillStyle = BLUE;
@@ -1539,7 +1539,7 @@
       if (hit(KEEP_FILE) && reel.src) {
         const link = document.createElement('a');
         link.href = reel.src;
-        link.download = `better-bowl-season-${clip.year}-week-${clip.week}-${clip.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.${clip.type === 'video/mp4' ? 'mp4' : 'webm'}`;
+        link.download = `better-bowl-season-${clip.year}-${clip.practice ? 'practice' : `week-${clip.week}`}-${clip.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.${clip.type === 'video/mp4' ? 'mp4' : 'webm'}`;
         link.click();
       }
       if (!hit(THROW_OUT)) { sure = false; return; }
@@ -1621,13 +1621,13 @@
   }
   function resetPlay() {
     setPaused(false);
-    if (practice.active && practice.reset) practice.reset();
+    if (practice.active && practice.reset && !saving()) practice.reset();      // a highlight being saved needs its replay
   }
 
   const pauseMenu = surface(960, 540, 'cursor:pointer;');
   const mg = pauseMenu.getContext('2d');
   const RESUME = [390, 200, 180, 68], REPLAY = [330, 284, 300, 68], QUIT = [390, 368, 180, 68];
-  const buttons = () => (practice.active ? [[128, 444, 220, 68], [608, 444, 220, 68], [368, 444, 220, 68]] : [RESUME, QUIT]);
+  const buttons = () => (practice.active ? [0, 3, 1, 2].map((i) => [40 + i * 223, 444, 211, 68]) : [RESUME, QUIT]);
   const SETUP = [40, 96, 430, 330], STATS = [490, 96, 430, 330];
   const pauseStep = (i) => 134 + (6 - steps().length) * 24 + i * 48;
   const pauseLess = (i) => [222, pauseStep(i), 56, 44], pauseMore = (i) => [398, pauseStep(i), 56, 44];
@@ -1636,7 +1636,7 @@
     mg.clearRect(0, 0, 960, 540);
     mg.fillStyle = practice.active ? BLUE : 'rgba(0,0,0,.65)';
     mg.fillRect(0, 0, 960, 540);
-    const [resume, quit, redo] = buttons();
+    const [resume, quit, redo, clear] = buttons();
     text(mg, practice.active ? 'PRACTICE' : 'PAUSED', 480, practice.active ? 19 : 130, 0.5, 2);
     button(mg, resume, RED, 'RESUME');
     button(mg, quit, RED, practice.active ? 'END PRACTICE' : 'QUIT MATCH');
@@ -1646,6 +1646,7 @@
       return;
     }
     button(mg, redo, RED, 'RESET PLAY');
+    button(mg, clear, RED, 'RESET STATS');
     text(mg, 'CHANGES START NEXT PLAY, OR WHEN YOU RESET.', 480, 66, 0.5);
     panel(mg, SETUP);
     panel(mg, STATS);
@@ -1683,8 +1684,9 @@
     const r = pauseMenu.getBoundingClientRect();
     const px = (e.clientX - r.left) * 960 / r.width, py = (e.clientY - r.top) * 540 / r.height;
     const hit = ([x, y, w, h]) => px >= x && px <= x + w && py >= y && py <= y + h;
-    const [resume, quit, again] = buttons();
+    const [resume, quit, again, clear] = buttons();
     if (again && hit(again)) resetPlay();
+    else if (clear && hit(clear)) { Object.keys(practice.stats || {}).forEach((stat) => { practice.stats[stat] = 0; }); drawPause(); }
     else if (hit(resume)) setPaused(false);
     else if (!practice.active && hit(REPLAY)) { settings.replays = (replays() + 1) % REPLAYS.length; save(); drawPause(); }
     else if (hit(quit)) location.reload();           // nothing is saved mid-match

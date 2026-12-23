@@ -28,7 +28,7 @@
   let film = null, keeping = false, favNote = '', favUntil = 0, favShown = null;
   const saving = () => !!film && film.wanted;
   window.__brb.filming = saving;                // the replay can't be skipped meanwhile
-  const favoriteUp = () => !!filmType && !practice.active && !!(window.__brb.replaying && window.__brb.replaying());
+  const favoriteUp = () => !!filmType && !!(window.__brb.replaying && window.__brb.replaying());
   function drawFavorite() {                           // a saved replay runs on until NEXT or a tap
     const label = saving() || keeping ? 'SAVING' : performance.now() < favUntil ? favNote : window.__brb.replayWaits && window.__brb.replayWaits() ? 'NEXT' : 'FAVORITE';
     if (label === favShown || !art.fonts.fnt_tecmo) return;
@@ -159,7 +159,7 @@
       update();
     } catch (e) { console.warn('[brb] could not open the highlight', e); clipNote = 'THIS VIDEO COULD NOT BE OPENED.'; drawPage(); }
   }
-  const whenOf = (c) => `${c.round || `WEEK ${c.week}`}${c.round && c.round.length > 9 ? '' : ' VS'} ${c.them}`;     // it has to fit on a card
+  const whenOf = (c) => c.practice ? 'PRACTICE' : `${c.round || `WEEK ${c.week}`}${c.round && c.round.length > 9 ? '' : ' VS'} ${c.them}`;     // it has to fit on a card
   const scoreOf = (c) => `${c.score}${c.points ? ` +${c.points}` : ''}${c.clock ? ` ${c.clock}` : ''}`;
   function drawClips(g) {
     g.fillStyle = BLUE;
@@ -213,7 +213,7 @@
       if (hit(KEEP_FILE) && reel.src) {
         const link = document.createElement('a');
         link.href = reel.src;
-        link.download = `better-bowl-season-${clip.year}-week-${clip.week}-${clip.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.${clip.type === 'video/mp4' ? 'mp4' : 'webm'}`;
+        link.download = `better-bowl-season-${clip.year}-${clip.practice ? 'practice' : `week-${clip.week}`}-${clip.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.${clip.type === 'video/mp4' ? 'mp4' : 'webm'}`;
         link.click();
       }
       if (!hit(THROW_OUT)) { sure = false; return; }

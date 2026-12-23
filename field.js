@@ -3700,6 +3700,7 @@
     mod.replayAbout = () => {
       const match = inst(controllerId), ball = inst(world[N.master_ball]), us = Number(match[N.human_team]), game = mod.gameNow();
       const [label, points] = outcome(match, ball, replay.reason());
+      if (mod.practice.active) return { career: mod.careerNow(), year: Number(game[N.year]), week: Number(game[N.week]), practice: true, label, score: '' };     // its score and clock mean nothing
       const before = [us, 1 - us].map((side) => Number(match[N.team_score][side]));
       const after = [before[0] + (us === Number(match[N.possession]) ? points : 0), before[1] + (us === Number(match[N.possession]) ? 0 : points)];   // the game adds them after the replay
       const quarter = Number(match[N.quarter]), left = Math.max(0, Number(match[N.minutes]) * 60 + Number(match[N.seconds]));
