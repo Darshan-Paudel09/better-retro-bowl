@@ -19,8 +19,9 @@
     const editorId = Number(hooks.editorId);
     mod.editing = () => { try { return editorId > 0 && Object.keys(window[hooks.all](editorId) || {}).length > 0; } catch (e) { return false; } };
     const every = (id) => Object.values(window[hooks.all](id) || {}).filter((o) => o && typeof o === 'object');
+    const layerShown = window[hooks.layerShown];
     // The page holds buttons for every occasion, on layers it shows and hides.
-    const row = () => every(buttonId).filter((b) => b.y === ROW_Y && b.x > BACK_ENDS && b[hooks.shownKey] && window[hooks.layerShown](b[N.layer])).sort((a, b) => a.x - b.x);
+    const row = () => every(buttonId).filter((b) => b.y === ROW_Y && b.x > BACK_ENDS && b[hooks.shownKey] && layerShown(b[N.layer])).sort((a, b) => a.x - b.x);
     const at = (list, xs) => list.length === xs.length && list.every((b, i) => b.x === xs[i]);
     // Where BADGES goes, or null while the row is busy with something else, like spending upgrades.
     mod.badgeSpot = () => {
@@ -42,5 +43,22 @@
         }
       } else if (!at(tabs, STAT_TABS_TO.map(([x]) => x))) return null;
       return [264, ROW_Y, 60, ROW_H];
+    };
+    // The game builds the whole page again for another player or kind of stats. Every button asks for its layer before the
+    // page is drawn, so move them then: any later and they are seen jumping over.
+    let movedAt = 0;
+    const words = hooks.words && window[hooks.words];
+    if (words) window[hooks.words] = function () { movedAt = 0; return words.apply(this, arguments); };       // a new page starts with its words, right after the old one
+    window[hooks.layerShown] = function () {
+      const now = performance.now();
+      if (now - movedAt > 5) {
+        movedAt = now;
+        hooks.safe(() => {
+          const page = mod.roomName ? mod.roomName() : '';
+          if (page === 'rm_profile_player') mod.badgeSpot();
+          else if (page === 'rm_stats_player') { if (mod.statTabs) mod.statTabs(true); mod.seasonSpot(); }
+        });
+      }
+      return layerShown.apply(this, arguments);
     };
   }

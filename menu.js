@@ -1982,6 +1982,7 @@
   }, 150);
   // Right after each frame of the game: a new screen, a message, the snap. Waiting for the timer would leave a button behind.
   let before = '';
+  window.__brb.roomName = () => (room ? room() : '');
   afterGame = () => {
     if (!room) return;
     followFilm();
