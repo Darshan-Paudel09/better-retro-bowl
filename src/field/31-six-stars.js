@@ -1,23 +1,57 @@
-  // 5.5 AND 6 STARS, for your offense and kicker while BADGES is on. They work like the game's own stars: a talent spotter
-  // coach makes 5 star potential 6 while you have him, the player levels up, and you spend his upgrades. Ratings go past
-  // 10, up to 12. Those numbers are kept on the player in the career itself. Without the mod the
+  // 5.5 AND 6 STARS, for your offense and kicker while BADGES is on. With a talent spotter coaching the offense, each of the
+  // four limits of a player with 5 star potential goes up by 2: 10 is 12, 7 is 9. He levels up, and you spend his upgrades.
+  // At all his new limits he has 6 stars, and 5.5 halfway there from 5. Those numbers are kept on the player in the career itself. Without the mod the
   // game reads anything above 10 as 10.
   const TOP_RATING = 12;
-  const HALF_STAR = 42, SIX_STARS = 45;      // his four ratings added up. All 10s, 40, is still 5 stars
+  const LIMIT_UP = 2;
+  const FIVE_FROM = { 1: 36, 2: 33, 3: 32, 4: 33, 5: 34, 10: 36 };      // the game's 5 stars by position: his four ratings added up
+  const HALF_STAR = 42, SIX_STARS = 45;      // the same for 5.5 and 6, for a player whose old limits nobody knows
   const RATINGS = ['skill', 'speed', 'strength', 'stamina'];
   const PRIME = 30;                          // the game's age limit too
   const GAMES_PER_LEVEL = 8;                 // about how often a 5 star player with room above levels up: a half star a season
   const STAR_RED = 0x261fd6;                 // the red of BETTER BOWL (blue, green, red)
 
+  // A record the way the game saves it: hex, with a kind before every name and value. null if it is anything else.
+  function readRecord(words) {
+    try {
+      if (words[0] === '{') return JSON.parse(words);
+      const bytes = new Uint8Array((words.match(/../g) || []).map((two) => parseInt(two, 16))), view = new DataView(bytes.buffer), out = {};
+      let at = 8;                                                   // after its version and how many there are
+      const next = () => {
+        const kind = view.getInt32(at, true);
+        at += 4;
+        if (kind === 0 || kind === 13) { at += 8; return view.getFloat64(at - 8, true); }
+        if (kind === 7) { at += 4; return view.getInt32(at - 4, true); }
+        if (kind === 10) { at += 8; return view.getInt32(at - 8, true); }
+        if (kind !== 1) throw new Error('unknown');
+        const long = view.getInt32(at, true);
+        at += 4 + long;
+        return String.fromCharCode(...bytes.subarray(at - long, at));
+      };
+      for (let n = view.getInt32(4, true); n > 0; n--) { const key = next(); out[key] = next(); }
+      return out;
+    } catch (e) { return null; }
+  }
+
   function installSixStars(N, hooks, team, lists) {
-    const mod = window.__brb, none = { limit: () => 10, stars: () => 0, raise() {}, grow() {} };
+    const mod = window.__brb, none = { limit: () => 10, stars: () => 0, grow() {} };
     const lost = ['set', 'potentialStars', 'spotted'].find((name) => !hooks[name]) || (!team.read || !team.stars ? 'player records' : '');
     if (!mod || lost) { console.warn('[brb] 6 stars not available: game function not found:', lost); return none; }
     const S = mod.sprites && mod.sprites();    // without it the red stars can't be drawn, so nobody shows more than 5
     const get = (map, key) => Number(window[team.read](map, key)) || 0;
     const canReach = (map) => on('badges') && !!lists[get(map, 'position')];
     const total = (map, before) => RATINGS.reduce((sum, key) => sum + get(map, before + key), 0);
-    const above = (sum) => (sum >= SIX_STARS ? 12 : sum >= HALF_STAR ? 11 : 10);
+    const idOf = (map) => ['randnum', 'position', 'skin'].map((key) => get(map, key)).join('|');   // his number for life, as for badges
+    const spotter = mod.spotter;
+    const raisedTo = (base) => base.map((n) => Math.min(TOP_RATING, n + LIMIT_UP));
+    // What he needs for 5.5 and for 6 stars.
+    const goalOf = (map) => {
+      const base = spotter.base[idOf(map)], sum = (list) => list.reduce((a, b) => a + b, 0);
+      if (!base) return [HALF_STAR, SIX_STARS];
+      const six = sum(raisedTo(base));
+      return [Math.max(Math.ceil((FIVE_FROM[get(map, 'position')] + six) / 2), sum(base) + 1), six];
+    };
+    const above = (map, sum) => { const [half, six] = goalOf(map); return sum >= six ? 12 : sum >= half ? 11 : 10; };
     // The game's own star counts, in half stars, going on to 11 and 12.
     const wrap = (name, before) => {
       const stars = window[name];
@@ -26,14 +60,13 @@
         if (n < 10) return n;                                      // the game has no picture past 10
         return hooks.safe(() => {
           if (!S || !canReach(map)) return 10;
-          const now = above(total(map, ''));
-          return !before ? now : total(map, before) >= SIX_STARS ? 12 : now;       // potential is 5 or 6 stars, 5.5 only if he is that already
+          const now = above(map, total(map, ''));
+          return !before ? now : above(map, total(map, before)) === 12 ? 12 : now;       // potential is 5 or 6 stars, 5.5 only if he is that already
         }, 10);
       };
     };
     wrap(team.stars, '');
     wrap(hooks.potentialStars, 'max_');
-    const idOf = (map) => ['randnum', 'position', 'skin'].map((key) => get(map, key)).join('|');   // his number for life, as for badges
     const reaches = (map) => !!lists[get(map, 'position')];                // with BADGES on or off, so switching it off loses nothing
     const LIMITS = [...RATINGS, ...RATINGS.map((key) => `max_${key}`)];
 
@@ -92,13 +125,25 @@
     };
     const me = {}, starsOf = (map) => window[team.stars](me, me, map), potentialOf = (map) => window[hooks.potentialStars](me, me, map);
 
-    // 6 star potential: every rating can go to 12.
-    const room = (map) => RATINGS.filter((key) => get(map, `max_${key}`) < TOP_RATING);
-    const raise = (map) => { for (const key of room(map)) window[hooks.set](map, `max_${key}`, TOP_RATING); };
+    // His limits: never below a rating he already has.
+    const limitTo = (map, limits) => RATINGS.forEach((key, i) => window[hooks.set](map, `max_${key}`, Math.max(limits[i], get(map, key))));
+    // The mod used to raise every limit to 12 and forget the old ones. They are still in the copy of the career from before that.
+    function oldLimits(id) {
+      for (const name of Object.keys(localStorage)) {
+        if (!name.startsWith('brb.backup.')) continue;
+        for (const [, words] of localStorage.getItem(name).matchAll(/^roster_\d+\s*=\s*"?([^"\r\n]+)/gm)) {
+          const his = readRecord(words);
+          if (!his || ['randnum', 'position', 'skin'].map((key) => Number(his[key]) || 0).join('|') !== id) continue;
+          const limits = RATINGS.map((key) => Number(his[`max_${key}`]));
+          if (limits.every((n) => Number.isInteger(n) && n >= 1 && n <= 10) && limits.reduce((a, b) => a + b, 0) >= FIVE_FROM[his.position]) return limits;
+        }
+      }
+      return null;
+    }
     // While a talent spotter coaches the offense, 5 star potential is 6. It is lent: when he goes so does the room above,
     // but a rating keeps what it has, and a player who made it to 6 stars stays there. The game's own half star for
     // players below 5 comes first, and whoever got that from this coach needs another one to go past 5.
-    const SPOTTER = 2, spotter = mod.spotter;
+    const SPOTTER = 2;
     const coachId = (coach) => ['fname', 'lname', 'randnum'].map((key) => window[team.read](coach, key)).join('|');
     function spotterOnStaff() {
       const list = hooks.game()[N.stafflist];
@@ -117,15 +162,22 @@
       for (const map of hooks.team()) {
         if (!canReach(map)) continue;
         const id = idOf(map), potential = potentialOf(map);
-        if (coach && potential >= 10 && room(map).length && !done.includes(id)) {
+        if (spotter.lent[id] === true && !spotter.base[id]) {       // from when every limit went to 12
+          const limits = starsOf(map) < 12 && oldLimits(id);
+          if (limits) { spotter.base[id] = limits; limitTo(map, raisedTo(limits)); } else spotter.lent[id] = 'kept';
+          changed = true;
+        }
+        const limits = RATINGS.map((key) => get(map, `max_${key}`)), base = spotter.base[id] || limits.map((n) => Math.min(10, n));
+        if (coach && potential >= 10 && spotter.lent[id] !== 'kept' && !done.includes(id) && (spotter.base[id] || starsOf(map) < 12) && raisedTo(base).some((n, i) => limits[i] < n)) {
           if (!mod.backUp(true)) return;
-          raise(map);
+          spotter.base[id] = base;
+          limitTo(map, raisedTo(base));
           spotter.lent[id] = changed = true;
         } else if (spotter.lent[id] && starsOf(map) >= 12) {            // he earned it
           delete spotter.lent[id];
           changed = true;
         } else if (spotter.lent[id] && !coach) {
-          for (const key of RATINGS) if (get(map, `max_${key}`) > 10) window[hooks.set](map, `max_${key}`, Math.max(10, get(map, key)));
+          limitTo(map, base);
           delete spotter.lent[id];
           changed = true;
         }
@@ -148,6 +200,22 @@
       const need = get(map, 'xp_level') * 100 / GAMES_PER_LEVEL;
       window[hooks.set](map, 'xp_gain', Math.round(get(map, 'xp_gain') + need * clamp(gained / 30, 0.5, 1.5)));
     }
+
+    // On his page, how far each rating is and how far it can go, over the end of its bar. Past 10 is yellow.
+    const write = hooks.text && window[hooks.text], colour = hooks.setColour && window[hooks.setColour];
+    if (!write || !colour || !hooks.measures) console.warn('[brb] rating bars not found: they show no numbers');
+    else window[hooks.text] = function (self, other, x, y) {
+      const result = write.apply(this, arguments);
+      const map = self && self[N.potential] > 0 && x === self.x && y === self.y - 8 ? hooks.safe(() => { const his = hooks.game()[N.player_profile]; return canReach(his) && hooks.team().includes(his) ? his : 0; }, 0) : 0;
+      if (map) hooks.safe(() => {
+        const width = (words) => Math.max(0, ...hooks.measures.map((k) => Number(window[k](null, null, words)) || 0));
+        const top = String(Math.round(self[N.potential] / 10)), now = `${Math.round(self[N.percent] / 10)}/`, right = self.x + self[N.sprite_width] - 19 - width(top);      // the game's (i) is at the end
+        write.call(this, self, other, right - width(now), y, now);
+        if (Number(top) > 10) colour(0x3ce6ff);
+        try { write.call(this, self, other, right, y, top); } finally { colour(0xffffff); }
+      });
+      return result;
+    };
 
     // The stars past 5 are red, wherever the game shows a rating, and so is the part of a rating past 10 on his page.
     if (S) {
@@ -174,5 +242,5 @@
         return draw.call(this, self, sprite, frame - 10, left + (five.x + Math.round(step * 5) - one.x) * sx, y, sx, sy, angle, STAR_RED, alpha);
       };
     }
-    return { limit: (map) => (canReach(map) ? TOP_RATING : 10), stars: starsOf, potential: potentialOf, raise, grow };
+    return { limit: (map) => (canReach(map) ? TOP_RATING : 10), stars: starsOf, potential: potentialOf, grow };
   }

@@ -12,8 +12,8 @@
     ['myPlays', 'MY PLAYS', 'DRAW UP TO 3 PLAYS OF YOUR OWN IN THE PLAYBOOK AND CALL EACH ONE ONCE PER GAME, BEFORE THE SNAP. PLAY 1 NEEDS A 4 STAR OFFENSIVE COORDINATOR, PLAY 2 A 4 STAR QB, PLAY 3 BOTH AT 5 STARS.'],
     ['legend', 'LEGEND', 'ADDS A LEVEL PAST EXTREME. TURN THIS ON, THEN PICK LEGEND ON THE DIFFICULTY BUTTON. A FASTER, TIGHTER DEFENSE THAT LEARNS: IT DOUBLES YOUR FAVORITE TARGET, JUMPS THE RUN IF YOU RUN A LOT AND CHASES A QB WHO LEAVES THE POCKET.'],
     ['weather', 'WEATHER', 'ACCURATE WEATHER BY CITY AND SEASON, AND IT MATTERS. RAIN: SHORTER, WILDER THROWS, A FEW DROPS, MISSED TACKLES AND DROPPED INTERCEPTIONS. SNOW: BOTH TEAMS SLOW DOWN AND TIRE, AND THE SAME AS RAIN BUT LESS. WIND PUSHES THROWS THE WAY THE ARROW POINTS. HURTS THE OTHER OFFENSE TOO. STARTS NEXT GAME.'],
-    ['badges', 'BADGES', 'A 5 STAR PLAYER ON OFFENSE, OR A KICKER, WEARS 1 OF 3 BADGES, AND 2 AT 6 STARS. CHANGE THEM ANY TIME ON HIS PAGE. WITH A TALENT SPOTTER ON OFFENSE, 5 STAR POTENTIAL BECOMES 6 WHILE HE IS YOUR COACH, WITH RATINGS UP TO 12. STAMINA PAST 10: HE GETS STRONGER EVERY QUARTER.'],
-    ['positions', 'POSITIONS', 'PLAY ONE BACK, TIGHT END OR RECEIVER AT ANOTHER OF THOSE SPOTS. PRESS SWITCH ON THE ROSTER BETWEEN GAMES. HE FILLS AN OPEN SPOT OR SWAPS WITH A STARTER, AND KEEPS HIS OWN RATINGS, SPEED, BADGES AND STATS.'],
+    ['badges', 'BADGES', 'A 5 STAR PLAYER ON OFFENSE, OR A KICKER, WEARS 1 OF 3 BADGES, AND 2 AT 6 STARS. CHANGE THEM ANY TIME ON HIS PAGE. WITH A TALENT SPOTTER ON OFFENSE, A 5 STAR POTENTIAL PLAYER CAN GO 2 PAST EVERY LIMIT. MAX THEM ALL FOR 6 STARS. STAMINA PAST 10: HE GETS STRONGER EVERY QUARTER.'],
+    ['positions', 'POSITIONS', 'PLAY ONE BACK, TIGHT END OR RECEIVER AT ANOTHER OF THOSE SPOTS. PRESS SWITCH ON THE ROSTER BETWEEN GAMES. A MAN FROM THE BENCH FILLS IN FOR ANYONE, A STARTER ONLY AT AN OPEN SPOT. HE KEEPS HIS OWN RATINGS, SPEED, BADGES AND STATS.'],
     ['bonus', 'BONUS', 'HARDER GAMES PAY MORE: DOUBLE ON EXTREME, TRIPLE ON LEGEND. CC IS THE COACHING CREDITS YOU EARN. FOR THE RETRO BOWL CREDITS, EVERY GAME OF THE SEASON HAS TO BE THAT HARD. XP IS WHAT YOUR PLAYERS AND COORDINATORS LEARN FROM A GAME. PICK ONE OR BOTH.'],
     ['awards', 'AWARDS', 'OPOY, DPOY AND ROTY NO LONGER NEED A DIVISION TITLE. MVP STILL DOES, UNLESS THE SEASON IS RIDICULOUS, LIKE 5000 YARDS AND 40 TOUCHDOWNS FOR A QB. ADDS PRO BOWL AND ALL PRO. A PLAYER NEEDS 13 GAMES. SEE THEM IN THE NEWS AND UNDER BY SEASON.'],
     ['nflOt', 'NFL OT', 'OVERTIME BY THE NFL RULES. CALL THE COIN TOSS. BOTH TEAMS GET THE BALL, EVEN AFTER A TOUCHDOWN. STILL TIED AFTER THAT, THE NEXT SCORE WINS. A SEASON GAME CAN END IN A TIE, A PLAYOFF GAME PLAYS ON.'],
@@ -88,10 +88,10 @@
     if (games === null) delete legends[id]; else legends[id] = games;
     try { localStorage.setItem(LEGEND_KEY, JSON.stringify(legends)); } catch (err) { console.warn('[brb] could not save the difficulty', err); }
   };
-  // The one player out of position, by career (src/field/45-out-of-position.js): his id, which of the five spots he has, and the id of the man he traded with, or ''.
+  // The one player out of position, by career (src/field/45-out-of-position.js): his id and which of the five spots he has. other: from when two could trade places, so not anymore.
   const LINEUP_KEY = 'brb.lineups';
   const lineups = readStored(LINEUP_KEY);
-  const isSwitch = (m) => !!m && typeof m.id === 'string' && typeof m.other === 'string' && [0, 1, 2, 3, 4].includes(m.at);
+  const isSwitch = (m) => !!m && typeof m.id === 'string' && !m.other && [0, 1, 2, 3, 4].includes(m.at);
   for (const id of Object.keys(lineups)) if (!isSwitch(lineups[id])) delete lineups[id];
   window.__brb.lineups = () => lineups;
   window.__brb.keepLineup = (id, move) => {          // move: null when everyone is back home
@@ -122,10 +122,12 @@
     try { localStorage.setItem(SEASONS_KEY, JSON.stringify(bySeason)); } catch (err) { console.warn('[brb] could not save the stats by season', err); }
   };
   // The talent spotter's work, by player: lent: 6 star potential that goes when he does. raised: who each coach took up to 5.
+  // base: his four limits from before, which say what 6 stars takes for him.
   const SPOTTER_KEY = 'brb.spotter';
-  const spotter = { lent: {}, raised: {}, ...readStored(SPOTTER_KEY) };
-  for (const part of ['lent', 'raised']) if (!spotter[part] || typeof spotter[part] !== 'object') spotter[part] = {};
+  const spotter = { lent: {}, raised: {}, base: {}, ...readStored(SPOTTER_KEY) };
+  for (const part of ['lent', 'raised', 'base']) if (!spotter[part] || typeof spotter[part] !== 'object') spotter[part] = {};
   for (const id of Object.keys(spotter.raised)) if (!Array.isArray(spotter.raised[id])) delete spotter.raised[id];
+  for (const [id, base] of Object.entries(spotter.base)) if (!Array.isArray(base) || base.length !== 4 || !base.every((n) => Number.isInteger(n) && n >= 1 && n <= 10)) delete spotter.base[id];
   window.__brb.spotter = spotter;
   window.__brb.keepSpotter = () => { try { localStorage.setItem(SPOTTER_KEY, JSON.stringify(spotter)); } catch (err) { console.warn('[brb] could not save the talent spotter', err); } };
   // A copy of every career file, made before cheats change one: brb.backup.<the game's name for it>.
@@ -170,7 +172,7 @@
       for (const k of Object.keys(window)) {
         let fn;
         try { fn = window[k]; } catch (e) { continue; }
-        if (typeof fn === 'function' && ([5, 10, 13].includes(fn.length))) fns.push([k, fn.length, Function.prototype.toString.call(fn)]);
+        if (typeof fn === 'function' && (fn.length === 10 || fn.length === 13)) fns.push([k, fn.length, Function.prototype.toString.call(fn)]);
       }
       // Ads and other scripts on the page can have a function that looks like one of these, so take the pair that fits.
       let draw, part, partSource, table, find;
@@ -198,7 +200,6 @@
       const frameOf = (id, n) => { const all = get(id)[frames]; return all[((Math.floor(n) % all.length) + all.length) % all.length]; };
       sprites = {
         draw,                                        // name of (self, sprite, frame, x, y, xscale, yscale, angle, colour, alpha)
-        plain: (fns.find(([, n, s]) => n === 5 && s.includes(`${table}.${find}(`) && /~~\w+\.\w+/.test(s)) || [])[0],      // name of (self, sprite, frame, x, y)
         pixels(id, n) {                              // one frame's pixels, and where they sit in the sprite
           const f = frameOf(id, n), art = f[image];
           if (!sheets.has(art)) {
@@ -1970,7 +1971,8 @@
   const shorten = (words, wide) => { let out = words; while (out.length > 1 && measure(out, 1) > wide) out = out.slice(0, -1); return out; };
   const starsText = (who) => `${who.stars} STAR${who.stars === 1 ? '' : 'S'}`;
   // What tapping a spot does for the man who was tapped first. Empty where he can't go.
-  const actionAt = (man, spot) => (!man || man.home === spot.label ? '' : !spot.who ? 'PLAY HERE' : man.now ? 'SWAP' : 'REPLACE');
+  const actionAt = (man, spot) => (!man || man.home === spot.label ? '' : !spot.who ? 'PLAY HERE' : man.now ? '' : 'REPLACE');
+  const canSit = (who, man) => !!who && (!man || who === man);        // BENCH shows until he is about to go somewhere
   function drawSpots() {
     const g = spotPage.getContext('2d'), all = spotsOf();
     if (!all) { spotsUp = false; return; }
@@ -1990,6 +1992,7 @@
       text(g, who ? shorten(who.name, w - 16) : 'OPEN', middle, y + 58, 0.5, 1, who ? WHITE : FACT);
       if (who) text(g, starsText(who), middle, y + 84, 0.5, 1, FACT);
       if (action) button(g, actOf(at), RED, action);
+      else if (canSit(who, man)) button(g, actOf(at), BLUE, 'BENCH');
     });
     text(g, 'BENCH', 26, 297, 0, 1, FACT);
     if (!bench.length) text(g, 'NOBODY', 120, 297, 0, 1, FACT);
@@ -2000,7 +2003,7 @@
       text(g, shorten(`${one.home}  ${one.out || starsText(one)}`, w - 8), x + w / 2, y + 32, 0.5, 1, FACT);
       if (one.out === 'BENCHED') button(g, [x + 8, y + 52, w - 16, 38], RED, w > 130 ? 'UNBENCH' : 'PLAY');
     });
-    text(g, out ? 'UNDO THIS SWITCH TO MAKE ANOTHER.' : 'ONE SWITCH AT A TIME.', 480, 436, 0.5);
+    text(g, out ? 'UNDO THIS SWITCH TO MAKE ANOTHER.' : man && man.now ? 'HE STARTS ALREADY, SO HE CAN ONLY FILL AN OPEN SPOT.' : 'ONE SWITCH AT A TIME.', 480, 436, 0.5);
     button(g, BACK, RED, '<');
     if (out) button(g, UNDO, RED, 'UNDO SWITCH');
     else if (man) button(g, UNDO, BLUE, 'CANCEL');
@@ -2016,13 +2019,15 @@
       return;
     }
     const bench = all.men.filter((one) => !one.now), at = all.spots.findIndex((_, i) => hit(spotAt(i))), man = all.men.find((one) => one.id === moving);
+    const starter = at >= 0 ? all.men.find((one) => one.id === all.spots[at].id) : null;
     const sitting = bench.find((one, i) => one.out === 'BENCHED' && hit(benchAt(i, bench.length)));
-    if (sitting) changed = window.__brb.positions.unbench(sitting.id) || changed;
+    if (sitting) changed = window.__brb.positions.bench(sitting.id, false) || changed;
+    else if (at >= 0 && canSit(starter, man) && hit(actOf(spotAt(at)))) { changed = window.__brb.positions.bench(starter.id, true) || changed; moving = null; }
     else if (all.moved !== null) { if (hit(UNDO)) { window.__brb.positions.reset(); changed = true; } }
     else if (hit(UNDO)) moving = null;
     else if (at >= 0 && actionAt(man, all.spots[at])) { changed = window.__brb.positions.put(moving, at) || changed; moving = null; }
     else {
-      const tapped = at >= 0 ? all.men.find((one) => one.id === all.spots[at].id) : bench.find((_, i) => hit(benchAt(i, bench.length)));
+      const tapped = at >= 0 ? starter : bench.find((_, i) => hit(benchAt(i, bench.length)));
       if (tapped && tapped.fit) moving = tapped === man ? null : tapped.id;        // a second tap lets go of him
     }
     drawSpots();

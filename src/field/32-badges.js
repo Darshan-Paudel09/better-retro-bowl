@@ -60,14 +60,13 @@
         // The stars are the last thing on a card, so by then the picture is there.
         if (self && self[N.pmap] > 0 && frame >= 10 && on('badges') && self[N.sprite_width] === 64 && self[N.sprite_height] === 80 && x > self.x && y > self.y + 40) {
           hooks.safe(() => picksOf(self[N.pmap]).forEach((id, i) => {
-            const [left, top] = CORNERS[i], tight = i === 0 && mod.positions && mod.positions.switched && mod.positions.switched(self[N.pmap]);
-            if (tight) icon(self, id, self.x + left + 2, self.y + 17, 0.5);           // between his two positions and his medals
-            else icon(self, id, self.x + left, self.y + top);
+            const [left, top] = CORNERS[i];
+            icon(self, id, self.x + left, self.y + top);
           }));
         }
         return result;
       };
-      const icon = (self, id, x, y, size = ICON) => { for (const [px, py, n, colour] of mod.badgeArt(id)) S.fill(self, x + px * size, y + py * size, n * size, size, colour, 1); };
+      const icon = (self, id, x, y) => { for (const [px, py, n, colour] of mod.badgeArt(id)) S.fill(self, x + px * ICON, y + py * ICON, n * ICON, ICON, colour, 1); };
       // In a match, next to the name of the man with the ball, in the corner of the screen.
       const write = hooks.text && window[hooks.text];
       const width = (words) => Math.max(0, ...(hooks.measures || []).map((k) => Number(window[k](null, null, words)) || 0));

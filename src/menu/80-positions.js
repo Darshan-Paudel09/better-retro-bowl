@@ -11,7 +11,8 @@
   const shorten = (words, wide) => { let out = words; while (out.length > 1 && measure(out, 1) > wide) out = out.slice(0, -1); return out; };
   const starsText = (who) => `${who.stars} STAR${who.stars === 1 ? '' : 'S'}`;
   // What tapping a spot does for the man who was tapped first. Empty where he can't go.
-  const actionAt = (man, spot) => (!man || man.home === spot.label ? '' : !spot.who ? 'PLAY HERE' : man.now ? 'SWAP' : 'REPLACE');
+  const actionAt = (man, spot) => (!man || man.home === spot.label ? '' : !spot.who ? 'PLAY HERE' : man.now ? '' : 'REPLACE');
+  const canSit = (who, man) => !!who && (!man || who === man);        // BENCH shows until he is about to go somewhere
   function drawSpots() {
     const g = spotPage.getContext('2d'), all = spotsOf();
     if (!all) { spotsUp = false; return; }
@@ -31,6 +32,7 @@
       text(g, who ? shorten(who.name, w - 16) : 'OPEN', middle, y + 58, 0.5, 1, who ? WHITE : FACT);
       if (who) text(g, starsText(who), middle, y + 84, 0.5, 1, FACT);
       if (action) button(g, actOf(at), RED, action);
+      else if (canSit(who, man)) button(g, actOf(at), BLUE, 'BENCH');
     });
     text(g, 'BENCH', 26, 297, 0, 1, FACT);
     if (!bench.length) text(g, 'NOBODY', 120, 297, 0, 1, FACT);
@@ -41,7 +43,7 @@
       text(g, shorten(`${one.home}  ${one.out || starsText(one)}`, w - 8), x + w / 2, y + 32, 0.5, 1, FACT);
       if (one.out === 'BENCHED') button(g, [x + 8, y + 52, w - 16, 38], RED, w > 130 ? 'UNBENCH' : 'PLAY');
     });
-    text(g, out ? 'UNDO THIS SWITCH TO MAKE ANOTHER.' : 'ONE SWITCH AT A TIME.', 480, 436, 0.5);
+    text(g, out ? 'UNDO THIS SWITCH TO MAKE ANOTHER.' : man && man.now ? 'HE STARTS ALREADY, SO HE CAN ONLY FILL AN OPEN SPOT.' : 'ONE SWITCH AT A TIME.', 480, 436, 0.5);
     button(g, BACK, RED, '<');
     if (out) button(g, UNDO, RED, 'UNDO SWITCH');
     else if (man) button(g, UNDO, BLUE, 'CANCEL');
@@ -57,13 +59,15 @@
       return;
     }
     const bench = all.men.filter((one) => !one.now), at = all.spots.findIndex((_, i) => hit(spotAt(i))), man = all.men.find((one) => one.id === moving);
+    const starter = at >= 0 ? all.men.find((one) => one.id === all.spots[at].id) : null;
     const sitting = bench.find((one, i) => one.out === 'BENCHED' && hit(benchAt(i, bench.length)));
-    if (sitting) changed = window.__brb.positions.unbench(sitting.id) || changed;
+    if (sitting) changed = window.__brb.positions.bench(sitting.id, false) || changed;
+    else if (at >= 0 && canSit(starter, man) && hit(actOf(spotAt(at)))) { changed = window.__brb.positions.bench(starter.id, true) || changed; moving = null; }
     else if (all.moved !== null) { if (hit(UNDO)) { window.__brb.positions.reset(); changed = true; } }
     else if (hit(UNDO)) moving = null;
     else if (at >= 0 && actionAt(man, all.spots[at])) { changed = window.__brb.positions.put(moving, at) || changed; moving = null; }
     else {
-      const tapped = at >= 0 ? all.men.find((one) => one.id === all.spots[at].id) : bench.find((_, i) => hit(benchAt(i, bench.length)));
+      const tapped = at >= 0 ? starter : bench.find((_, i) => hit(benchAt(i, bench.length)));
       if (tapped && tapped.fit) moving = tapped === man ? null : tapped.id;        // a second tap lets go of him
     }
     drawSpots();

@@ -30,7 +30,7 @@ Don't edit `menu.js`, `qb.js`, `field.js` or anything in `dist/`: the build over
 | `src/field/33-cheats.js` | Cheats: credits, attributes, injuries, and the team as a file (export and import) |
 | `src/menu/85-crash-note.js` | A box with the error if the game itself stops |
 | `src/menu/71-cheats.js` | The cheat screens |
-| `src/field/31-six-stars.js` | The 6th star: ratings to 12, saving them, and losing them after 30 |
+| `src/field/31-six-stars.js` | The 6th star: limits 2 higher with a talent spotter, saving them, and losing them after 30 |
 | `src/field/32-badges.js` | Badges: the list and what each one does |
 | `src/menu/55-badge-art.js` | A picture for each badge, one letter per pixel |
 | `src/field/34-catch-poses.js` | The one-handed catch and the MOSS leap |

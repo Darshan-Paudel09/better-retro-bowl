@@ -1,5 +1,5 @@
-  // POSITIONS: a back, tight end or receiver can start at one of the other two positions. One switch at a time: he
-  // fills an open spot, or trades places with a starter. The mod keeps it per career, in its own storage, and answers when the
+  // POSITIONS: a back, tight end or receiver can start at one of the other two positions. One at a time: he fills
+  // in for a starter, who sits, or takes an open spot. The mod keeps it per career, in its own storage, and answers when the
   // game asks for its starters. The screen is src/menu/80-positions.js.
   // He stays the player he is: his own position's speed, strength and badges, at a new spot on the field.
   const LINEUP = [['RB', 2, 0], ['TE', 3, 0], ['TE', 3, 1], ['WR', 4, 0], ['WR', 4, 1]];      // name, position, and best or second best there
@@ -34,9 +34,8 @@
       const at = (job) => men.filter((map) => homeOf(map) === job).sort((a, b) => best.get(b) - best.get(a) || (idOf(a) < idOf(b) ? -1 : 1));
       const own = LINEUP.map(([, job, nth]) => at(job)[nth] || null), man = move && men.find((map) => idOf(map) === move.id);
       if (!man) return { start: own, own, moved: null };
-      const start = own.map(() => null), other = men.find((map) => idOf(map) === move.other), from = own.indexOf(man);
+      const start = own.map(() => null);
       start[move.at] = man;
-      if (from >= 0 && other) start[from] = other;
       start.forEach((there, i) => { if (!there) start[i] = at(LINEUP[i][1]).find((map) => !start.includes(map)) || null; });
       return { start, own, moved: man };
     }
@@ -109,22 +108,25 @@
           };
         } catch (e) { return null; }
       },
-      // Puts a man at a spot of another position, in place of any switch before. Whoever had the spot takes his old one, or sits if he had none.
+      // Puts a man at a spot of another position, in place of any switch before. Whoever had the spot sits.
+      // Only one man is ever out of position, so a starter can't trade places: he can only fill an open spot.
       put(map, i) {
         const spot = LINEUP[i];
         if (!movable().includes(map) || !fit(map) || !spot || homeOf(map) === spot[1]) return false;
-        const { own } = lineup(null), other = own[i];
-        for (const man of [map, other]) if (man !== null && !(Number(field(man, 'randnum')) >= 0)) window[hooks.set](man, 'randnum', Math.floor(Math.random() * 1000));    // the game gives it to him on his first play
-        keep({ id: idOf(map), at: i, other: other !== null && own.includes(map) ? idOf(other) : '' });
+        const { own } = lineup(null);
+        if (own[i] !== null && own.includes(map)) return false;
+        if (!(Number(field(map, 'randnum')) >= 0)) window[hooks.set](map, 'randnum', Math.floor(Math.random() * 1000));    // the game gives it to him on his first play
+        keep({ id: idOf(map), at: i });
         return true;
       },
       reset: () => keep(null),
-      // Off the bench, by the game's own rule: a tired player (condition under 40) loses 15 morale for it.
-      unbench(map) {
-        if (!movable().includes(map) || !Number(field(map, 'resting'))) return false;
-        if (Number(field(map, 'condition')) < 40) window[hooks.set](map, 'attitude', clamp(Number(field(map, 'attitude')) - 15, 1, 100));
-        window[hooks.set](map, 'resting', false);
-        hooks.safe(retag);
+      // To the bench or off it, like BENCH on his page: a tired player (condition under 40) gains or loses 15 morale for it.
+      bench(map, sit) {
+        if (!movable().includes(map) || !!Number(field(map, 'resting')) === sit) return false;
+        if (Number(field(map, 'condition')) < 40) window[hooks.set](map, 'attitude', clamp(Number(field(map, 'attitude')) + (sit ? 15 : -15), 1, 100));
+        window[hooks.set](map, 'resting', sit);
+        const move = saved();
+        if (sit && move && move.id === idOf(map)) keep(null); else hooks.safe(retag);
         return true;
       },
       // The roster sorts its cards and grays out who sits only when it opens, so open it again.
@@ -135,7 +137,7 @@
       },
     };
 
-    // On the player cards of whoever is switched, in yellow: the position he plays now, and his own small in brackets under it.
+    // On the player cards of whoever is switched, in yellow: the position he plays now, and his own small in brackets over his head.
     if (!hooks.sameRoom) console.warn('[brb] roster page not found: a switch shows the next time you open it');
     const S = mod.sprites && mod.sprites(), write = hooks.text && window[hooks.text], colour = hooks.setColour && window[hooks.setColour];
     if (!write || !colour) { console.warn('[brb] player cards not found: they only show his own position'); return; }
@@ -144,24 +146,21 @@
       const i = lineup().start.indexOf(map);
       return i >= 0 && LINEUP[i][1] !== homeOf(map) ? LINEUP[i][0] : '';
     };
-    mod.positions.switched = (map) => playsNow(map) !== '';        // his badge makes room on the card
     window[hooks.text] = function (self, other, x, y, words) {
       const card = self && self[N.pmap] > 0 && self[N.sprite_width] === 64 && self[N.sprite_height] === 80 && y - self.y < 20 && words === POSITIONS[homeOf(self[N.pmap])];
       const now = card && hooks.safe(() => playsNow(self[N.pmap]), '');
       if (!now) return write.apply(this, arguments);
-      let left = x;
-      if (S) for (const letter of `(${words})`) {
-        TINY[letter].forEach((row, down) => [...row].forEach((dot, across) => { if (dot === '1') S.fill(self, left + across, y + 5 + down, 1, 1, SWITCHED, 1); }));
-        left += TINY[letter][0].length + 1;
+      const letters = [...`(${words})`];
+      const wide = letters.reduce((sum, letter) => sum + TINY[letter][0].length + 1, -1);
+      let left = Math.round(self.x + 33 - wide / 2);
+      if (S) {
+        S.fill(self, left - 2, y - 8, wide + 4, 7, 0, 1);           // a dark tab on the edge of the card, clear of his hair
+        for (const letter of letters) {
+          TINY[letter].forEach((row, down) => [...row].forEach((dot, across) => { if (dot === '1') S.fill(self, left + across, y - 7 + down, 1, 1, SWITCHED, 1); }));
+          left += TINY[letter][0].length + 1;
+        }
       }
       colour(SWITCHED);
       try { return write.call(this, self, other, x, y, now); } finally { colour(0xffffff); }
-    };
-    // The rookie sign, or the year in college, sits right there: a little lower on his card.
-    const plain = S && S.plain && window[S.plain];
-    if (!plain) { console.warn('[brb] rookie sign not found: it covers the position of a switched player'); return; }
-    window[S.plain] = function (self, sprite, frame, x, y) {
-      const sign = self && self[N.pmap] > 0 && self[N.sprite_width] === 64 && self[N.sprite_height] === 80 && x - self.x >= 10 && x - self.x <= 12 && y - self.y >= 17 && y - self.y <= 19;
-      return plain.call(this, self, sprite, frame, x, sign && hooks.safe(() => playsNow(self[N.pmap]), '') ? y + 5 : y);
     };
   }
