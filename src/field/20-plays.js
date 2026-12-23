@@ -518,8 +518,8 @@
     }
 
 
-    // On LEGEND, the speed of the fastest defender of these positions. 0 on the game's own levels.
-    const legendBacks = (...positions) => (legend.active() ? Math.max(0, ...[...defenders].filter((d) => positions.includes(Number(d[N.position]))).map((d) => d[N.my_accel])) : 0);
+    // The speed of the fastest defender of these positions.
+    const fastestOf = (...positions) => Math.max(0, ...[...defenders].filter((d) => positions.includes(Number(d[N.position]))).map((d) => d[N.my_accel]));
 
     // The game only keeps a defender from wrestling a receiver while his route lasts. After that, whoever touches him locks up
     // with him and knocks him down. On a pass, nobody holds a receiver past 5 yards, and before that it is only a bump.
@@ -549,7 +549,7 @@
       hooks.safe(() => legend.receiver(self));
       runDeep(self);
       hooks.safe(() => getOpen(self));
-      if (self.brbBadges) badges.tick(self, field().depthOf(self), runner(), field().depthOf, legendBacks);
+      if (self.brbBadges) badges.tick(self, field().depthOf(self), runner(), field().depthOf, fastestOf, legend.active());
       if (self[N.position] === POS_RB && !runner()) notePath(self);
       const inLine = self[N.position] === POS_BLOCKER && SLOTS[self[N.inum]] && !isWide(self);
       if (on('runBlock') && canStalk(self) && (!inLine || runner())) {

@@ -5,8 +5,8 @@
   const BADGES = {                      // by position: id, name, what it says
     1: [['run', 'ON THE RUN', 'FULL POWER THROWS ON THE MOVE AND QUICKER LEGS'], ['dime', 'DIME', 'SEE WHERE THE BALL LANDS. WEATHER DOES NOT MOVE HIS PASSES'], ['escape', 'ESCAPE ARTIST', 'SHAKES OFF ABOUT 1 IN 3 SACKS']],
     2: [['truck', 'TRUCK', 'BREAKS ONE EXTRA TACKLE, WHEN HE WOULD HAVE GONE DOWN. IT SLOWS HIM FOR A MOMENT'], ['burst', 'BURST', 'EXTRA SPEED CARRYING A HANDOFF, UNTIL 10 YARDS PAST THE LINE'], ['grip', 'BALL SECURITY', 'NEVER FUMBLES OR DROPS A PASS, EVEN IN RAIN OR SNOW']],
-    3: [['deep', 'DEEP THREAT', '10% FASTER PAST 10 YARDS, AND STAYS FAST WITH THE BALL. ON LEGEND HE ALSO PULLS AWAY DEEP'], ['wreck', 'WRECKING BALL', 'ONCE A PLAY, FLATTENS A DEFENDER IN THE FIRST 10 YARDS OF HIS ROUTE'], ['truck', 'TRUCK', 'BREAKS TWO EXTRA TACKLES, WHEN HE WOULD HAVE GONE DOWN. EACH SLOWS HIM FOR A MOMENT']],
-    4: [['onehand', 'ONE HAND', 'CATCHES FROM FARTHER AWAY, EVEN OVER HIS HEAD, AND THOSE ARE HARDER TO BREAK UP'], ['deep', 'DEEP THREAT', '10% FASTER PAST 10 YARDS, AND SETTLES UNDER DEEP BALLS. ON LEGEND HE ALSO PULLS AWAY DEEP'], ['moss', 'MOSS', 'WINS MORE 50/50 BALLS AND BREAKS UP PICKS. NEEDS A GOOD THROW: NO HELP ON LOW BALLS OR DIVES']],
+    3: [['deep', 'DEEP THREAT', '10% FASTER PAST 10 YARDS, AND STAYS FAST WITH THE BALL. PULLS AWAY DEEP, MOST ON LEGEND'], ['wreck', 'WRECKING BALL', 'ONCE A PLAY, FLATTENS A DEFENDER IN THE FIRST 10 YARDS OF HIS ROUTE'], ['truck', 'TRUCK', 'BREAKS TWO EXTRA TACKLES, WHEN HE WOULD HAVE GONE DOWN. EACH SLOWS HIM FOR A MOMENT']],
+    4: [['onehand', 'ONE HAND', 'CATCHES FROM FARTHER AWAY, EVEN OVER HIS HEAD, AND THOSE ARE HARDER TO BREAK UP'], ['deep', 'DEEP THREAT', '10% FASTER PAST 10 YARDS, AND SETTLES UNDER DEEP BALLS. PULLS AWAY DEEP, MOST ON LEGEND'], ['moss', 'MOSS', 'WINS MORE 50/50 BALLS AND BREAKS UP PICKS. NEEDS A GOOD THROW: NO HELP ON LOW BALLS OR DIVES']],
     5: [['wall', 'BRICK WALL', 'HOLDS HIS PASS BLOCKS MUCH LONGER'], ['grader', 'ROAD GRADER', 'A STRONGER AND QUICKER BLOCKER, BEST ON RUNS'], ['pancake', 'PANCAKE', 'FLATTENS HIS MAN ON 1 IN 4 RUNS']],
     10: [['bigleg', 'BIG LEG', 'HIS LONGEST KICK IS ABOUT 10 YARDS LONGER'], ['onside', 'ONSIDE KING', 'ONSIDE KICKS WORK ABOUT HALF THE TIME'], ['ice', 'ICE', 'WIND DOES NOT MOVE HIS KICKS']],
   };
@@ -18,7 +18,7 @@
   const SECOND_WIND = 0.01, SECOND_WIND_LEG = 0.005;   // per point above 10 and quarter played. 12 stamina in the 4th: 6% faster, a kicker's leg 3%
   const DEEP_FROM = 200;      // px past the line where DEEP THREAT starts
   const DEEP_SPEED = 1.1;               // next to his own
-  const DEEP_EDGE = 1.05, DEEP_EDGE_FROM = 300;   // on LEGEND, 15 yards deep: at least this much of their fastest man's speed
+  const DEEP_EDGE = 1.05, DEEP_EDGE_LEGEND = 1.08, DEEP_EDGE_FROM = 300;   // 15 yards deep: at least this much of their fastest man's speed
   const DEEP_SLOWER = 0.015;            // less of it for each point of speed below 10, like the game's own ratings
   const DEEP_SETTLE = 25, DEEP_BRAKE = 0.7;       // px before the spot a deep ball comes down where he slows, and how fast
   const DEEP_AFTER = 1;                // his top speed once the ball is up, next to when it was thrown: any faster and he outruns every pass
@@ -265,7 +265,7 @@
       icy: () => !!kicker && has(kicker, 'ice'),
       steady: () => !!thrower && has(thrower, 'dime'),                         // wind leaves his passes alone
       // Every tick, for each player on offense.
-      tick(p, depth, runner, depthOf, legendBacks) {
+      tick(p, depth, runner, depthOf, fastestOf, onLegend) {
         if (!p.brbBadges) return;
         const play = p.brbPlay;
         if (play.slowed < 1) slow(p, Math.min(1, play.slowed + TRUCK_BACK));
@@ -287,7 +287,7 @@
           }
           if (!play.edge && depth < -DEEP_EDGE_FROM) {
             play.edge = true;
-            play.deep = Math.max(play.deep, legendBacks(...(play.te ? [7] : [8, 9])) * (DEEP_EDGE - DEEP_SLOWER * Math.max(0, 10 - (Number(field(p[N.pmap], 'speed')) || 0))));
+            play.deep = Math.max(play.deep, fastestOf(...(play.te ? [7] : [8, 9])) * ((onLegend ? DEEP_EDGE_LEGEND : DEEP_EDGE) - DEEP_SLOWER * Math.max(0, 10 - (Number(field(p[N.pmap], 'speed')) || 0))));
           }
           p[N.my_accel] = play.deep / clamp(p[N.jforce], 1, 1.3);             // some routes already push him harder
         }
