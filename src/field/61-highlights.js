@@ -35,6 +35,7 @@
     };
     mod.replayWaits = replay.waiting;
     mod.endReplay = replay.finish;
-    mod.rewindReplay = () => { world[N.replay_frame] = 0; };
+    mod.replayAt = () => Number(world[N.replay_frame]);
+    mod.seekReplay = (frame) => { world[N.replay_frame] = frame; };
     mod.replayShare = () => world[N.replay_frame] / replay.length();
   }

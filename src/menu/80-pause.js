@@ -105,7 +105,7 @@
   function setPaused(on) {
     if (on) { gateFrames(); drawPause(); }
     paused = on;
-    if (film) film.recorder[on ? 'pause' : 'resume']();
+    if (film && on && film.recorder.state === 'recording') film.recorder.pause();      // followFilm starts it again
     if (!on) held.splice(0).forEach(nextFrame);
     update();                                        // the game's frames stand still, so nothing else would show it at once
   }

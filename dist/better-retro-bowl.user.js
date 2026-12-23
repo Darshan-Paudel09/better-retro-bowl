@@ -1335,11 +1335,12 @@
     else if (toss.step === 'lost' && hit(MIDDLE)) endToss(toss.youKick);
   });
   // Season highlights. Every replay is filmed off the game's own canvas from its first frame, and thrown away unless you press
-  // FAVORITE, so saving only waits for the rest of the play. A highlight is a short video: it looks the same for good, plays without a match, and can be saved as a file.
+  // FAVORITE, so saving only waits for the rest of the play. Only the play at normal speed is filmed, once and in order: the film stops while
+  // you hold, rewind or speed up, and carries on where it stopped. A highlight is a short video: it looks the same for good, plays without a match, and can be saved as a file.
   // They live in the browser's database for this site. localStorage holds about 5 MB, and the career needs that.
   // Two tables with the same ids: clips (what the list shows) and videos, so the list never loads a video.
   const FILM_TYPES = ['video/mp4;codecs=avc1.42E033', 'video/mp4', 'video/webm;codecs=vp8', 'video/webm'];
-  const FILM_LIMIT = 60000;                           // ms, if someone keeps rewinding
+  const STEP = 0.25;                                  // how far a replay moves in one frame of the game, at normal speed
   const filmType = window.MediaRecorder && window.indexedDB && HTMLCanvasElement.prototype.captureStream && FILM_TYPES.find((type) => MediaRecorder.isTypeSupported(type));
   let shelf = null;
   const openShelf = () => shelf || (shelf = new Promise((done, fail) => {
@@ -1381,7 +1382,8 @@
       const stream = document.querySelector('canvas').captureStream(30), parts = [];
       tracks = stream.getTracks();
       const recorder = new MediaRecorder(stream, { mimeType: filmType, videoBitsPerSecond: 4000000 });
-      const mine = { recorder, picture: '', wanted: null, share: 0, jumped: false, timer: setTimeout(endFilm, FILM_LIMIT) };      // wanted: what happened in it, once you press FAVORITE
+      const at = window.__brb.replayAt();
+      const mine = { recorder, picture: '', wanted: null, at, upTo: at };      // wanted: what happened in it, once you press FAVORITE. upTo: the replay is on film up to here
       recorder.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
       recorder.onerror = (e) => { console.warn('[brb] could not film the replay', e.error); if (film === mine) endFilm(); };
       recorder.onstop = () => {
@@ -1398,19 +1400,15 @@
   favorite.addEventListener('click', () => {
     if (saving() || keeping || performance.now() < favUntil) return;
     if (window.__brb.replayWaits()) { window.__brb.endReplay(); return; }
-    if (!film || film.jumped) {                       // you dragged it back or ahead: film it again, in one go
-      endFilm();
-      window.__brb.rewindReplay();
-      startFilm();
-    }
+    if (!film) { window.__brb.seekReplay(0); startFilm(); }
+    else if (film.at !== film.upTo) { window.__brb.seekReplay(film.upTo); film.at = film.upTo; }      // you moved it: go on from where the film stopped
     try { film.wanted = window.__brb.replayAbout(); } catch (e) { console.warn('[brb] could not save the replay', e); endFilm(); tell('NOT SAVED'); }
     drawFavorite();
   });
   function endFilm() {
     if (!film) return;
-    const { recorder, timer, wanted } = film;
+    const { recorder, wanted } = film;
     if (wanted && !film.picture) snap();
-    clearTimeout(timer);
     film = null;
     if (recorder.state !== 'inactive') { keeping = !!wanted; recorder.stop(); }
   }
@@ -1430,10 +1428,17 @@
     if (!up) { filmed = false; return; }
     if (!film && !filmed) startFilm();
     if (!film) return;
-    const share = window.__brb.replayShare();
-    if (share < film.share || share > film.share + 0.15) film.jumped = true;
-    film.share = share;
-    if (!film.picture && share > 0.8) try { snap(); } catch (e) { film.picture = ' '; }
+    let at = window.__brb.replayAt();
+    const step = at - film.at;
+    if (!step) return;
+    if (film.wanted && step < STEP) { at = film.at + STEP; window.__brb.seekReplay(at); }      // holding doesn't slow it down while it's saved
+    const next = !!film.wanted || (Math.abs(step - STEP) < 0.01 && at > film.upTo && at <= film.upTo + STEP + 0.01);
+    film.at = at;
+    const roll = next && !paused;                     // a last frame can still come after you pause
+    if (film.recorder.state === (roll ? 'paused' : 'recording')) film.recorder[roll ? 'resume' : 'pause']();
+    if (!next) return;
+    film.upTo = at;
+    if (!film.picture && window.__brb.replayShare() > 0.8) try { snap(); } catch (e) { film.picture = ' '; }
   }
   async function keepClip(clip, video) {
     try {
@@ -1678,7 +1683,7 @@
   function setPaused(on) {
     if (on) { gateFrames(); drawPause(); }
     paused = on;
-    if (film) film.recorder[on ? 'pause' : 'resume']();
+    if (film && on && film.recorder.state === 'recording') film.recorder.pause();      // followFilm starts it again
     if (!on) held.splice(0).forEach(nextFrame);
     update();                                        // the game's frames stand still, so nothing else would show it at once
   }
@@ -6063,7 +6068,7 @@
         setTimeout(() => {                                                   // not halfway through a frame
           const mod = window.__brb;
           if (playing()) {
-            if (mod && mod.filming && mod.filming()) { waiting = true; mod.replayOver(); }
+            if (saving()) { waiting = true; mod.replayOver(); }
             if (waiting) world[N.replay_frame] = 0; else finish();
           }
           ending = false;
@@ -6088,8 +6093,7 @@
     if (window.__brb) window.__brb.replayedBall = () => ballIs;
     if (window.__brb) window.__brb.replayedReach = (self) => reaches.get(self);
     window[end] = function () {                    // it sets up the next play, which should see a browser again
-      const mod = window.__brb;
-      if (mod && mod.filming && mod.filming()) return undefined;                 // no skipping while a highlight is saved
+      if (saving()) return undefined;                 // no skipping while a highlight is saved
       return over.apply(this, arguments);
     };
     if (window.__brb) installHighlights(N, inst, controllerId, {
@@ -6119,6 +6123,7 @@
     // On phones a tap skips the replay and a sideways drag rewinds or speeds it up. Browsers never send the game those
     // gestures, so pass them on. The game reads the drag in its own pixels, 480 across. The mod's buttons are canvases too.
     let press = null;
+    const saving = () => !!(window.__brb && window.__brb.filming && window.__brb.filming());      // it runs at normal speed then
     window.addEventListener('pointerdown', (e) => {
       press = playing() && e.target === document.querySelector('canvas') && e.isPrimary ? { x: e.clientX, y: e.clientY, at: performance.now(), dragged: false, wide: e.target.getBoundingClientRect().width } : null;
     }, true);
@@ -6126,7 +6131,7 @@
       if (!press || !e.isPrimary) return;
       const dx = (e.clientX - press.x) * 480 / press.wide;
       if (Math.abs(dx) > TAP_SLOP) press.dragged = true;
-      if (playing()) world[N.replay_drag_x] = dx;
+      if (playing()) world[N.replay_drag_x] = saving() ? 0 : dx;
     }, true);
     const release = (e) => {
       if (!press || !e.isPrimary) return;
@@ -6177,7 +6182,8 @@
     };
     mod.replayWaits = replay.waiting;
     mod.endReplay = replay.finish;
-    mod.rewindReplay = () => { world[N.replay_frame] = 0; };
+    mod.replayAt = () => Number(world[N.replay_frame]);
+    mod.seekReplay = (frame) => { world[N.replay_frame] = frame; };
     mod.replayShare = () => world[N.replay_frame] / replay.length();
   }
   // The game leaks: a new drawing layer for every depth a player passes through, and a hole in a list for everything

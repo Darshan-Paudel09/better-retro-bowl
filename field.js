@@ -3596,7 +3596,7 @@
         setTimeout(() => {                                                   // not halfway through a frame
           const mod = window.__brb;
           if (playing()) {
-            if (mod && mod.filming && mod.filming()) { waiting = true; mod.replayOver(); }
+            if (saving()) { waiting = true; mod.replayOver(); }
             if (waiting) world[N.replay_frame] = 0; else finish();
           }
           ending = false;
@@ -3621,8 +3621,7 @@
     if (window.__brb) window.__brb.replayedBall = () => ballIs;
     if (window.__brb) window.__brb.replayedReach = (self) => reaches.get(self);
     window[end] = function () {                    // it sets up the next play, which should see a browser again
-      const mod = window.__brb;
-      if (mod && mod.filming && mod.filming()) return undefined;                 // no skipping while a highlight is saved
+      if (saving()) return undefined;                 // no skipping while a highlight is saved
       return over.apply(this, arguments);
     };
     if (window.__brb) installHighlights(N, inst, controllerId, {
@@ -3652,6 +3651,7 @@
     // On phones a tap skips the replay and a sideways drag rewinds or speeds it up. Browsers never send the game those
     // gestures, so pass them on. The game reads the drag in its own pixels, 480 across. The mod's buttons are canvases too.
     let press = null;
+    const saving = () => !!(window.__brb && window.__brb.filming && window.__brb.filming());      // it runs at normal speed then
     window.addEventListener('pointerdown', (e) => {
       press = playing() && e.target === document.querySelector('canvas') && e.isPrimary ? { x: e.clientX, y: e.clientY, at: performance.now(), dragged: false, wide: e.target.getBoundingClientRect().width } : null;
     }, true);
@@ -3659,7 +3659,7 @@
       if (!press || !e.isPrimary) return;
       const dx = (e.clientX - press.x) * 480 / press.wide;
       if (Math.abs(dx) > TAP_SLOP) press.dragged = true;
-      if (playing()) world[N.replay_drag_x] = dx;
+      if (playing()) world[N.replay_drag_x] = saving() ? 0 : dx;
     }, true);
     const release = (e) => {
       if (!press || !e.isPrimary) return;
@@ -3710,7 +3710,8 @@
     };
     mod.replayWaits = replay.waiting;
     mod.endReplay = replay.finish;
-    mod.rewindReplay = () => { world[N.replay_frame] = 0; };
+    mod.replayAt = () => Number(world[N.replay_frame]);
+    mod.seekReplay = (frame) => { world[N.replay_frame] = frame; };
     mod.replayShare = () => world[N.replay_frame] / replay.length();
   }
   // The game leaks: a new drawing layer for every depth a player passes through, and a hole in a list for everything
