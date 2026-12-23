@@ -3,7 +3,7 @@
   const spotOpen = surface(120, 36, 'cursor:pointer;'), SWITCH_AT = [386, 7, 60, 18];
   const spotPage = surface(960, 540, 'cursor:pointer;');
   const spotAt = (i) => [26 + i * 184, 112, 172, 170], actOf = ([x, y, w, h]) => [x + 10, y + h - 54, w - 20, 44];
-  const benchAt = (i, many) => { const step = Math.min(184, 920 / many); return [26 + i * step, 330, step - 12, 74]; }, UNDO = [690, 464, 240, 68];
+  const benchAt = (i, many) => { const step = Math.min(184, 920 / many); return [26 + i * step, 322, step - 12, 98]; }, UNDO = [690, 464, 240, 68];
   let spotsUp = false, moving = null, changed = false;                                   // moving: the man who was tapped first
   const spotsOf = () => (window.__brb.positions ? window.__brb.positions.now() : null);
   function drawSpotOpen() { const g = spotOpen.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, 120, 36); button(g, [0, 0, 120, 36], RED, 'SWITCH'); }
@@ -24,20 +24,24 @@
     all.spots.forEach((spot, i) => {
       const at = spotAt(i), [x, y, w] = at, who = of(spot.id), action = actionAt(man, spot), middle = x + w / 2;
       box(g, ...at, who && who === man ? RED : NAVY);
-      text(g, spot.label, middle, y + 14, 0.5, 2, man && who !== man && !action ? FACT : WHITE);
+      const own = who && who.switched ? `(${who.home})` : '';
+      const side = own ? measure(own, 1) / 2 + 2 : 0;                // both together in the middle
+      if (own) text(g, own, middle + measure(spot.label, 2) / 2 - side + 4, y + 22, 0, 1, YELLOW);
+      text(g, spot.label, middle - side, y + 14, 0.5, 2, own ? YELLOW : man && who !== man && !action ? FACT : WHITE);
       text(g, who ? shorten(who.name, w - 16) : 'OPEN', middle, y + 58, 0.5, 1, who ? WHITE : FACT);
-      if (who) text(g, who.switched ? `${who.home} AT ${who.now}` : starsText(who), middle, y + 84, 0.5, 1, who.switched ? YELLOW : FACT);
+      if (who) text(g, starsText(who), middle, y + 84, 0.5, 1, FACT);
       if (action) button(g, actOf(at), RED, action);
     });
-    text(g, 'BENCH', 26, 302, 0, 1, FACT);
-    if (!bench.length) text(g, 'NOBODY', 120, 302, 0, 1, FACT);
+    text(g, 'BENCH', 26, 297, 0, 1, FACT);
+    if (!bench.length) text(g, 'NOBODY', 120, 297, 0, 1, FACT);
     bench.forEach((one, i) => {
       const at = benchAt(i, bench.length), [x, y, w] = at;
       box(g, ...at, one === man ? RED : NAVY);
-      text(g, shorten(one.name, w - 16), x + w / 2, y + 16, 0.5, 1, one.fit ? WHITE : FACT);
-      text(g, `${one.home}  ${one.fit ? starsText(one) : 'OUT'}`, x + w / 2, y + 42, 0.5, 1, FACT);
+      text(g, shorten(one.name, w - 16), x + w / 2, y + 10, 0.5, 1, one.fit ? WHITE : FACT);
+      text(g, shorten(`${one.home}  ${one.out || starsText(one)}`, w - 8), x + w / 2, y + 32, 0.5, 1, FACT);
+      if (one.out === 'BENCHED') button(g, [x + 8, y + 52, w - 16, 38], RED, w > 130 ? 'UNBENCH' : 'PLAY');
     });
-    text(g, out ? 'UNDO THIS SWITCH TO MAKE ANOTHER.' : 'ONE SWITCH AT A TIME.', 480, 430, 0.5);
+    text(g, out ? 'UNDO THIS SWITCH TO MAKE ANOTHER.' : 'ONE SWITCH AT A TIME.', 480, 436, 0.5);
     button(g, BACK, RED, '<');
     if (out) button(g, UNDO, RED, 'UNDO SWITCH');
     else if (man) button(g, UNDO, BLUE, 'CANCEL');
@@ -53,7 +57,9 @@
       return;
     }
     const bench = all.men.filter((one) => !one.now), at = all.spots.findIndex((_, i) => hit(spotAt(i))), man = all.men.find((one) => one.id === moving);
-    if (all.moved !== null) { if (hit(UNDO)) { window.__brb.positions.reset(); changed = true; } }
+    const sitting = bench.find((one, i) => one.out === 'BENCHED' && hit(benchAt(i, bench.length)));
+    if (sitting) changed = window.__brb.positions.unbench(sitting.id) || changed;
+    else if (all.moved !== null) { if (hit(UNDO)) { window.__brb.positions.reset(); changed = true; } }
     else if (hit(UNDO)) moving = null;
     else if (at >= 0 && actionAt(man, all.spots[at])) { changed = window.__brb.positions.put(moving, at) || changed; moving = null; }
     else {

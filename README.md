@@ -46,7 +46,7 @@ Don't edit `menu.js`, `qb.js`, `field.js` or anything in `dist/`: the build over
 | `src/field/47-better-awards.js` | AWARDS: OPOY, DPOY and ROTY without a division title, PRO BOWL and ALL PRO |
 | `src/field/38-season-stats.js` | BY SEASON: writes down every player's season after each game, and the tables |
 | `src/menu/78-season-stats.js` | The BY SEASON page, on a player's stats and in the hall of fame |
-| `src/field/36-bonus-credits.js` | BONUS CC and BONUS XP: what you earn counts 2x on Extreme, 3x on LEGEND |
+| `src/field/36-bonus-credits.js` | BONUS CC and BONUS XP: what you earn counts 2x on Extreme, 3x on LEGEND; the Retro Bowl credits go by the easiest game of the season |
 | `src/field/45-out-of-position.js` | POSITIONS: the one player who starts at another position |
 | `src/field/46-quick-levels.js` | The XP counter on a player's or coach's page, without the wait |
 | `src/menu/80-positions.js` | The SWITCH page on the roster |

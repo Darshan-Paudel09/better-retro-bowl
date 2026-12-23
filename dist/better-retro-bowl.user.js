@@ -24,7 +24,7 @@
     ['weather', 'WEATHER', 'ACCURATE WEATHER BY CITY AND SEASON, AND IT MATTERS. RAIN: SHORTER, WILDER THROWS, A FEW DROPS, MISSED TACKLES AND DROPPED INTERCEPTIONS. SNOW: BOTH TEAMS SLOW DOWN AND TIRE, AND THE SAME AS RAIN BUT LESS. WIND PUSHES THROWS THE WAY THE ARROW POINTS. HURTS THE OTHER OFFENSE TOO. STARTS NEXT GAME.'],
     ['badges', 'BADGES', 'A 5 STAR PLAYER ON OFFENSE, OR A KICKER, WEARS 1 OF 3 BADGES, AND 2 AT 6 STARS. CHANGE THEM ANY TIME ON HIS PAGE. WITH A TALENT SPOTTER ON OFFENSE, 5 STAR POTENTIAL BECOMES 6 WHILE HE IS YOUR COACH, WITH RATINGS UP TO 12. STAMINA PAST 10: HE GETS STRONGER EVERY QUARTER.'],
     ['positions', 'POSITIONS', 'PLAY ONE BACK, TIGHT END OR RECEIVER AT ANOTHER OF THOSE SPOTS. PRESS SWITCH ON THE ROSTER BETWEEN GAMES. HE FILLS AN OPEN SPOT OR SWAPS WITH A STARTER, AND KEEPS HIS OWN RATINGS, SPEED, BADGES AND STATS.'],
-    ['bonus', 'BONUS', 'HARDER GAMES PAY MORE: DOUBLE ON EXTREME, TRIPLE ON LEGEND. CC IS THE COACHING CREDITS YOU EARN. XP IS WHAT YOUR PLAYERS AND COORDINATORS LEARN FROM A GAME. PICK ONE OR BOTH.'],
+    ['bonus', 'BONUS', 'HARDER GAMES PAY MORE: DOUBLE ON EXTREME, TRIPLE ON LEGEND. CC IS THE COACHING CREDITS YOU EARN. FOR THE RETRO BOWL CREDITS, EVERY GAME OF THE SEASON HAS TO BE THAT HARD. XP IS WHAT YOUR PLAYERS AND COORDINATORS LEARN FROM A GAME. PICK ONE OR BOTH.'],
     ['awards', 'AWARDS', 'OPOY, DPOY AND ROTY NO LONGER NEED A DIVISION TITLE. MVP STILL DOES, UNLESS THE SEASON IS RIDICULOUS, LIKE 5000 YARDS AND 40 TOUCHDOWNS FOR A QB. ADDS PRO BOWL AND ALL PRO. A PLAYER NEEDS 13 GAMES. SEE THEM IN THE NEWS AND UNDER BY SEASON.'],
     ['nflOt', 'NFL OT', 'OVERTIME BY THE NFL RULES. CALL THE COIN TOSS. BOTH TEAMS GET THE BALL, EVEN AFTER A TOUCHDOWN. STILL TIED AFTER THAT, THE NEXT SCORE WINS. A SEASON GAME CAN END IN A TIE, A PLAYOFF GAME PLAYS ON.'],
     ['clutch', 'CLUTCH', 'CLOSE GAMES COME DOWN TO YOU. LATE IN THE 4TH AND IN OVERTIME THE OTHER TEAM IS LESS LIKELY TO PUT IT OUT OF REACH OR RUN OUT THE CLOCK. IF YOU LEAD BY ONE SCORE THEY SCORE MORE, BUT LEAVE YOU TIME: ABOUT 45 SECONDS, 35 ON EXTREME, 30 ON LEGEND. HAPPENS ABOUT 2 TIMES IN 3. PICK PLAYOFFS, SEASON OR BOTH.'],
@@ -107,6 +107,14 @@
   window.__brb.keepLineup = (id, move) => {          // move: null when everyone is back home
     if (move) lineups[id] = move; else delete lineups[id];
     try { localStorage.setItem(LINEUP_KEY, JSON.stringify(lineups)); } catch (err) { console.warn('[brb] could not save the lineup', err); }
+  };
+  // How hard this season was, by career: its year, and what its easiest game counts for (1, 2 or 3; src/field/36-bonus-credits.js).
+  const HARD_KEY = 'brb.hard';
+  const hard = readStored(HARD_KEY);
+  window.__brb.hard = (id, year) => { const h = hard[id]; return h && h.year === year && [1, 2, 3].includes(h.times) ? h.times : 0; };      // 0: no game yet
+  window.__brb.keepHard = (id, year, times) => {
+    hard[id] = { year, times };
+    try { localStorage.setItem(HARD_KEY, JSON.stringify(hard)); } catch (err) { console.warn('[brb] could not save how hard the season was', err); }
   };
   // Each player's stats by season, by career and then by player. Kept apart, because it is only read when it is needed.
   const SEASONS_KEY = 'brb.seasons';
@@ -1963,7 +1971,7 @@
   const spotOpen = surface(120, 36, 'cursor:pointer;'), SWITCH_AT = [386, 7, 60, 18];
   const spotPage = surface(960, 540, 'cursor:pointer;');
   const spotAt = (i) => [26 + i * 184, 112, 172, 170], actOf = ([x, y, w, h]) => [x + 10, y + h - 54, w - 20, 44];
-  const benchAt = (i, many) => { const step = Math.min(184, 920 / many); return [26 + i * step, 330, step - 12, 74]; }, UNDO = [690, 464, 240, 68];
+  const benchAt = (i, many) => { const step = Math.min(184, 920 / many); return [26 + i * step, 322, step - 12, 98]; }, UNDO = [690, 464, 240, 68];
   let spotsUp = false, moving = null, changed = false;                                   // moving: the man who was tapped first
   const spotsOf = () => (window.__brb.positions ? window.__brb.positions.now() : null);
   function drawSpotOpen() { const g = spotOpen.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, 120, 36); button(g, [0, 0, 120, 36], RED, 'SWITCH'); }
@@ -1984,20 +1992,24 @@
     all.spots.forEach((spot, i) => {
       const at = spotAt(i), [x, y, w] = at, who = of(spot.id), action = actionAt(man, spot), middle = x + w / 2;
       box(g, ...at, who && who === man ? RED : NAVY);
-      text(g, spot.label, middle, y + 14, 0.5, 2, man && who !== man && !action ? FACT : WHITE);
+      const own = who && who.switched ? `(${who.home})` : '';
+      const side = own ? measure(own, 1) / 2 + 2 : 0;                // both together in the middle
+      if (own) text(g, own, middle + measure(spot.label, 2) / 2 - side + 4, y + 22, 0, 1, YELLOW);
+      text(g, spot.label, middle - side, y + 14, 0.5, 2, own ? YELLOW : man && who !== man && !action ? FACT : WHITE);
       text(g, who ? shorten(who.name, w - 16) : 'OPEN', middle, y + 58, 0.5, 1, who ? WHITE : FACT);
-      if (who) text(g, who.switched ? `${who.home} AT ${who.now}` : starsText(who), middle, y + 84, 0.5, 1, who.switched ? YELLOW : FACT);
+      if (who) text(g, starsText(who), middle, y + 84, 0.5, 1, FACT);
       if (action) button(g, actOf(at), RED, action);
     });
-    text(g, 'BENCH', 26, 302, 0, 1, FACT);
-    if (!bench.length) text(g, 'NOBODY', 120, 302, 0, 1, FACT);
+    text(g, 'BENCH', 26, 297, 0, 1, FACT);
+    if (!bench.length) text(g, 'NOBODY', 120, 297, 0, 1, FACT);
     bench.forEach((one, i) => {
       const at = benchAt(i, bench.length), [x, y, w] = at;
       box(g, ...at, one === man ? RED : NAVY);
-      text(g, shorten(one.name, w - 16), x + w / 2, y + 16, 0.5, 1, one.fit ? WHITE : FACT);
-      text(g, `${one.home}  ${one.fit ? starsText(one) : 'OUT'}`, x + w / 2, y + 42, 0.5, 1, FACT);
+      text(g, shorten(one.name, w - 16), x + w / 2, y + 10, 0.5, 1, one.fit ? WHITE : FACT);
+      text(g, shorten(`${one.home}  ${one.out || starsText(one)}`, w - 8), x + w / 2, y + 32, 0.5, 1, FACT);
+      if (one.out === 'BENCHED') button(g, [x + 8, y + 52, w - 16, 38], RED, w > 130 ? 'UNBENCH' : 'PLAY');
     });
-    text(g, out ? 'UNDO THIS SWITCH TO MAKE ANOTHER.' : 'ONE SWITCH AT A TIME.', 480, 430, 0.5);
+    text(g, out ? 'UNDO THIS SWITCH TO MAKE ANOTHER.' : 'ONE SWITCH AT A TIME.', 480, 436, 0.5);
     button(g, BACK, RED, '<');
     if (out) button(g, UNDO, RED, 'UNDO SWITCH');
     else if (man) button(g, UNDO, BLUE, 'CANCEL');
@@ -2013,7 +2025,9 @@
       return;
     }
     const bench = all.men.filter((one) => !one.now), at = all.spots.findIndex((_, i) => hit(spotAt(i))), man = all.men.find((one) => one.id === moving);
-    if (all.moved !== null) { if (hit(UNDO)) { window.__brb.positions.reset(); changed = true; } }
+    const sitting = bench.find((one, i) => one.out === 'BENCHED' && hit(benchAt(i, bench.length)));
+    if (sitting) changed = window.__brb.positions.unbench(sitting.id) || changed;
+    else if (all.moved !== null) { if (hit(UNDO)) { window.__brb.positions.reset(); changed = true; } }
     else if (hit(UNDO)) moving = null;
     else if (at >= 0 && actionAt(man, all.spots[at])) { changed = window.__brb.positions.put(moving, at) || changed; moving = null; }
     else {
@@ -5277,8 +5291,8 @@
         // The stars are the last thing on a card, so by then the picture is there.
         if (self && self[N.pmap] > 0 && frame >= 10 && on('badges') && self[N.sprite_width] === 64 && self[N.sprite_height] === 80 && x > self.x && y > self.y + 40) {
           hooks.safe(() => picksOf(self[N.pmap]).forEach((id, i) => {
-            const [left, top] = CORNERS[i];
-            icon(self, id, self.x + left, self.y + top);
+            const [left, top] = CORNERS[i], lower = i === 0 && mod.positions && mod.positions.switched && mod.positions.switched(self[N.pmap]) ? 8 : 0;
+            icon(self, id, self.x + left, self.y + top + lower);
           }));
         }
         return result;
@@ -5438,7 +5452,10 @@
         const now = this.profile();
         if (!now || !now.slots || !now.list.some(([b]) => b === id)) return false;
         const badges = now.picked.includes(id) ? now.picked.filter((b) => b !== id) : [...now.picked, id].slice(-now.slots);
-        mod.keepCareer(idOf(hooks.game()[N.player_profile]), { badges });
+        const map = hooks.game()[N.player_profile];
+        // The game can be late with a player's number. Without one he would share his badges with anyone who looks like him.
+        if (hooks.set && !(Number(field(map, 'randnum')) >= 0)) window[hooks.set](map, 'randnum', Math.floor(Math.random() * 1000));
+        mod.keepCareer(idOf(map), { badges });
         return true;
       },
     };
@@ -5948,16 +5965,21 @@
   // BONUS CC: coaching credits you earn count double on Extreme and triple on LEGEND. Every credit the game hands out while
   // you play (after a game, for the title, when a maxed out player levels up) flies across the screen as a coin worth so much,
   // and is added when it lands. So the coin is made worth more, and nothing in the career is touched directly.
+  // The credits for winning the Retro Bowl go by the whole season instead: its easiest game says how much they count.
   // BONUS XP does the same for what your players and both coordinators learn from a game.
   const CREDIT_COIN = 1, BONUS_EXTREME = 2, BONUS_LEGEND = 3;      // the other kind of coin is half a star for a coach
+  const TITLE_CREDITS = 10;                                        // what the game pays for the title, in one coin without a sound
 
   function installBonuses(N, hooks, team, legend) {
     const practice = (window.__brb && window.__brb.practice) || {};
-    const times = (option) => {
-      if (!on(option) || practice.active) return 1;
-      if (legend.active()) return BONUS_LEGEND;
-      return Number(hooks.game()[N.op_difficulty]) === EXTREME ? BONUS_EXTREME : 1;
+    const level = () => (legend.active() ? BONUS_LEGEND : Number(hooks.game()[N.op_difficulty]) === EXTREME ? BONUS_EXTREME : 1);
+    const times = (option) => (!on(option) || practice.active ? 1 : level());
+    const mod = window.__brb, year = () => Number(hooks.game()[N.year]), over = hooks.gameOver && window[hooks.gameOver];
+    if (over) window[hooks.gameOver] = function () {               // counted with BONUS off too, so it can be turned on later
+      hooks.safe(() => { const career = !practice.active && mod.careerNow(); if (career) mod.keepHard(career, year(), Math.min(level(), mod.hard(career, year()) || BONUS_LEGEND)); });
+      return over.apply(this, arguments);
     };
+    const title = () => (on('bonus') && !practice.active ? mod.hard(mod.careerNow(), year()) || level() : 1);
     bonusXp(hooks, team, () => hooks.safe(() => times('bonusXp'), 1));
     const parts = [N.des_x, N.des_y, N.value, N.type, N.pmap].map((name) => `.${name} = `);
     const key = Object.keys(window).find((k) => {
@@ -5967,7 +5989,7 @@
     if (!key) { console.warn('[brb] BONUS CC not available: credit coins not found'); return; }
     const coin = window[key];                                   // (self, other, x, y, to x, to y, worth, kind, record, sound)
     window[key] = function (...args) {
-      if (Number(args[7]) === CREDIT_COIN) args[6] = Number(args[6]) * hooks.safe(() => times('bonus'), 1);
+      if (Number(args[7]) === CREDIT_COIN) args[6] = Number(args[6]) * hooks.safe(() => (Number(args[6]) === TITLE_CREDITS && !args[9] ? title() : times('bonus')), 1);
       return coin.apply(this, args);
     };
   }
@@ -6586,6 +6608,13 @@
   const LINEUP = [['RB', 2, 0], ['TE', 3, 0], ['TE', 3, 1], ['WR', 4, 0], ['WR', 4, 1]];      // name, position, and best or second best there
   const MOVABLE = [2, 3, 4], SWITCHED = 0x3ce6ff;                // yellow: blue, green, red
 
+  // Small letters for his own position on a player card, five rows each. The game's own are too big to fit beside his head.
+  const TINY = {
+    '(': ['01', '10', '10', '10', '01'], ')': ['10', '01', '01', '01', '10'],
+    R: ['110', '101', '110', '101', '101'], B: ['110', '101', '110', '101', '110'], T: ['111', '010', '010', '010', '010'],
+    E: ['111', '100', '110', '100', '111'], W: ['10001', '10001', '10101', '10101', '01010'],
+  };
+
   function installOutOfPosition(N, hooks, team) {
     const mod = window.__brb, setUp = hooks.setUpPlayer, tag = hooks.tagBackups;
     const teCount = hooks.teCount;
@@ -6677,7 +6706,7 @@
             moved,
             men: movable().sort((a, b) => homeOf(a) - homeOf(b) || starsOf(b) - starsOf(a)).map((map) => {
               const i = start.indexOf(map);
-              return { id: map, name: named(map), home: POSITIONS[homeOf(map)], fit: fit(map), stars: starsOf(map) / 2, now: i < 0 ? '' : LINEUP[i][0], switched: i >= 0 && homeOf(map) !== LINEUP[i][1] };
+              return { id: map, name: named(map), home: POSITIONS[homeOf(map)], fit: fit(map), out: Number(field(map, 'condition')) < 0 ? 'INJURED' : Number(field(map, 'suspended')) ? 'SUSPENDED' : Number(field(map, 'resting')) ? 'BENCHED' : '', stars: starsOf(map) / 2, now: i < 0 ? '' : LINEUP[i][0], switched: i >= 0 && homeOf(map) !== LINEUP[i][1] };
             }),
             spots: start.map((map, i) => ({ label: LINEUP[i][0], id: map, who: map === null ? '' : named(map), home: map === null ? '' : POSITIONS[homeOf(map)] })),
           };
@@ -6693,6 +6722,14 @@
         return true;
       },
       reset: () => keep(null),
+      // Off the bench, by the game's own rule: a tired player (condition under 40) loses 15 morale for it.
+      unbench(map) {
+        if (!movable().includes(map) || !Number(field(map, 'resting'))) return false;
+        if (Number(field(map, 'condition')) < 40) window[hooks.set](map, 'attitude', clamp(Number(field(map, 'attitude')) - 15, 1, 100));
+        window[hooks.set](map, 'resting', false);
+        hooks.safe(retag);
+        return true;
+      },
       // The roster sorts its cards and grays out who sits only when it opens, so open it again.
       showRoster() {
         if (!hooks.sameRoom) return;
@@ -6701,19 +6738,27 @@
       },
     };
 
-    // On the player cards of whoever is switched: his own position, and in yellow the one he plays now.
+    // On the player cards of whoever is switched, in yellow: the position he plays now, and his own small in brackets under it.
     if (!hooks.sameRoom) console.warn('[brb] roster page not found: a switch shows the next time you open it');
     const S = mod.sprites && mod.sprites(), write = hooks.text && window[hooks.text], colour = hooks.setColour && window[hooks.setColour];
     if (!write || !colour) { console.warn('[brb] player cards not found: they only show his own position'); return; }
+    const playsNow = (map) => {
+      if (!active() || !MOVABLE.includes(homeOf(map))) return '';
+      const i = lineup().start.indexOf(map);
+      return i >= 0 && LINEUP[i][1] !== homeOf(map) ? LINEUP[i][0] : '';
+    };
+    mod.positions.switched = (map) => playsNow(map) !== '';        // his badge makes room on the card
     window[hooks.text] = function (self, other, x, y, words) {
-      const card = self && self[N.pmap] > 0 && self[N.sprite_width] === 64 && self[N.sprite_height] === 80 && y - self.y < 20 && words === POSITIONS[homeOf(self[N.pmap])] && active();
-      const now = card && hooks.safe(() => { const i = lineup().start.indexOf(self[N.pmap]); return i >= 0 && LINEUP[i][1] !== homeOf(self[N.pmap]) ? LINEUP[i][0] : ''; }, '');
+      const card = self && self[N.pmap] > 0 && self[N.sprite_width] === 64 && self[N.sprite_height] === 80 && y - self.y < 20 && words === POSITIONS[homeOf(self[N.pmap])];
+      const now = card && hooks.safe(() => playsNow(self[N.pmap]), '');
       if (!now) return write.apply(this, arguments);
-      write.apply(this, arguments);
-      const at = `AT ${now}`, wide = Math.max(0, ...(hooks.measures || []).map((k) => Number(window[k](null, null, at)) || 0)), left = self.x + 32 - wide / 2;
-      if (S) S.fill(self, left - 2, self.y + 29, wide + 4, 11, 0x202020, 1);       // over his shirt, between the medals
+      let left = x;
+      if (S) for (const letter of `(${words})`) {
+        TINY[letter].forEach((row, down) => [...row].forEach((dot, across) => { if (dot === '1') S.fill(self, left + across, self.y + 14 + down, 1, 1, SWITCHED, 1); }));
+        left += TINY[letter][0].length + 1;
+      }
       colour(SWITCHED);
-      try { return write.call(this, self, other, left, self.y + 35, at); } finally { colour(0xffffff); }
+      try { return write.call(this, self, other, x, y, now); } finally { colour(0xffffff); }
     };
   }
   // The XP a player or coach earned is counted up on his page one point a frame: 1000 XP takes 17 seconds. This adds a

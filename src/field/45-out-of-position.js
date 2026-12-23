@@ -5,6 +5,13 @@
   const LINEUP = [['RB', 2, 0], ['TE', 3, 0], ['TE', 3, 1], ['WR', 4, 0], ['WR', 4, 1]];      // name, position, and best or second best there
   const MOVABLE = [2, 3, 4], SWITCHED = 0x3ce6ff;                // yellow: blue, green, red
 
+  // Small letters for his own position on a player card, five rows each. The game's own are too big to fit beside his head.
+  const TINY = {
+    '(': ['01', '10', '10', '10', '01'], ')': ['10', '01', '01', '01', '10'],
+    R: ['110', '101', '110', '101', '101'], B: ['110', '101', '110', '101', '110'], T: ['111', '010', '010', '010', '010'],
+    E: ['111', '100', '110', '100', '111'], W: ['10001', '10001', '10101', '10101', '01010'],
+  };
+
   function installOutOfPosition(N, hooks, team) {
     const mod = window.__brb, setUp = hooks.setUpPlayer, tag = hooks.tagBackups;
     const teCount = hooks.teCount;
@@ -96,7 +103,7 @@
             moved,
             men: movable().sort((a, b) => homeOf(a) - homeOf(b) || starsOf(b) - starsOf(a)).map((map) => {
               const i = start.indexOf(map);
-              return { id: map, name: named(map), home: POSITIONS[homeOf(map)], fit: fit(map), stars: starsOf(map) / 2, now: i < 0 ? '' : LINEUP[i][0], switched: i >= 0 && homeOf(map) !== LINEUP[i][1] };
+              return { id: map, name: named(map), home: POSITIONS[homeOf(map)], fit: fit(map), out: Number(field(map, 'condition')) < 0 ? 'INJURED' : Number(field(map, 'suspended')) ? 'SUSPENDED' : Number(field(map, 'resting')) ? 'BENCHED' : '', stars: starsOf(map) / 2, now: i < 0 ? '' : LINEUP[i][0], switched: i >= 0 && homeOf(map) !== LINEUP[i][1] };
             }),
             spots: start.map((map, i) => ({ label: LINEUP[i][0], id: map, who: map === null ? '' : named(map), home: map === null ? '' : POSITIONS[homeOf(map)] })),
           };
@@ -112,6 +119,14 @@
         return true;
       },
       reset: () => keep(null),
+      // Off the bench, by the game's own rule: a tired player (condition under 40) loses 15 morale for it.
+      unbench(map) {
+        if (!movable().includes(map) || !Number(field(map, 'resting'))) return false;
+        if (Number(field(map, 'condition')) < 40) window[hooks.set](map, 'attitude', clamp(Number(field(map, 'attitude')) - 15, 1, 100));
+        window[hooks.set](map, 'resting', false);
+        hooks.safe(retag);
+        return true;
+      },
       // The roster sorts its cards and grays out who sits only when it opens, so open it again.
       showRoster() {
         if (!hooks.sameRoom) return;
@@ -120,18 +135,26 @@
       },
     };
 
-    // On the player cards of whoever is switched: his own position, and in yellow the one he plays now.
+    // On the player cards of whoever is switched, in yellow: the position he plays now, and his own small in brackets under it.
     if (!hooks.sameRoom) console.warn('[brb] roster page not found: a switch shows the next time you open it');
     const S = mod.sprites && mod.sprites(), write = hooks.text && window[hooks.text], colour = hooks.setColour && window[hooks.setColour];
     if (!write || !colour) { console.warn('[brb] player cards not found: they only show his own position'); return; }
+    const playsNow = (map) => {
+      if (!active() || !MOVABLE.includes(homeOf(map))) return '';
+      const i = lineup().start.indexOf(map);
+      return i >= 0 && LINEUP[i][1] !== homeOf(map) ? LINEUP[i][0] : '';
+    };
+    mod.positions.switched = (map) => playsNow(map) !== '';        // his badge makes room on the card
     window[hooks.text] = function (self, other, x, y, words) {
-      const card = self && self[N.pmap] > 0 && self[N.sprite_width] === 64 && self[N.sprite_height] === 80 && y - self.y < 20 && words === POSITIONS[homeOf(self[N.pmap])] && active();
-      const now = card && hooks.safe(() => { const i = lineup().start.indexOf(self[N.pmap]); return i >= 0 && LINEUP[i][1] !== homeOf(self[N.pmap]) ? LINEUP[i][0] : ''; }, '');
+      const card = self && self[N.pmap] > 0 && self[N.sprite_width] === 64 && self[N.sprite_height] === 80 && y - self.y < 20 && words === POSITIONS[homeOf(self[N.pmap])];
+      const now = card && hooks.safe(() => playsNow(self[N.pmap]), '');
       if (!now) return write.apply(this, arguments);
-      write.apply(this, arguments);
-      const at = `AT ${now}`, wide = Math.max(0, ...(hooks.measures || []).map((k) => Number(window[k](null, null, at)) || 0)), left = self.x + 32 - wide / 2;
-      if (S) S.fill(self, left - 2, self.y + 29, wide + 4, 11, 0x202020, 1);       // over his shirt, between the medals
+      let left = x;
+      if (S) for (const letter of `(${words})`) {
+        TINY[letter].forEach((row, down) => [...row].forEach((dot, across) => { if (dot === '1') S.fill(self, left + across, self.y + 14 + down, 1, 1, SWITCHED, 1); }));
+        left += TINY[letter][0].length + 1;
+      }
       colour(SWITCHED);
-      try { return write.call(this, self, other, left, self.y + 35, at); } finally { colour(0xffffff); }
+      try { return write.call(this, self, other, x, y, now); } finally { colour(0xffffff); }
     };
   }

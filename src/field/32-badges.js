@@ -60,8 +60,8 @@
         // The stars are the last thing on a card, so by then the picture is there.
         if (self && self[N.pmap] > 0 && frame >= 10 && on('badges') && self[N.sprite_width] === 64 && self[N.sprite_height] === 80 && x > self.x && y > self.y + 40) {
           hooks.safe(() => picksOf(self[N.pmap]).forEach((id, i) => {
-            const [left, top] = CORNERS[i];
-            icon(self, id, self.x + left, self.y + top);
+            const [left, top] = CORNERS[i], lower = i === 0 && mod.positions && mod.positions.switched && mod.positions.switched(self[N.pmap]) ? 8 : 0;
+            icon(self, id, self.x + left, self.y + top + lower);
           }));
         }
         return result;
@@ -221,7 +221,10 @@
         const now = this.profile();
         if (!now || !now.slots || !now.list.some(([b]) => b === id)) return false;
         const badges = now.picked.includes(id) ? now.picked.filter((b) => b !== id) : [...now.picked, id].slice(-now.slots);
-        mod.keepCareer(idOf(hooks.game()[N.player_profile]), { badges });
+        const map = hooks.game()[N.player_profile];
+        // The game can be late with a player's number. Without one he would share his badges with anyone who looks like him.
+        if (hooks.set && !(Number(field(map, 'randnum')) >= 0)) window[hooks.set](map, 'randnum', Math.floor(Math.random() * 1000));
+        mod.keepCareer(idOf(map), { badges });
         return true;
       },
     };
