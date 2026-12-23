@@ -4020,7 +4020,7 @@
       },
     };
 
-    // On the player cards of whoever is switched, in yellow: the position he plays now, and his own small in brackets over his head.
+    // On the player cards of whoever is switched: the position he plays now in yellow, and his own small and white over his head.
     if (!hooks.sameRoom) console.warn('[brb] roster page not found: a switch shows the next time you open it');
     const S = mod.sprites && mod.sprites(), write = hooks.text && window[hooks.text], colour = hooks.setColour && window[hooks.setColour];
     if (!write || !colour) { console.warn('[brb] player cards not found: they only show his own position'); return; }
@@ -4036,12 +4036,9 @@
       const letters = [...`(${words})`];
       const wide = letters.reduce((sum, letter) => sum + TINY[letter][0].length + 1, -1);
       let left = Math.round(self.x + 33 - wide / 2);
-      if (S) {
-        S.fill(self, left - 2, y - 8, wide + 4, 7, 0, 1);           // a dark tab on the edge of the card, clear of his hair
-        for (const letter of letters) {
-          TINY[letter].forEach((row, down) => [...row].forEach((dot, across) => { if (dot === '1') S.fill(self, left + across, y - 7 + down, 1, 1, SWITCHED, 1); }));
-          left += TINY[letter][0].length + 1;
-        }
+      if (S) for (const letter of letters) {
+        TINY[letter].forEach((row, down) => [...row].forEach((dot, across) => { if (dot === '1') S.fill(self, left + across, y - 5 + down, 1, 1, 0xffffff, 1); }));
+        left += TINY[letter][0].length + 1;
       }
       colour(SWITCHED);
       try { return write.call(this, self, other, x, y, now); } finally { colour(0xffffff); }
