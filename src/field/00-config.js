@@ -24,6 +24,8 @@
   // 7 on 7: how long the center holds a blitzer (ms), and the blitzer's push before and after he gets free.
   const BLOCK_MIN = 1600, BLOCK_MAX = 2800, BLITZ_SPEED = 1, FREE_SPEED = 1.25, CONTACT = 18;
   const BALL_WITH_QB = 2;        // dropback / aiming
+  const BALL_IN_AIR = 3;
+  const NO_CONTACT = 100, BUMP = 150;   // on a pass: px past the line where defenders must leave receivers alone, and ms a bump lasts before that
   const BALL_CARRIED = 5, BALL_HANDOFF = 19, POS_RB = 2;
   const RUN_PUSH = 0.5;          // px per tick a run blocker drives his man
   const HOLE = 28;               // how far to each side of the running path defenders are driven

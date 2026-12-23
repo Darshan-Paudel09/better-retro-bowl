@@ -27,6 +27,8 @@
   // 7 on 7: how long the center holds a blitzer (ms), and the blitzer's push before and after he gets free.
   const BLOCK_MIN = 1600, BLOCK_MAX = 2800, BLITZ_SPEED = 1, FREE_SPEED = 1.25, CONTACT = 18;
   const BALL_WITH_QB = 2;        // dropback / aiming
+  const BALL_IN_AIR = 3;
+  const NO_CONTACT = 100, BUMP = 150;   // on a pass: px past the line where defenders must leave receivers alone, and ms a bump lasts before that
   const BALL_CARRIED = 5, BALL_HANDOFF = 19, POS_RB = 2;
   const RUN_PUSH = 0.5;          // px per tick a run blocker drives his man
   const HOLE = 28;               // how far to each side of the running path defenders are driven
@@ -253,20 +255,21 @@
       t.x = qb.x;
       t.y = qb.y; t.at = now;
       let power = t.base;
-      if (weather.long()) {
+      if (on('longThrow')) {
         const ball = inst(window.global[N.master_ball]);
         const drag = clamp(((ball[N.dragdist] || 0) - 20) / 80, 0, 1);
         // The game's own drop back costs nothing, only moving him with the keys does.
         const steered = now - (window.__brb.steeredAt || -1000) < 100;
         let moving = !steered || dx > 0.3 ? 1 : dx < -0.3 ? BACKWARD : dy > 0.3 ? SIDEWAYS : 1;   // any forward motion: full power
         if (moving < 1 && badges.has(qb, 'run')) { moving = 1; qb.brbPlay.moved = now; }
-        power = t.base * (1 + (powerBoost(t.base) - 1) * drag * drag) * (1 - (1 - moving) * drag);
+        power = t.base * (1 + (weather.long() ? powerBoost(t.base) - 1 : 0) * drag * drag) * (1 - (1 - moving) * drag);
       }
       t.set = qb[N.my_throw_power] = power * weather.arm();
     }
 
     // The running back's path, noted before the handoff, in field coordinates.
-    let path = [], hole = null, handoffAt = 0;
+    const paths = new WeakMap();     // back -> his path (there can be two backs)
+    let hole = null, handoffAt = 0;
     function readPath(rb) {
       if (!readers || !hasRoute(rb)) return null;
       const points = [];
@@ -284,14 +287,42 @@
       }
       return points.length > 1 ? points : null;
     }
-    function notePath(rb) { path = readPath(rb) || path; }
+    function notePath(rb) { const points = readPath(rb); if (points) paths.set(rb, points); }
+
+    // The game throws his route away as he takes the ball and he runs straight. That is meant to be, and its own plays keep it.
+    // The mod's plays are drawn with a hole on the route, so there he stays on it to the end, or until you press anything. Not on a route that comes back.
+    const drawnPlay = () => !!(window.__brb.playbook && window.__brb.playbook.play);
+    let trip = null, pressed = 0;    // trip: { rb, points, next, from }
+    for (const kind of ['keydown', 'pointerdown', 'touchstart']) window.addEventListener(kind, () => { pressed = performance.now(); }, true);
+    function followPath(rb) {
+      const now = performance.now(), ahead = (p) => -field().depthOf(p) + field().depthOf(rb);      // px upfield of him
+      if (!trip || trip.rb !== rb || now - trip.at > 500) {
+        const noted = paths.get(rb) || [], depth = field().depthOf;
+        const points = noted.some((p, i) => i && depth(p) > depth(noted[i - 1]) + 4) ? [] : noted;      // it comes back: not a run, so go straight
+        // Pick up the path at the leg he is on.
+        let next = points.length, best = Infinity;
+        for (let i = 1; i < points.length; i++) {
+          const a = points[i - 1], b = points[i], dx = b.x - a.x, dy = b.y - a.y;
+          const t = clamp(((rb.x - a.x) * dx + (rb.y - a.y) * dy) / (dx * dx + dy * dy || 1), 0, 1), far = Math.hypot(a.x + dx * t - rb.x, a.y + dy * t - rb.y);
+          if (far < best - 0.5) { best = far; next = i; }
+        }
+        trip = { rb, points, next, from: now };
+      }
+      trip.at = now;
+      if (pressed > trip.from) trip.next = trip.points.length;
+      while (trip.next < trip.points.length && Math.hypot(trip.points[trip.next].x - rb.x, trip.points[trip.next].y - rb.y) < 14) trip.next++;
+      const to = trip.points[trip.next];
+      if (!to || !CAN_MOVE.includes(rb[N.anim])) return;
+      if (ahead(to) < -10) { trip.next = trip.points.length; return; }          // he is already past it
+      run(rb, { x: to.x, y: clamp(to.y, 140, 460) }, 1);
+    }
 
 
     // Where the path meets the line of scrimmage, or its furthest point if it stops short.
     function findHole(rb) {
       const f = field();
       let best = null;
-      for (const p of path) {
+      for (const p of paths.get(rb) || []) {
         if (!best || f.depthOf(p) < f.depthOf(best)) best = p;
         if (f.depthOf(p) <= 0) break;
       }
@@ -403,7 +434,6 @@
       const f = field(), dir = inst(controllerId)[N.drivedir];
       if (!hole) openHole(rb);
       stats.runBlocks++;
-      stats.pathPoints = path.length;
       brace(self, performance.now() - handoffAt < RUN_HOLD);
       self[N.my_route] = NO_ROUTE;
       if (self[N.anim] === ANIM_ENGAGED && self[N.tackling] > 0) {
@@ -591,10 +621,30 @@
 
     const quickest = (...positions) => Math.max(0, ...[...defenders].filter((d) => positions.includes(Number(d[N.position]))).map((d) => d[N.my_accel]));
 
+    // The game only keeps a defender from wrestling a receiver while his route lasts. After that, whoever touches him locks up
+    // with him and knocks him down. On a pass, nobody holds a receiver past 5 yards, and before that it is only a bump.
+    const untouchable = new WeakMap();     // player -> how close the game locks him up with someone, while that is switched off
+    function handsOff(self) {
+      const state = inst(window.global[N.master_ball])[N.state], job = Number(self[N.position]), mine = self[N.offense] !== false;
+      const depth = -field().depthOf(self), passing = (state === BALL_WITH_QB || state === BALL_IN_AIR) && !inst(controllerId)[N.kicking];
+      const target = mine && [POS_RB, POS_TE, POS_WR].includes(job) && !self[N.te_blocking];
+      // Defenders from a yard earlier, so a pair on either side of the 5 yards can't lock up. Blockers still get to them.
+      const free = passing && (target ? depth > NO_CONTACT : !mine && job >= 7 && job <= 9 && depth > NO_CONTACT - 20);
+      if (free && !untouchable.has(self)) untouchable.set(self, self[N.collsize]);
+      if (free) self[N.collsize] = 0;
+      else if (untouchable.has(self)) { self[N.collsize] = untouchable.get(self); untouchable.delete(self); }
+      if (!passing || !target || depth < 0 || self[N.anim] !== ANIM_ENGAGED || !setAnim) return;
+      if (depth <= NO_CONTACT && performance.now() < Number(self[N.tackle_time]) + BUMP) return;
+      const other = self[N.tackling] > 0 ? inst(self[N.tackling]) : null;
+      for (const p of [self, other]) if (p && p[N.anim] === ANIM_ENGAGED) window[setAnim](p, p, 2);
+      self[N.tacklecount] = 0;
+    }
+
     const isWide = (self) => Math.abs(self[N.my_route_starty] - inst(controllerId)[N.y_scrim]) > 85;
     function block(self) {
       const thrower = passer();
       if (thrower) armUp(thrower);                 // here too: with no defense there are no rushers to do it
+      hooks.safe(() => handsOff(self));
       aimPastGoal(self);
       hooks.safe(() => legend.receiver(self));
       runDeep(self);
@@ -721,6 +771,13 @@
     }
     after(aimKey, block);
     const team = findTeam(N), hooks = gameHooks(N, inst, controllerId, findGameFunctions(N));      // before anything is wrapped
+    // A match fits the game, and what is drawn over it, to the window's shape. The game never undoes that in a browser, so
+    // afterwards every menu was stretched and off center until a refresh. The menus fit themselves once they forget the size.
+    if (window.__brb && N.canvaswidth && hooks.drawSize) window.__brb.refit = () => hooks.safe(() => {
+      hooks.game()[N.canvaswidth] = 0;
+      window[hooks.drawSize](480, 270);
+    });
+    else console.warn('[brb] menu size not found: menus can be off center after a match');
     installPractice(N, inst, controllerId);
     installReplay(N, inst, controllerId);
     installPlaybook(N, inst, controllerId, touch, installOneOfEach(N));
@@ -728,6 +785,7 @@
     badges = installBadges(N, inst, hooks, team);
     legend = installLegend(N, hooks, team);
     weather = installWeather(N, hooks, team, badges);
+    installWeatherLooks(N, hooks, badges);
     installCheats(N, hooks, team, badges.six);
     installBonusCredits(N, hooks, legend);
     installClutch(N, hooks);
@@ -735,8 +793,8 @@
     installOneHand(N, hooks);
     installCatching(N, inst, hooks, legend, badges, weather);
     installSnap();
-    after(rushKey, (self) => { spot(self); rush(self); hooks.safe(() => legend.cover(self)); });
-    if (carryKey) after(carryKey, (self) => { spot(self); aimPastGoal(self); hooks.safe(() => { legend.chase(self); legend.coverKick(self); }); if (runner()) block(self); else if (on('runBlock') && canStalk(self)) { const p = carrier(self); if (p) stalk(self, p); } });
+    after(rushKey, (self) => { spot(self); hooks.safe(() => handsOff(self)); rush(self); hooks.safe(() => legend.cover(self)); });
+    if (carryKey) after(carryKey, (self) => { spot(self); hooks.safe(() => handsOff(self)); aimPastGoal(self); hooks.safe(() => { legend.chase(self); legend.coverKick(self); }); const rb = runner(); if (rb === self && drawnPlay()) followPath(self); if (rb) block(self); else if (on('runBlock') && canStalk(self)) { const p = carrier(self); if (p) stalk(self, p); } });
     else console.warn('[brb] ball-carrier movement function not found: run blocking is off');
     log('installed');
   }
@@ -779,6 +837,7 @@
       if (fn.length === 3 && new RegExp(`^function[^{]*[\\s{]*\\w+\\.${N.anim} = \\w+;`).test(s)) g.setAnim = k;   // (player, other, number)
       from('rating', s, new RegExp(`(\\w+)\\(\\w+,\\s*\\w+,\\s*\\w+\\.${N.pmap},\\s*"strenth"\\)`));             // (self, other, record, name)
       from('arc', s, new RegExp(`\\(\\w+,\\s*\\w+,\\s*(\\d+)\\)\\.${N.bounce_x}\\b`));                          // the object that draws a throw's path
+      from('drawSize', s, /\(960, 540\);\s*(\w+)\(480, 270\)/);                                         // (wide, high): the size everything is drawn at
       from('gameId', s, new RegExp(`\\(\\w+,\\s*\\w+,\\s*(\\d+)\\)\\.${N.op_difficulty}\\b`));
       from('text', s, new RegExp(`\\.${N.pos_name};[\\s\\S]{0,600}?"attitude"[\\s\\S]{0,200}?(\\w+)\\(\\s*\\w+,\\s*\\w+,\\s*yyfplus\\([^;]*?, 12\\)`));   // (self, other, x, y, words): how the ball carrier's name is written
       const wide = fn.length === 3 && /return yyfdivide\(\s*\w+\((\w+)\(\w+\)\),\s*4\s*\)/.exec(s);
@@ -1682,9 +1741,15 @@
   const TIRED = 0.005;                        // snow: speed everyone loses each quarter, per point of stamina below 12
   const DROPS = { [RAIN]: 1, [SNOW]: 0.5 };   // how many catches are dropped, times dropChance
   const dropChance = (skill) => clamp(0.28 - 0.016 * skill, 0.09, 0.26);      // 12% for a 10, 20% for a 5
-  const DRIFT = 0.00027;               // px per tick, per point of wind and px of height: about 4 yards sideways on a 50 yard throw in the worst wind
+  // How far the wind moves a pass each tick, in px: more the higher it is (ALOFT per px), but a low one feels it too (LOW).
+  // BREEZE is what any wind does, GUST what each point adds. Sideways on a 55 yard throw: about 3 yards in a wind of 1, 5 in a
+  // wind of 5. On a 27 yard throw: about 0.7 and 1.3, and 2 in the worst wind (9).
+  const BREEZE = 0.0016, GUST = 0.0004, LOW = 95, ALOFT = 0.6;
+  const BLOWN = 22, SLIPPED = 1.6;     // px the wind moved a pass, and degrees it slipped, before a sign says so
   function installWeather(N, hooks, team, badges) {
     const practice = window.__brb && window.__brb.practice;
+    const say = (words, spot) => { const mod = window.__brb; if (mod && mod.pop) mod.pop(words, 'them', () => spot); };
+    let blown = { x: 0, y: 0 };                // how far the wind has moved this pass
     let accuracy = 1, flying = false;           // your quarterback's, and is a pass in the air
     const kind = () => { const sky = on('weather') && !practice.active && hooks.weather(); return sky ? Number(sky[N.type]) : 0; };     // practice is always dry
     const create = hooks.create && window[hooks.create];
@@ -1719,9 +1784,12 @@
       if (thrown && !flying && !badges.steady() && !hooks.match()[N.kicking]) {
         const much = MISS[kind()] || 0, luck = () => Math.random() + Math.random() - 1;       // mostly near 0
         const skill = clamp(accuracy, 1, 12);
-        ball[N.direc] += luck() * 1.5 * much * (MISS_BY[0] - MISS_BY[1] * skill);
+        const off = luck() * 1.5 * much * (MISS_BY[0] - MISS_BY[1] * skill);
+        ball[N.direc] += off;
+        if (Math.abs(off) > SLIPPED) say(kind() === SNOW ? 'ICY GRIP' : 'SLIPPED', { x: ball.x, y: ball.y });
         ball[N.velocity] *= 1 + luck() * much * SHORT;
       }
+      if (thrown && !flying) blown = { x: 0, y: 0 };
       flying = thrown;
     }
     const fly = hooks.fly && window[hooks.fly];
@@ -1736,9 +1804,15 @@
       }
       const result = fly.apply(this, arguments);
       if (!kick && on('weather') && !badges.steady() && wind > 0 && ball[N.height] > 1 && (arguments[2] || hooks.ball()[N.state] === 3)) {
-        const push = wind * ball[N.height] * DRIFT, angle = sky[N.wind_dir] * Math.PI / 4;
+        const push = (BREEZE + GUST * wind) * (LOW + ALOFT * ball[N.height]), angle = sky[N.wind_dir] * Math.PI / 4;
         ball.x += Math.cos(angle) * push;
         ball.y -= Math.sin(angle) * push;
+        if (!arguments[2]) {
+          const was = Math.hypot(blown.x, blown.y);
+          blown.x += Math.cos(angle) * push;
+          blown.y -= Math.sin(angle) * push;
+          if (was < BLOWN && Math.hypot(blown.x, blown.y) >= BLOWN) say('WIND', ball);      // it follows the ball
+        }
       }
       return result;
     };
@@ -2185,8 +2259,8 @@
   const BADGES = {                      // by position: id, name, what it says
     1: [['run', 'ON THE RUN', 'FULL POWER THROWS ON THE MOVE AND QUICKER LEGS'], ['dime', 'DIME', 'SEE WHERE THE BALL LANDS. WEATHER DOES NOT MOVE HIS PASSES'], ['escape', 'ESCAPE ARTIST', 'SHAKES OFF ABOUT 1 IN 3 SACKS']],
     2: [['truck', 'TRUCK', 'ALWAYS BREAKS THE FIRST TACKLE'], ['burst', 'BURST', 'EXTRA SPEED UNTIL HE IS 10 YARDS PAST THE LINE'], ['grip', 'BALL SECURITY', 'NEVER FUMBLES']],
-    3: [['deep', 'DEEP THREAT', 'WITH 10 SPEED OR MORE HE OUTRUNS LINEBACKERS PAST 10 YARDS'], ['wreck', 'WRECKING BALL', 'ONCE A PLAY, FLATTENS A DEFENDER IN THE FIRST 10 YARDS OF HIS ROUTE'], ['truck', 'TRUCK', 'ALWAYS BREAKS THE FIRST TACKLE']],
-    4: [['onehand', 'ONE HAND', 'CATCHES FROM TWICE AS FAR AWAY, EVEN OVER HIS HEAD. STILL GETS BROKEN UP'], ['deep', 'DEEP THREAT', 'WITH 10 SPEED OR MORE HE OUTRUNS BACKS PAST 10 YARDS'], ['moss', 'MOSS', 'CATCHES IT OVER THE DEFENDER. HARDLY EVER BROKEN UP']],
+    3: [['deep', 'DEEP THREAT', 'FASTER PAST 10 YARDS. WITH 10 SPEED HE OUTRUNS LINEBACKERS, EVEN ON LEGEND'], ['wreck', 'WRECKING BALL', 'ONCE A PLAY, FLATTENS A DEFENDER IN THE FIRST 10 YARDS OF HIS ROUTE'], ['truck', 'TRUCK', 'ALWAYS BREAKS THE FIRST TACKLE']],
+    4: [['onehand', 'ONE HAND', 'CATCHES FROM TWICE AS FAR AWAY, EVEN OVER HIS HEAD. STILL GETS BROKEN UP'], ['deep', 'DEEP THREAT', 'FASTER PAST 10 YARDS. WITH 10 SPEED HE OUTRUNS DEFENSIVE BACKS, EVEN ON LEGEND'], ['moss', 'MOSS', 'CATCHES IT OVER THE DEFENDER. HARDLY EVER BROKEN UP']],
     5: [['wall', 'BRICK WALL', 'HOLDS HIS PASS BLOCKS MUCH LONGER'], ['grader', 'ROAD GRADER', 'A STRONGER AND QUICKER BLOCKER, BEST ON RUNS'], ['pancake', 'PANCAKE', 'FLATTENS HIS MAN ON 1 IN 4 RUNS']],
     10: [['bigleg', 'BIG LEG', 'HIS LONGEST KICK IS ABOUT 10 YARDS LONGER'], ['onside', 'ONSIDE KING', 'ONSIDE KICKS WORK ABOUT HALF THE TIME'], ['ice', 'ICE', 'WIND DOES NOT MOVE HIS KICKS']],
   };
@@ -2756,6 +2830,64 @@
       }
       // The game's linemen can only block line rushers, so a blitzer becomes one.
       for (const p of practice.blitzers) p[N.position] = POS_LINE_RUSHER;
+    };
+  }
+
+  // What the weather does to a play, shown on the field: streaks blowing past the ball in the wind, a wet ball that drips,
+  // a frosted one that sheds flakes, a splash or a puff where it lands, and snow kicked up by anyone who runs.
+  const DROP = 0xffd08a, FLAKE = 0xffffff;         // blue, green, red
+  const SPLASH_TIME = 380;                          // ms
+  function installWeatherLooks(N, hooks, badges) {
+    const mod = window.__brb, S = mod && mod.sprites && mod.sprites(), practice = mod && mod.practice;
+    if (!S) { console.warn('[brb] sprites not found: weather only shows as signs'); return; }
+    const draw = window[S.draw];
+    let splash = null, wasUp = false;
+    const share = (now, time, i, of) => (now / time + i / of) % 1;       // where one bit is on its way, 0 to 1
+    const dot = (self, x, y, size, colour, alpha) => S.fill(self, x - size / 2, y - size / 2, size, size, colour, alpha);
+    function onBall(ball, sky, x, y, now) {
+      const type = Number(sky[N.type]), wind = Number(sky[N.wind]), flying = ball[N.state] === 3 && ball[N.height] > 1;
+      if (wasUp && !flying && type && !(ball[N.holder] > 0)) splash = { x: ball.x, y: ball.y, at: now };
+      wasUp = flying;
+      if (splash) {
+        const t = (now - splash.at) / SPLASH_TIME;
+        if (t >= 1) splash = null;
+        else for (let i = -3; i <= 3; i++) dot(ball, splash.x + i * 6 * t, splash.y - Math.sin(t * Math.PI) * (12 - Math.abs(i) * 2), type === 2 ? 3 : 2, type === 2 ? FLAKE : DROP, 1 - t);
+      }
+      if (!flying) return;
+      if (wind > 0 && !badges.steady()) {
+        const angle = Number(sky[N.wind_dir]) * Math.PI / 4, dx = Math.cos(angle), dy = -Math.sin(angle), many = 2 + Math.ceil(wind / 2);
+        for (let i = 0; i < many; i++) {
+          const t = share(now, 520 - wind * 28, i * 0.618, 1), along = (t - 0.5) * (44 + wind * 3), aside = ((i * 7) % 5 - 2) * 6;
+          for (let n = 0; n < 3 + wind / 2; n++) dot(ball, x + dx * (along + n * 2) - dy * aside, y + dy * (along + n * 2) + dx * aside, 2, FLAKE, Math.sin(t * Math.PI) * 0.75);
+        }
+      }
+      if (type === 1) {
+        S.fill(ball, x - 4, y - 3, 4, 2, DROP, 0.9);                            // the shine
+        for (let i = 0; i < 4; i++) { const t = share(now, 340, i, 4); S.fill(ball, x - 7 + i * 4, y + 4 + t * 20, 2, 4, DROP, 1 - t); }
+      } else if (type === 2) {
+        S.fill(ball, x - 5, y - 3, 8, 2, FLAKE, 0.95);                          // the frost
+        for (let i = 0; i < 4; i++) { const t = share(now, 480, i, 4); dot(ball, x - 6 + i * 4 + Math.sin(t * 9 + i) * 3, y + 3 + t * 18, 2, FLAKE, 1 - t); }
+      }
+    }
+    // Solid bits that shrink: the game may be in the middle of colouring his shirt, which can't draw anything see-through.
+    function atHisFeet(p, sprite, x, y, sy, now) {
+      const speed = Math.hypot(p[N.hspeed], p[N.vspeed]);
+      if (!(speed > 0.9) || now - (p.brbSnowAt || 0) < 8) return;
+      p.brbSnowAt = now;
+      const back = -p[N.hspeed] / speed, floor = y + S.feet(sprite) * Math.abs(sy) - 2, id = Number(p.id) || 0;
+      for (let i = 0; i < 3; i++) {
+        const t = share(now + id * 97, 360, i, 3), size = t < 0.5 ? 3 : 2;
+        S.fill(p, x + back * (4 + t * 14) + ((id + i * 5) % 7 - 3), floor - Math.sin(t * Math.PI) * 7, size, size, FLAKE, 1);
+      }
+    }
+    window[S.draw] = function (self, sprite, frame, x, y, sx, sy, angle, colour, alpha) {
+      const sky = self && on('weather') && !practice.active && hooks.safe(() => hooks.weather(), null);
+      if (!sky) return draw.apply(this, arguments);
+      const now = performance.now();
+      if (Number(sky[N.type]) === 2 && self[N.anim] >= 0 && self[N.anim] !== 4 && sprite === self[N.sprite_index]) hooks.safe(() => atHisFeet(self, sprite, x, y, sy, now));
+      const result = draw.apply(this, arguments);
+      if (alpha === 1 && sx === 2 && self[N.dragdist] !== undefined) hooks.safe(() => { if (self === hooks.ball() && !hooks.match()[N.kicking]) onBall(self, sky, x, y, now); });
+      return result;
     };
   }
 

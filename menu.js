@@ -8,10 +8,10 @@
     ['pocket', 'POCKET', 'ON PASS PLAYS THE LINE AND BLOCKING TIGHT ENDS FORM A POCKET YOU CAN STEP UP INTO. EDGE RUSHERS GET PUSHED PAST THE QB. BLOCKERS STAY UP FOR 3.5 SECONDS.'],
     ['runBlock', 'RUN BLOCK', 'AFTER A HANDOFF THE LINEMEN DRIVE DEFENDERS AWAY TO OPEN A LANE. TIGHT ENDS AND RECEIVERS EACH PICK A MAN AND BLOCK HIM TOO. THE LINE BLOCKS BEST, THEN TIGHT ENDS, THEN RECEIVERS.'],
     ['longThrow', 'LONG PASS', 'A FULL DRAG THROWS FARTHER, UP TO ABOUT 50 YARDS WITH A 10 ARM. WEAKER WHILE MOVING BACK OR SIDEWAYS. THE CAMERA SLIDES DOWNFIELD. RECEIVERS USE THE WHOLE END ZONE.'],
-    ['plays', 'NEW PLAYS', 'REAL FORMATIONS LIKE TRIPS, BUNCH, EMPTY AND I FORMATION, WITH NEW ROUTES. TIGHT ENDS AND RECEIVERS CAN LINE UP IN THE BACKFIELD. TAP ANYONE WITH A BLUE ROUTE TO HAND OFF.'],
+    ['plays', 'NEW PLAYS', 'REAL FORMATIONS LIKE TRIPS, BUNCH, EMPTY AND I FORMATION, WITH NEW ROUTES. TIGHT ENDS AND RECEIVERS CAN LINE UP IN THE BACKFIELD. TAP ANYONE WITH A BLUE ROUTE TO HAND OFF. ON THESE PLAYS HE RUNS HIS ROUTE UNTIL YOU STEER.'],
     ['myPlays', 'MY PLAYS', 'DRAW UP TO 3 PLAYS OF YOUR OWN IN THE PLAYBOOK AND CALL EACH ONE ONCE PER GAME, BEFORE THE SNAP. PLAY 1 NEEDS A 4 STAR OFFENSIVE COORDINATOR, PLAY 2 A 4 STAR QB, PLAY 3 BOTH AT 5 STARS.'],
     ['legend', 'LEGEND', 'ADDS A LEVEL PAST EXTREME. TURN THIS ON, THEN PICK LEGEND ON THE DIFFICULTY BUTTON. A FASTER, TIGHTER DEFENSE THAT LEARNS: IT DOUBLES YOUR FAVORITE TARGET, JUMPS THE RUN IF YOU RUN A LOT AND CHASES A QB WHO LEAVES THE POCKET.'],
-    ['weather', 'ACCURATE\nWEATHER', 'MORE GAMES WITH WEATHER, BY CITY AND TIME OF YEAR. RAIN: SHORTER, WILDER THROWS AND MANY DROPS. SNOW: BOTH TEAMS SLOW DOWN AND TIRE FAST, SHORTER THROWS, SOME DROPS. WIND BENDS HIGH THROWS. HURTS THE OTHER OFFENSE TOO. STARTS NEXT GAME.'],
+    ['weather', 'ACCURATE\nWEATHER', 'MORE GAMES WITH WEATHER, BY CITY AND SEASON. RAIN: SHORTER, WILDER THROWS, MANY DROPS. SNOW: BOTH TEAMS SLOW DOWN AND TIRE, SHORTER THROWS, SOME DROPS. WIND PUSHES THROWS THE WAY THE ARROW POINTS. HURTS THE OTHER OFFENSE TOO. STARTS NEXT GAME.'],
     ['badges', 'BADGES', 'A 5 STAR PLAYER ON OFFENSE, OR A KICKER, WEARS 1 OF 3 BADGES, AND 2 AT 6 STARS. CHANGE THEM ANY TIME ON HIS PAGE. WITH A TALENT SPOTTER ON OFFENSE, 5 STAR POTENTIAL BECOMES 6 WHILE HE IS YOUR COACH, WITH RATINGS UP TO 12.'],
     ['bonus', 'BONUS CC', 'HARDER GAMES PAY MORE. THE COACHING CREDITS YOU EARN COUNT DOUBLE ON EXTREME AND TRIPLE ON LEGEND.'],
     ['clutch', 'CLUTCH', 'CLOSE GAMES COME DOWN TO YOU. LATE IN THE 4TH AND IN OVERTIME THE OTHER TEAM IS LESS LIKELY TO PUT IT OUT OF REACH OR RUN OUT THE CLOCK. IF YOU LEAD BY ONE SCORE THEY SCORE MORE, BUT LEAVE YOU TIME. PICK PLAYOFFS, SEASON OR BOTH.'],
@@ -1009,16 +1009,15 @@
     drawBadges();
   });
 
-  // RAIN, SNOW or WIND 7/10 with an arrow the way it blows, coloured by how strong it is. The game's wind stops at 9.
-  const windOf10 = (wind) => Math.round(wind * 10 / 9);
-  const WIND_COLORS = [WHITE, '#4be36a', '#ffe14d', '#ff3b30', '#8a0000', '#3a0000'];
-  const windColor = (n) => WIND_COLORS[n <= 2 ? 0 : n <= 4 ? 1 : n <= 6 ? 2 : n <= 8 ? 3 : n === 9 ? 4 : 5];
+  // RAIN, SNOW or WIND 7 with an arrow the way it blows, coloured by how strong it is. The same number, 0 to 9, the game shows on kicks.
+  const WIND_COLORS = [WHITE, '#4be36a', '#ffe14d', '#ff3b30', '#8a0000'];
+  const windColor = (n) => WIND_COLORS[n <= 2 ? 0 : n <= 4 ? 1 : n <= 6 ? 2 : n <= 8 ? 3 : 4];
   const skySign = surface(300, 30, 'pointer-events:none;');
   let skyShown = '';
   function drawSky(canvas, inMatch) {
     const sky = inMatch && window.__brb.sky ? window.__brb.sky() : null;
     if (sky) {
-      const label = [['', 'RAIN', 'SNOW'][sky.type], sky.wind > 0 ? `WIND ${windOf10(sky.wind)}/10` : ''].filter(Boolean).join('  ');
+      const label = [['', 'RAIN', 'SNOW'][sky.type], sky.wind > 0 ? `WIND ${sky.wind}` : ''].filter(Boolean).join('  ');
       if (skyShown !== label + sky.dir) {
         skyShown = label + sky.dir;
         const g = skySign.getContext('2d');
@@ -1029,7 +1028,7 @@
         text(g, label, 7, 6);
         if (sky.wind > 0) {
           const a = sky.dir * Math.PI / 4, dx = Math.cos(a), dy = -Math.sin(a), x = measure(label, 1) + 31, y = 15;
-          const n = windOf10(sky.wind), arrow = (width, color) => {
+          const n = sky.wind, arrow = (width, color) => {
             pixelLine(g, x - dx * 11, y - dy * 11, x + dx * 11, y + dy * 11, width, color);
             for (const turn of [2.5, -2.5]) pixelLine(g, x + dx * 11, y + dy * 11, x + dx * 11 + Math.cos(-a + turn) * 9, y + dy * 11 + Math.sin(-a + turn) * 9, width, color);
           };
@@ -1482,6 +1481,7 @@
     place(pause, canvas, 292, 2, 17, 15, inMatch && !paused && !boxed);       // the game dims behind a message, these can't
     place(redo, canvas, 312, 2, 17, 15, inMatch && !paused && !boxed && practice.playing);
     if (name === 'rm_match') { if (!playing && bookOf()) { playing = true; bookOf().newGame(); } } else if (name) playing = false;   // a new game: every play is ready again
+    if (aiming && name && name !== 'rm_match' && window.__brb.refit) window.__brb.refit();
     aiming = name === 'rm_match';
     drawCalls(canvas, inMatch && !boxed);
     drawSky(canvas, inMatch && !paused && !boxed);

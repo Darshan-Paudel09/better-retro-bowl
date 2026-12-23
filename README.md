@@ -34,6 +34,7 @@ Don't edit `menu.js`, `qb.js`, `field.js` or anything in `dist/`: the build over
 | `src/field/32-badges.js` | Badges: the list and what each one does |
 | `src/menu/55-badge-art.js` | A picture for each badge, one letter per pixel |
 | `src/field/34-catch-poses.js` | The one-handed catch and the MOSS leap |
+| `src/field/35-weather-looks.js` | What weather looks like on a play: wind streaks, a wet or frosted ball, snow at the feet |
 | `src/field/37-clutch.js` | CLUTCH: late in close games the other team's drives leave the result up to you |
 | `38-receiver-rushing.js` | The RUSHING page for tight ends and receivers |
 | `src/field/36-bonus-credits.js` | BONUS CC: earned coaching credits count 2x on Extreme, 3x on LEGEND |

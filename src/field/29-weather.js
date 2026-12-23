@@ -13,9 +13,15 @@
   const TIRED = 0.005;                        // snow: speed everyone loses each quarter, per point of stamina below 12
   const DROPS = { [RAIN]: 1, [SNOW]: 0.5 };   // how many catches are dropped, times dropChance
   const dropChance = (skill) => clamp(0.28 - 0.016 * skill, 0.09, 0.26);      // 12% for a 10, 20% for a 5
-  const DRIFT = 0.00027;               // px per tick, per point of wind and px of height: about 4 yards sideways on a 50 yard throw in the worst wind
+  // How far the wind moves a pass each tick, in px: more the higher it is (ALOFT per px), but a low one feels it too (LOW).
+  // BREEZE is what any wind does, GUST what each point adds. Sideways on a 55 yard throw: about 3 yards in a wind of 1, 5 in a
+  // wind of 5. On a 27 yard throw: about 0.7 and 1.3, and 2 in the worst wind (9).
+  const BREEZE = 0.0016, GUST = 0.0004, LOW = 95, ALOFT = 0.6;
+  const BLOWN = 22, SLIPPED = 1.6;     // px the wind moved a pass, and degrees it slipped, before a sign says so
   function installWeather(N, hooks, team, badges) {
     const practice = window.__brb && window.__brb.practice;
+    const say = (words, spot) => { const mod = window.__brb; if (mod && mod.pop) mod.pop(words, 'them', () => spot); };
+    let blown = { x: 0, y: 0 };                // how far the wind has moved this pass
     let accuracy = 1, flying = false;           // your quarterback's, and is a pass in the air
     const kind = () => { const sky = on('weather') && !practice.active && hooks.weather(); return sky ? Number(sky[N.type]) : 0; };     // practice is always dry
     const create = hooks.create && window[hooks.create];
@@ -50,9 +56,12 @@
       if (thrown && !flying && !badges.steady() && !hooks.match()[N.kicking]) {
         const much = MISS[kind()] || 0, luck = () => Math.random() + Math.random() - 1;       // mostly near 0
         const skill = clamp(accuracy, 1, 12);
-        ball[N.direc] += luck() * 1.5 * much * (MISS_BY[0] - MISS_BY[1] * skill);
+        const off = luck() * 1.5 * much * (MISS_BY[0] - MISS_BY[1] * skill);
+        ball[N.direc] += off;
+        if (Math.abs(off) > SLIPPED) say(kind() === SNOW ? 'ICY GRIP' : 'SLIPPED', { x: ball.x, y: ball.y });
         ball[N.velocity] *= 1 + luck() * much * SHORT;
       }
+      if (thrown && !flying) blown = { x: 0, y: 0 };
       flying = thrown;
     }
     const fly = hooks.fly && window[hooks.fly];
@@ -67,9 +76,15 @@
       }
       const result = fly.apply(this, arguments);
       if (!kick && on('weather') && !badges.steady() && wind > 0 && ball[N.height] > 1 && (arguments[2] || hooks.ball()[N.state] === 3)) {
-        const push = wind * ball[N.height] * DRIFT, angle = sky[N.wind_dir] * Math.PI / 4;
+        const push = (BREEZE + GUST * wind) * (LOW + ALOFT * ball[N.height]), angle = sky[N.wind_dir] * Math.PI / 4;
         ball.x += Math.cos(angle) * push;
         ball.y -= Math.sin(angle) * push;
+        if (!arguments[2]) {
+          const was = Math.hypot(blown.x, blown.y);
+          blown.x += Math.cos(angle) * push;
+          blown.y -= Math.sin(angle) * push;
+          if (was < BLOWN && Math.hypot(blown.x, blown.y) >= BLOWN) say('WIND', ball);      // it follows the ball
+        }
       }
       return result;
     };

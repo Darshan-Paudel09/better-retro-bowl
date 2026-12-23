@@ -54,16 +54,15 @@
     drawBadges();
   });
 
-  // RAIN, SNOW or WIND 7/10 with an arrow the way it blows, coloured by how strong it is. The game's wind stops at 9.
-  const windOf10 = (wind) => Math.round(wind * 10 / 9);
-  const WIND_COLORS = [WHITE, '#4be36a', '#ffe14d', '#ff3b30', '#8a0000', '#3a0000'];
-  const windColor = (n) => WIND_COLORS[n <= 2 ? 0 : n <= 4 ? 1 : n <= 6 ? 2 : n <= 8 ? 3 : n === 9 ? 4 : 5];
+  // RAIN, SNOW or WIND 7 with an arrow the way it blows, coloured by how strong it is. The same number, 0 to 9, the game shows on kicks.
+  const WIND_COLORS = [WHITE, '#4be36a', '#ffe14d', '#ff3b30', '#8a0000'];
+  const windColor = (n) => WIND_COLORS[n <= 2 ? 0 : n <= 4 ? 1 : n <= 6 ? 2 : n <= 8 ? 3 : 4];
   const skySign = surface(300, 30, 'pointer-events:none;');
   let skyShown = '';
   function drawSky(canvas, inMatch) {
     const sky = inMatch && window.__brb.sky ? window.__brb.sky() : null;
     if (sky) {
-      const label = [['', 'RAIN', 'SNOW'][sky.type], sky.wind > 0 ? `WIND ${windOf10(sky.wind)}/10` : ''].filter(Boolean).join('  ');
+      const label = [['', 'RAIN', 'SNOW'][sky.type], sky.wind > 0 ? `WIND ${sky.wind}` : ''].filter(Boolean).join('  ');
       if (skyShown !== label + sky.dir) {
         skyShown = label + sky.dir;
         const g = skySign.getContext('2d');
@@ -74,7 +73,7 @@
         text(g, label, 7, 6);
         if (sky.wind > 0) {
           const a = sky.dir * Math.PI / 4, dx = Math.cos(a), dy = -Math.sin(a), x = measure(label, 1) + 31, y = 15;
-          const n = windOf10(sky.wind), arrow = (width, color) => {
+          const n = sky.wind, arrow = (width, color) => {
             pixelLine(g, x - dx * 11, y - dy * 11, x + dx * 11, y + dy * 11, width, color);
             for (const turn of [2.5, -2.5]) pixelLine(g, x + dx * 11, y + dy * 11, x + dx * 11 + Math.cos(-a + turn) * 9, y + dy * 11 + Math.sin(-a + turn) * 9, width, color);
           };
