@@ -81,7 +81,7 @@
 
   const cardAt = (i) => [36 + i * 302, 104, 284, 336], cardButton = (i) => [36 + i * 302 + 52, 372, 180, 58];
   const LOOK = [184, 62, 592, 398], EARLIER = [76, 230, 72, 62], LATER = [812, 230, 72, 62], PICK = [390, 472, 180, 58];
-  const ROUTES_BALL = 200, FIELD = [24, 58, 500, 336], SAVE = [762, 466, 180, 62], FLIP = [582, 466, 170, 62];
+  const ROUTES_BALL = 200, FIELD = [24, 58, 500, 336], SAVE = [762, 466, 180, 62], FLIP = [612, 466, 140, 62], CHANGE = [418, 466, 184, 62];
   const jobAt = (i) => [22 + i * 101, 402, 98, 54];
   const routeAt = (i) => [542 + (i % 3) * 134, 82 + Math.floor(i / 3) * 75, 128, 70];
 
@@ -117,7 +117,8 @@
         write(g, label, Math.round(x + (w - textWidth(label, 2)) / 2), y + 53, 2, chosen ? '#111' : WHITE);
       });
       const left = draft.routes.filter((r) => !r).length;
-      text(g, left ? `${left} LEFT TO PICK` : 'READY TO SAVE', 330, 486, 0.5);
+      text(g, left ? `${left} LEFT TO PICK` : 'READY TO SAVE', 250, 486, 0.5);
+      button(g, CHANGE, RED, 'FORMATION');
       button(g, FLIP, RED, 'FLIP');
       button(g, SAVE, left ? GRAY : RED, 'SAVE');
       return;
@@ -154,8 +155,7 @@
   function clickPlays(hit) {
     const book = bookOf();
     if (hit(BACK) || !book) {
-      if (onPlays === 'routes') draft.look = Object.keys(book.formations).indexOf(draft.formation);
-      onPlays = onPlays === 'routes' ? 'formation' : onPlays === 'formation' ? 'plays' : null;
+      onPlays = onPlays === 'plays' || !book ? null : onPlays === 'formation' && draft.formation ? 'routes' : 'plays';
       return;
     }
     if (onPlays === 'plays') {
@@ -180,6 +180,9 @@
         draft.routes[draft.pick] = route;
         const next = draft.routes.findIndex((r) => !r);              // on to the next player without one
         if (next >= 0) draft.pick = next;
+      } else if (hit(CHANGE)) {
+        draft.look = Object.keys(book.formations).indexOf(draft.formation);
+        onPlays = 'formation';
       } else if (hit(FLIP)) draft.flip = !draft.flip;
       else if (hit(SAVE) && draft.routes.every(Boolean)) {
         const mine = [0, 1, 2].map((n) => window.__brb.myPlays()[n] || null);

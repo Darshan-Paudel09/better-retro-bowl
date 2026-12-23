@@ -13,7 +13,7 @@
     ['legend', 'LEGEND', 'ADDS A LEVEL PAST EXTREME. TURN THIS ON, THEN PICK LEGEND ON THE DIFFICULTY BUTTON. A FASTER, TIGHTER DEFENSE THAT LEARNS: IT DOUBLES YOUR FAVORITE TARGET, JUMPS THE RUN IF YOU RUN A LOT AND CHASES A QB WHO LEAVES THE POCKET.'],
     ['weather', 'WEATHER', 'ACCURATE WEATHER BY CITY AND SEASON, AND IT MATTERS. RAIN: SHORTER, WILDER THROWS, A FEW DROPS, MISSED TACKLES AND DROPPED INTERCEPTIONS. SNOW: BOTH TEAMS SLOW DOWN AND TIRE, AND THE SAME AS RAIN BUT LESS. WIND PUSHES THROWS THE WAY THE ARROW POINTS. HURTS THE OTHER OFFENSE TOO. STARTS NEXT GAME.'],
     ['badges', 'BADGES', 'A 5 STAR PLAYER ON OFFENSE, OR A KICKER, WEARS 1 OF 3 BADGES, AND 2 AT 6 STARS. CHANGE THEM ANY TIME ON HIS PAGE. WITH A TALENT SPOTTER ON OFFENSE, 5 STAR POTENTIAL BECOMES 6 WHILE HE IS YOUR COACH, WITH RATINGS UP TO 12. STAMINA PAST 10: HE GETS STRONGER EVERY QUARTER.'],
-    ['positions', 'POSITIONS', 'PLAY A BACK, TIGHT END OR RECEIVER AT ANOTHER OF THOSE SPOTS. PRESS SWITCH ON HIS PAGE BETWEEN GAMES. FILL AN OPEN SPOT OR SWAP WITH SOMEONE. HE KEEPS HIS OWN RATINGS, SPEED, BADGES AND STATS.'],
+    ['positions', 'POSITIONS', 'PLAY ONE BACK, TIGHT END OR RECEIVER AT ANOTHER OF THOSE SPOTS. PRESS SWITCH ON THE ROSTER BETWEEN GAMES. HE FILLS AN OPEN SPOT OR SWAPS WITH A STARTER, AND KEEPS HIS OWN RATINGS, SPEED, BADGES AND STATS.'],
     ['bonus', 'BONUS', 'HARDER GAMES PAY MORE: DOUBLE ON EXTREME, TRIPLE ON LEGEND. CC IS THE COACHING CREDITS YOU EARN. XP IS WHAT YOUR PLAYERS AND COORDINATORS LEARN FROM A GAME. PICK ONE OR BOTH.'],
     ['nflOt', 'NFL OT', 'OVERTIME BY THE NFL RULES. CALL THE COIN TOSS. BOTH TEAMS GET THE BALL, EVEN AFTER A TOUCHDOWN. STILL TIED AFTER THAT, THE NEXT SCORE WINS. A SEASON GAME CAN END IN A TIE, A PLAYOFF GAME PLAYS ON.'],
     ['clutch', 'CLUTCH', 'CLOSE GAMES COME DOWN TO YOU. LATE IN THE 4TH AND IN OVERTIME THE OTHER TEAM IS LESS LIKELY TO PUT IT OUT OF REACH OR RUN OUT THE CLOCK. IF YOU LEAD BY ONE SCORE THEY SCORE MORE, BUT LEAVE YOU TIME: ABOUT 45 SECONDS, 35 ON EXTREME, 30 ON LEGEND. HAPPENS ABOUT 2 TIMES IN 3. PICK PLAYOFFS, SEASON OR BOTH.'],
@@ -87,14 +87,14 @@
     if (games === null) delete legends[id]; else legends[id] = games;
     try { localStorage.setItem(LEGEND_KEY, JSON.stringify(legends)); } catch (err) { console.warn('[brb] could not save the difficulty', err); }
   };
-  // Who starts out of position, by career: for each of the five spots (src/field/45-out-of-position.js) a player's id, or null for whoever is next in line.
+  // The one player out of position, by career (src/field/45-out-of-position.js): his id, which of the five spots he has, and the id of the man he traded with, or ''.
   const LINEUP_KEY = 'brb.lineups';
   const lineups = readStored(LINEUP_KEY);
-  const isMove = (m) => m === null || typeof m === 'string';
-  for (const id of Object.keys(lineups)) if (!Array.isArray(lineups[id]) || lineups[id].length !== 5 || !lineups[id].every(isMove)) delete lineups[id];
+  const isSwitch = (m) => !!m && typeof m.id === 'string' && typeof m.other === 'string' && [0, 1, 2, 3, 4].includes(m.at);
+  for (const id of Object.keys(lineups)) if (!isSwitch(lineups[id])) delete lineups[id];
   window.__brb.lineups = () => lineups;
-  window.__brb.keepLineup = (id, moves) => {         // moves: null when everyone is back home
-    if (moves) lineups[id] = moves; else delete lineups[id];
+  window.__brb.keepLineup = (id, move) => {          // move: null when everyone is back home
+    if (move) lineups[id] = move; else delete lineups[id];
     try { localStorage.setItem(LINEUP_KEY, JSON.stringify(lineups)); } catch (err) { console.warn('[brb] could not save the lineup', err); }
   };
   // Each player's stats by season, by career and then by player. Kept apart, because it is only read when it is needed.
@@ -842,7 +842,7 @@
 
   const cardAt = (i) => [36 + i * 302, 104, 284, 336], cardButton = (i) => [36 + i * 302 + 52, 372, 180, 58];
   const LOOK = [184, 62, 592, 398], EARLIER = [76, 230, 72, 62], LATER = [812, 230, 72, 62], PICK = [390, 472, 180, 58];
-  const ROUTES_BALL = 200, FIELD = [24, 58, 500, 336], SAVE = [762, 466, 180, 62], FLIP = [582, 466, 170, 62];
+  const ROUTES_BALL = 200, FIELD = [24, 58, 500, 336], SAVE = [762, 466, 180, 62], FLIP = [612, 466, 140, 62], CHANGE = [418, 466, 184, 62];
   const jobAt = (i) => [22 + i * 101, 402, 98, 54];
   const routeAt = (i) => [542 + (i % 3) * 134, 82 + Math.floor(i / 3) * 75, 128, 70];
 
@@ -878,7 +878,8 @@
         write(g, label, Math.round(x + (w - textWidth(label, 2)) / 2), y + 53, 2, chosen ? '#111' : WHITE);
       });
       const left = draft.routes.filter((r) => !r).length;
-      text(g, left ? `${left} LEFT TO PICK` : 'READY TO SAVE', 330, 486, 0.5);
+      text(g, left ? `${left} LEFT TO PICK` : 'READY TO SAVE', 250, 486, 0.5);
+      button(g, CHANGE, RED, 'FORMATION');
       button(g, FLIP, RED, 'FLIP');
       button(g, SAVE, left ? GRAY : RED, 'SAVE');
       return;
@@ -915,8 +916,7 @@
   function clickPlays(hit) {
     const book = bookOf();
     if (hit(BACK) || !book) {
-      if (onPlays === 'routes') draft.look = Object.keys(book.formations).indexOf(draft.formation);
-      onPlays = onPlays === 'routes' ? 'formation' : onPlays === 'formation' ? 'plays' : null;
+      onPlays = onPlays === 'plays' || !book ? null : onPlays === 'formation' && draft.formation ? 'routes' : 'plays';
       return;
     }
     if (onPlays === 'plays') {
@@ -941,6 +941,9 @@
         draft.routes[draft.pick] = route;
         const next = draft.routes.findIndex((r) => !r);              // on to the next player without one
         if (next >= 0) draft.pick = next;
+      } else if (hit(CHANGE)) {
+        draft.look = Object.keys(book.formations).indexOf(draft.formation);
+        onPlays = 'formation';
       } else if (hit(FLIP)) draft.flip = !draft.flip;
       else if (hit(SAVE) && draft.routes.every(Boolean)) {
         const mine = [0, 1, 2].map((n) => window.__brb.myPlays()[n] || null);
@@ -1004,17 +1007,12 @@
   // What each badge does is in src/field/32-badges.js.
   const badgeOpen = surface(148, 68, 'cursor:pointer;');
   const badgePage = surface(960, 540, 'cursor:pointer;');
-  const PICKS = [0, 1, 2].map((i) => [40 + i * 300, 128, 280, 300]);
-  const pickOf = ([x, y, w]) => [x + (w - 180) / 2, y + 232, 180, 54];
+  const PICKS = [0, 1, 2].map((i) => [40 + i * 300, 112, 280, 330]);
+  const pickOf = ([x, y, w]) => [x + (w - 180) / 2, y + 264, 180, 54];
   let badgesOpen = false;
   const profileOf = () => (window.__brb.badges ? window.__brb.badges.profile() : null);
   // The button in the row under a player's page.
-  function drawBadgeOpen(wide = 148) {
-    const g = badgeOpen.getContext('2d');
-    badgeOpen.width = wide;                                    // also clears it
-    g.imageSmoothingEnabled = false;
-    button(g, [0, 0, wide, 68], RED, 'BADGES');
-  }
+  function drawBadgeOpen() { const g = badgeOpen.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, 148, 68); button(g, [0, 0, 148, 68], RED, 'BADGES'); }
   drawBadgeOpen();
   // The badges he is wearing, in the gap under VALUE. Two long names don't fit, then it is only the pictures.
   const badgeWorn = surface(380, 38, 'pointer-events:none;'), WORN_SPOT = [39, 128, 190, 19];
@@ -1052,10 +1050,11 @@
       box(g, x, y, w, h, has ? RED : NAVY);
       if (BADGE_ART[id]) drawIcon(g, BADGE_ART[id], x + w / 2 - 32, y + 12, 4);
       text(g, name, x + w / 2, y + 84, 0.5);
-      wrap(about, w - 30).forEach((line, n) => text(g, line, x + w / 2, y + 112 + n * 24, 0.5));
+      const lines = wrap(about, w - 30), step = Math.min(24, 148 / lines.length);          // all of it above the button
+      lines.forEach((line, n) => text(g, line, x + w / 2, Math.round(y + 112 + n * step), 0.5));
       if (p.slots) button(g, pickOf(PICKS[i]), has ? NAVY : BLUE, has ? 'ON' : 'PICK');
     });
-    if (p.slots === 1) text(g, 'A SECOND BADGE OPENS AT 6 STARS.', 480, 448, 0.5);
+    if (p.slots === 1) text(g, 'A SECOND BADGE OPENS AT 6 STARS.', 480, 454, 0.5);
     button(g, BACK, RED, '<');
   }
   badgeOpen.addEventListener('click', () => { badgesOpen = true; drawBadges(); });
@@ -1495,12 +1494,13 @@
   });
 
   // Season highlights. Every replay is filmed off the game's own canvas from its first frame, and thrown away unless you press
-  // FAVORITE, so saving only waits for the rest of the play. Only the play at normal speed is filmed, once and in order: the film stops while
+  // FAVORITE, so saving only waits for the rest of the play, which then runs three times
+  // as fast. The clip remembers from when, and plays that part slower. Only the play at normal speed is filmed, once and in order: the film stops while
   // you hold, rewind or speed up, and carries on where it stopped. A highlight is a short video: it looks the same for good, plays without a match, and can be saved as a file.
   // They live in the browser's database for this site. localStorage holds about 5 MB, and the career needs that.
   // Two tables with the same ids: clips (what the list shows) and videos, so the list never loads a video.
   const FILM_TYPES = ['video/mp4;codecs=avc1.42E033', 'video/mp4', 'video/webm;codecs=vp8', 'video/webm'];
-  const STEP = 0.25;                                  // how far a replay moves in one frame of the game, at normal speed
+  const FAST = 3, STEP = 0.25;                                  // how far a replay moves in one frame of the game, at normal speed
   const filmType = window.MediaRecorder && window.indexedDB && HTMLCanvasElement.prototype.captureStream && FILM_TYPES.find((type) => MediaRecorder.isTypeSupported(type));
   let shelf = null;
   const openShelf = () => shelf || (shelf = new Promise((done, fail) => {
@@ -1542,16 +1542,16 @@
     filmed = true;
     let tracks = [];
     try {
-      const stream = document.querySelector('canvas').captureStream(30), parts = [];
+      const stream = document.querySelector('canvas').captureStream(60), parts = [];
       tracks = stream.getTracks();
       const recorder = new MediaRecorder(stream, { mimeType: filmType, videoBitsPerSecond: 4000000 });
       const at = window.__brb.replayAt();
-      const mine = { recorder, picture: '', wanted: null, at, upTo: at };      // wanted: what happened in it, once you press FAVORITE. upTo: the replay is on film up to here
+      const mine = { recorder, picture: '', wanted: null, at, upTo: at, ran: 0, last: 0, rates: [] };      // wanted: what happened in it, once you press FAVORITE. upTo: the replay is on film up to here. ran: how long it is, in seconds. rates: from when it plays at which speed
       recorder.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
       recorder.onerror = (e) => { console.warn('[brb] could not film the replay', e.error); if (film === mine) endFilm(); };
       recorder.onstop = () => {
         tracks.forEach((track) => track.stop());
-        if (mine.wanted) keepClip({ ...mine.wanted, id: Date.now(), type: filmType.split(';')[0], picture: mine.picture }, new Blob(parts, { type: filmType.split(';')[0] }));
+        if (mine.wanted) keepClip({ ...mine.wanted, id: Date.now(), type: filmType.split(';')[0], picture: mine.picture, rates: mine.rates }, new Blob(parts, { type: filmType.split(';')[0] }));
       };
       recorder.start();
       film = mine;
@@ -1561,7 +1561,7 @@
     }
   }
   favorite.addEventListener('click', () => {
-    if (saving()) { film.wanted = null; drawFavorite(); return; }        // pressed by accident: it goes on as a replay nobody saved
+    if (saving()) { forget(); return; }
     if (keeping || performance.now() < favUntil) return;
     if (window.__brb.replayWaits()) { window.__brb.endReplay(); return; }
     if (!film) { window.__brb.seekReplay(0); startFilm(); }
@@ -1569,7 +1569,12 @@
     try { film.wanted = window.__brb.replayAbout(); } catch (e) { console.warn('[brb] could not save the replay', e); endFilm(); tell('NOT SAVED'); }
     drawFavorite();
   });
+  // Pressed by accident: it goes on as a replay nobody saved.
+  function forget() { film.wanted = null; pace(1); drawFavorite(); update(); }
+  // From here on the film plays at this speed: 1, or 1 / FAST for what was filmed fast.
+  const pace = (rate) => { const { rates, ran } = film; if ((rates.length ? rates[rates.length - 1][1] : 1) !== rate) rates.push([ran, rate]); };
   unsave.addEventListener('click', () => {
+    if (saving()) { forget(); return; }
     const id = justSaved;
     if (!id) return;
     justSaved = 0;
@@ -1599,10 +1604,17 @@
     if (!up) { filmed = false; justSaved = 0; return; }
     if (!film && !filmed) startFilm();
     if (!film) return;
+    const now = performance.now();
+    if (film.recorder.state === 'recording' && film.last) film.ran += (now - film.last) / 1000;
+    film.last = now;
     let at = window.__brb.replayAt();
     const step = at - film.at;
     if (!step) return;
-    if (film.wanted && step < STEP) { at = film.at + STEP; window.__brb.seekReplay(at); }      // holding doesn't slow it down while it's saved
+    if (film.wanted) {                                // the rest goes by faster, up to the last frame, and holding doesn't slow it down
+      pace(1 / FAST);
+      at = Math.max(at, Math.min(film.at + STEP * FAST, window.__brb.replayLength() - 1));
+      window.__brb.seekReplay(at);
+    }
     const next = !!film.wanted || (Math.abs(step - STEP) < 0.01 && at > film.upTo && at <= film.upTo + STEP + 0.01);
     film.at = at;
     const roll = next && !paused;                     // a last frame can still come after you pause
@@ -1630,10 +1642,30 @@
   const reel = document.createElement('video');
   reel.style.cssText = 'position:fixed;z-index:2147483647;display:none;background:#000;cursor:pointer;';
   Object.assign(reel, { loop: true, muted: true, playsInline: true });
-  reel.addEventListener('click', () => { if (reel.paused) reel.play(); else reel.pause(); });
+  reel.addEventListener('click', () => { if (making) return; if (reel.paused) reel.play(); else reel.pause(); });
   document.body.append(reel);
   let onClips = false, clips = null, season = 1, clipPage = 0, clip = null, sure = false, clipNote = '';
   const pictures = new Map();                         // by highlight, while the page is open
+  // The part that was filmed fast plays at the speed it had.
+  function keepPace() {
+    if (!clip || !reel.src) return;
+    const rate = ((clip.rates || []).filter(([from]) => from <= reel.currentTime).pop() || [0, 1])[1];
+    if (reel.playbackRate !== rate) reel.playbackRate = rate;
+    nextFrame(keepPace);
+  }
+  // The file to keep has to have the right speed in itself, so a clip with a fast part is played through once and filmed.
+  let making = false;
+  const rightSpeed = () => new Promise((done, fail) => {
+    const recorder = new MediaRecorder(reel.captureStream(), { mimeType: filmType, videoBitsPerSecond: 4000000 }), parts = [];
+    recorder.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
+    recorder.onstop = () => { reel.loop = true; if (clip) { reel.play().catch(() => {}); done(new Blob(parts, { type: filmType.split(';')[0] })); } else fail(new Error('closed')); };
+    recorder.onerror = (e) => fail(e.error);
+    reel.onended = reel.onemptied = () => { reel.onended = reel.onemptied = null; if (recorder.state !== 'inactive') recorder.stop(); };
+    reel.loop = false;
+    reel.pause();
+    reel.currentTime = 0;
+    reel.onseeked = () => { reel.onseeked = null; recorder.start(); reel.play().catch(fail); };
+  });
   const seasons = () => [...new Set(clips.map((c) => c.year))].sort((a, b) => a - b);
   const ofSeason = () => clips.filter((c) => c.year === season);
   const pages = () => Math.max(1, Math.ceil(ofSeason().length / PER_PAGE));
@@ -1664,6 +1696,7 @@
       if (!video) throw new Error('the video is gone');
       reel.src = URL.createObjectURL(video);
       reel.play().catch(() => {});                    // a click plays it then
+      keepPace();
       update();
     } catch (e) { console.warn('[brb] could not open the highlight', e); clipNote = 'THIS VIDEO COULD NOT BE OPENED.'; drawPage(); }
   }
@@ -1681,7 +1714,7 @@
       g.fillStyle = '#000';
       g.fillRect(...SCREEN);
       if (clipNote) text(g, clipNote, 500, 240, 0.5);
-      else button(g, KEEP_FILE, RED, 'SAVE VIDEO');
+      else button(g, KEEP_FILE, making ? BLUE : RED, making ? 'SAVING' : 'SAVE VIDEO');
       button(g, THROW_OUT, sure ? RED : BLUE, sure ? 'SURE?' : 'DELETE');
       return;
     }
@@ -1718,11 +1751,19 @@
   function clickClips(hit) {
     if (clip) {
       if (hit(BACK)) return closeClip();
+      if (making) return;
       if (hit(KEEP_FILE) && reel.src) {
-        const link = document.createElement('a');
-        link.href = reel.src;
-        link.download = `better-bowl-season-${clip.year}-${clip.practice ? 'practice' : `week-${clip.week}`}-${clip.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.${clip.type === 'video/mp4' ? 'mp4' : 'webm'}`;
-        link.click();
+        const c = clip, download = (href) => {
+          const link = document.createElement('a');
+          link.href = href;
+          link.download = `better-bowl-season-${c.year}-${c.practice ? 'practice' : `week-${c.week}`}-${c.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.${c.type === 'video/mp4' ? 'mp4' : 'webm'}`;
+          link.click();
+        };
+        if (!(c.rates || []).length) { download(reel.src); return; }
+        making = true;
+        rightSpeed().then((video) => { const href = URL.createObjectURL(video); download(href); setTimeout(() => URL.revokeObjectURL(href), 60000); }, (e) => { if (clip === c) console.warn('[brb] could not make the video', e); })
+          .then(() => { making = false; if (pageOpen && onClips) drawPage(); });
+        return;
       }
       if (!hit(THROW_OUT)) { sure = false; return; }
       if (!sure) { sure = true; return; }
@@ -1908,48 +1949,52 @@
     }
   }
 
-  // The page behind SWITCH on a back's, tight end's or receiver's page: who starts at the five spots, and a button to put him
-  // at each. The lineup itself is in src/field/45-out-of-position.js.
-  const spotOpen = surface(136, 68, 'cursor:pointer;');
+  // SWITCH, on the roster: pick a back, tight end or receiver on the left, then the spot he plays on the right. One switch at
+  // a time. The lineup itself is in src/field/45-out-of-position.js.
+  const spotOpen = surface(120, 36, 'cursor:pointer;'), SWITCH_AT = [386, 7, 60, 18];
   const spotPage = surface(960, 540, 'cursor:pointer;');
-  const SPOT_ROWS = [0, 1, 2, 3, 4].map((i) => [150, 118 + i * 62, 660, 56]), ALL_BACK = [690, 464, 250, 68];
-  const takeOf = ([x, y, w]) => [x + w - 156, y + 6, 148, 44];
-  let spotsUp = false;
-  const spotsOf = () => (window.__brb.positions ? window.__brb.positions.profile() : null);
-  function drawSpotOpen(wide = 136) {
-    const g = spotOpen.getContext('2d');
-    spotOpen.width = wide;                                     // also clears it
-    g.imageSmoothingEnabled = false;
-    button(g, [0, 0, wide, 68], RED, 'SWITCH');
-  }
+  const SPOT_TOP = 112, manAt = (i, many) => { const step = Math.min(58, 340 / many); return [30, SPOT_TOP + i * step, 400, Math.min(52, step - 4)]; };
+  const spotAt = (i) => [470, SPOT_TOP + i * 58, 460, 52], takeOf = ([x, y, w]) => [x + w - 132, y + 4, 126, 44], ALL_BACK = [690, 464, 240, 68];
+  let spotsUp = false, moving = null;                                   // moving: the man picked on the left
+  const spotsOf = () => (window.__brb.positions ? window.__brb.positions.now() : null);
+  function drawSpotOpen() { const g = spotOpen.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, 120, 36); button(g, [0, 0, 120, 36], RED, 'SWITCH'); }
   drawSpotOpen();
   function drawSpots() {
-    const g = spotPage.getContext('2d'), his = spotsOf();
-    if (!his) { spotsUp = false; return; }
+    const g = spotPage.getContext('2d'), all = spotsOf();
+    if (!all) { spotsUp = false; return; }
+    const man = all.men.find((one) => one.id === moving);
     g.imageSmoothingEnabled = false;
     g.fillStyle = BLUE;
     g.fillRect(0, 0, 960, 540);
-    text(g, his.name, 480, 19, 0.5, 2);
-    text(g, !his.fit ? `${his.home}. HE CAN NOT PLAY RIGHT NOW.` : `${his.home}. ${his.now ? `STARTS AT ${his.now}.` : 'ON THE BENCH.'} WHERE SHOULD HE PLAY?`, 480, 82, 0.5);
-    his.spots.forEach((spot, i) => {
-      const [x, y] = SPOT_ROWS[i];
-      box(g, ...SPOT_ROWS[i], spot.him ? RED : NAVY);
-      text(g, spot.label, x + 20, y + 21);
-      text(g, spot.who ? `${spot.who}${spot.out ? `  (${spot.home})` : ''}` : 'OPEN', x + 120, y + 21, 0, 1, spot.who ? WHITE : FACT);
-      if (his.fit && !spot.him) button(g, takeOf(SPOT_ROWS[i]), BLUE, !spot.who ? 'FILL' : his.now ? 'SWAP' : 'TAKE');
+    text(g, 'SWITCH POSITIONS', 480, 19, 0.5, 2);
+    text(g, !man ? 'PICK A PLAYER.' : `NOW PICK WHERE ${man.name} PLAYS.`, 480, 74, 0.5);
+    all.men.forEach((one, i) => {
+      const spot = manAt(i, all.men.length), [x, y, w, h] = spot, line = y + h / 2 - 7;
+      box(g, ...spot, one === man ? RED : NAVY);
+      text(g, one.home, x + 16, line, 0, 1, one.fit ? WHITE : FACT);
+      text(g, one.name, x + 70, line, 0, 1, one.fit ? WHITE : FACT);
+      text(g, !one.fit ? 'OUT' : one.switched ? `AT ${one.now}` : one.now ? '' : 'BENCH', x + w - 16, line, 1, 1, one.switched ? YELLOW : FACT);
     });
-    text(g, 'HE KEEPS HIS OWN RATINGS, SPEED AND BADGES.', 480, 438, 0.5);
+    all.spots.forEach((spot, i) => {
+      const at = spotAt(i), [x, y] = at, out = spot.home && spot.home !== spot.label;
+      box(g, ...at, NAVY);
+      text(g, spot.label, x + 16, y + 19);
+      text(g, spot.who ? `${spot.who}${out ? ` (${spot.home})` : ''}` : 'OPEN', x + 70, y + 19, 0, 1, out ? YELLOW : spot.who ? WHITE : FACT);
+      if (man && man.home !== spot.label && spot.id !== man.id) button(g, takeOf(at), RED, !spot.who ? 'FILL' : man.now ? 'SWAP' : 'TAKE');
+    });
+    text(g, 'ONE SWITCH AT A TIME.', 480, 490, 0.5);
     button(g, BACK, RED, '<');
-    if (his.moved) button(g, ALL_BACK, RED, 'ALL BACK HOME');
+    if (all.moved) button(g, ALL_BACK, RED, 'SWITCH BACK');
   }
-  spotOpen.addEventListener('click', () => { spotsUp = true; drawSpots(); update(); });
+  spotOpen.addEventListener('click', () => { spotsUp = true; moving = null; drawSpots(); update(); });
   spotPage.addEventListener('click', (e) => {
     const r = spotPage.getBoundingClientRect(), px = (e.clientX - r.left) * 960 / r.width, py = (e.clientY - r.top) * 540 / r.height;
-    const hit = ([x, y, w, h]) => px >= x && px <= x + w && py >= y && py <= y + h, his = spotsOf();
-    if (!his || hit(BACK)) { spotsUp = false; update(); return; }
-    const at = SPOT_ROWS.findIndex((row) => hit(takeOf(row)));
-    if (at >= 0 && his.fit && !his.spots[at].him) window.__brb.positions.put(at);
-    else if (his.moved && hit(ALL_BACK)) window.__brb.positions.reset();
+    const hit = ([x, y, w, h]) => px >= x && px <= x + w && py >= y && py <= y + h, all = spotsOf();
+    if (!all || hit(BACK)) { spotsUp = false; update(); return; }
+    const picked = all.men.find((_, i) => hit(manAt(i, all.men.length))), at = all.spots.findIndex((_, i) => hit(takeOf(spotAt(i))));
+    if (picked && picked.fit) moving = picked.id;
+    else if (at >= 0 && moving !== null) { if (window.__brb.positions.put(moving, at)) moving = null; }
+    else if (all.moved && hit(ALL_BACK)) { window.__brb.positions.reset(); moving = null; }
     drawSpots();
   });
   // If the game itself stops on an error, say what it was on the screen, for a screenshot. The page has no easy console.
@@ -2004,7 +2049,7 @@
     [node.style.left, node.style.top, node.style.width, node.style.height] = spot;
   }
   drawOpen();
-  loadArt(() => { drawOpen(); drawBadgeOpen(badgeOpen.width); drawSpotOpen(spotOpen.width); if (spotsUp) drawSpots(); wornShown = ''; if (badgesOpen) drawBadges(); drawSeasonOpen(); if (seasonsUp) drawSeasons(); drawTitle(); if (pageOpen) drawPage(); });
+  loadArt(() => { drawOpen(); drawBadgeOpen(); drawSpotOpen(); if (spotsUp) drawSpots(); wornShown = ''; if (badgesOpen) drawBadges(); drawSeasonOpen(); if (seasonsUp) drawSeasons(); drawTitle(); if (pageOpen) drawPage(); });
   practice.show = drawThrown;
   moveRing();
   let playing = false;
@@ -2036,23 +2081,21 @@
     drawFavorite();
     const canKeep = inMatch && !paused && !boxed && favoriteUp();
     place(favorite, canvas, 398, 228, 74, 34, canKeep);
-    place(unsave, canvas, 318, 228, 74, 34, canKeep && canUnsave());
+    place(unsave, canvas, 318, 228, 74, 34, canKeep && (canUnsave() || !!saving()));
     drawCalls(canvas, inMatch && !boxed);
     drawSky(canvas, inMatch && !paused && !boxed);
     if (!inMatch) clearPops();
     if (window.__brb.statTabs) window.__brb.statTabs(name === 'rm_stats_player');
     const onProfile = name === 'rm_profile_player', his = onProfile ? profileOf() : null;
     if (his) drawWorn(his);
-    if (!onProfile) badgesOpen = spotsUp = false;
-    const plain = !badgesOpen && !spotsUp && !boxed;
-    place(badgeWorn, canvas, ...WORN_SPOT, !!his && plain);
-    const spots = onProfile && window.__brb.profileSpots ? window.__brb.profileSpots() : {};      // src/field/43-button-rows.js makes the room
-    for (const [which, opener, redraw] of [['badges', badgeOpen, drawBadgeOpen], ['positions', spotOpen, drawSpotOpen]]) {
-      const spot = spots[which];
-      if (spot && opener.width !== spot[2] * 2) redraw(spot[2] * 2);
-      place(opener, canvas, ...(spot || [0, 0, 1, 1]), !!spot && plain);
-    }
+    if (!onProfile) { badgesOpen = false; if (window.__brb.leftProfile) window.__brb.leftProfile(); }
+    place(badgeWorn, canvas, ...WORN_SPOT, !!his && !badgesOpen && !boxed);
+    const badgeAt = onProfile && window.__brb.badgeSpot && window.__brb.badgeSpot();      // src/field/43-button-rows.js makes the room
+    place(badgeOpen, canvas, ...(badgeAt || [0, 0, 1, 1]), !!badgeAt && !badgesOpen && !boxed);
     place(badgePage, canvas, 0, 0, 480, 270, badgesOpen);
+    const canSwitch = name === 'rm_roster' && !!spotsOf();
+    if (!canSwitch) spotsUp = false;
+    place(spotOpen, canvas, ...SWITCH_AT, canSwitch && !spotsUp && !boxed);
     place(spotPage, canvas, 0, 0, 480, 270, spotsUp);
     const shown = name === 'rm_stats_player' && window.__brb.bySeason ? window.__brb.bySeason() : null, onStats = !!shown;
     if (!onStats) seasonsUp = false;
@@ -2077,7 +2120,7 @@
   afterGame = () => {
     if (!room) return;
     followFilm();
-    const now = `${room()}|${pageOpen}|${badgesOpen}|${spotsUp}|${seasonsUp}|${boxUp()}|${favoriteUp()}|${canUnsave()}|${ready.length > 0 && bookOf().snapped()}`;
+    const now = `${room()}|${pageOpen}|${badgesOpen}|${spotsUp}|${seasonsUp}|${boxUp()}|${favoriteUp()}|${canUnsave()}|${!!saving()}|${ready.length > 0 && bookOf().snapped()}`;
     if (now !== before) { before = now; update(); }
   };
   gateFrames();                                      // from the start: without it the buttons only follow the timer above

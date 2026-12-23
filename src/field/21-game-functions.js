@@ -45,6 +45,8 @@
       if (fn.length === 3 && new RegExp(`^function[^{]*[\\s{]*\\w+\\.${N.anim} = \\w+;`).test(s)) g.setAnim = k;   // (player, other, number)
       from('rating', s, new RegExp(`(\\w+)\\(\\w+,\\s*\\w+,\\s*\\w+\\.${N.pmap},\\s*"strenth"\\)`));             // (self, other, record, name)
       from('arc', s, new RegExp(`\\(\\w+,\\s*\\w+,\\s*(\\d+)\\)\\.${N.bounce_x}\\b`));                          // the object that draws a throw's path
+      if (s.includes(`.${N.my_route_end_dir} = 999`)) from('setColour', s, /(\w+)\(0\);\s*\w+\(yyftime/);                         // (color): what is drawn next has it
+      if (fn.length === 13 && s.length < 1500 && /yyfdivide\(\s*\w+\(\w+\),\s*4\s*\),\s*yyfdivide\(\s*\w+\(\w+\),\s*4\s*\),/.test(s)) g.initials = k;     // (self, other, x, y, words, wide, high, turn, four corner colors, alpha): the initials over your players
       from('drawSize', s, /\(960, 540\);\s*(\w+)\(480, 270\)/);                                         // (wide, high): the size everything is drawn at
       from('gameId', s, new RegExp(`\\(\\w+,\\s*\\w+,\\s*(\\d+)\\)\\.${N.op_difficulty}\\b`));
       from('text', s, new RegExp(`\\.${N.pos_name};[\\s\\S]{0,600}?"attitude"[\\s\\S]{0,200}?(\\w+)\\(\\s*\\w+,\\s*\\w+,\\s*yyfplus\\([^;]*?, 12\\)`));   // (self, other, x, y, words): how the ball carrier's name is written

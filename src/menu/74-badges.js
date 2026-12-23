@@ -2,17 +2,12 @@
   // What each badge does is in src/field/32-badges.js.
   const badgeOpen = surface(148, 68, 'cursor:pointer;');
   const badgePage = surface(960, 540, 'cursor:pointer;');
-  const PICKS = [0, 1, 2].map((i) => [40 + i * 300, 128, 280, 300]);
-  const pickOf = ([x, y, w]) => [x + (w - 180) / 2, y + 232, 180, 54];
+  const PICKS = [0, 1, 2].map((i) => [40 + i * 300, 112, 280, 330]);
+  const pickOf = ([x, y, w]) => [x + (w - 180) / 2, y + 264, 180, 54];
   let badgesOpen = false;
   const profileOf = () => (window.__brb.badges ? window.__brb.badges.profile() : null);
   // The button in the row under a player's page.
-  function drawBadgeOpen(wide = 148) {
-    const g = badgeOpen.getContext('2d');
-    badgeOpen.width = wide;                                    // also clears it
-    g.imageSmoothingEnabled = false;
-    button(g, [0, 0, wide, 68], RED, 'BADGES');
-  }
+  function drawBadgeOpen() { const g = badgeOpen.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, 148, 68); button(g, [0, 0, 148, 68], RED, 'BADGES'); }
   drawBadgeOpen();
   // The badges he is wearing, in the gap under VALUE. Two long names don't fit, then it is only the pictures.
   const badgeWorn = surface(380, 38, 'pointer-events:none;'), WORN_SPOT = [39, 128, 190, 19];
@@ -50,10 +45,11 @@
       box(g, x, y, w, h, has ? RED : NAVY);
       if (BADGE_ART[id]) drawIcon(g, BADGE_ART[id], x + w / 2 - 32, y + 12, 4);
       text(g, name, x + w / 2, y + 84, 0.5);
-      wrap(about, w - 30).forEach((line, n) => text(g, line, x + w / 2, y + 112 + n * 24, 0.5));
+      const lines = wrap(about, w - 30), step = Math.min(24, 148 / lines.length);          // all of it above the button
+      lines.forEach((line, n) => text(g, line, x + w / 2, Math.round(y + 112 + n * step), 0.5));
       if (p.slots) button(g, pickOf(PICKS[i]), has ? NAVY : BLUE, has ? 'ON' : 'PICK');
     });
-    if (p.slots === 1) text(g, 'A SECOND BADGE OPENS AT 6 STARS.', 480, 448, 0.5);
+    if (p.slots === 1) text(g, 'A SECOND BADGE OPENS AT 6 STARS.', 480, 454, 0.5);
     button(g, BACK, RED, '<');
   }
   badgeOpen.addEventListener('click', () => { badgesOpen = true; drawBadges(); });

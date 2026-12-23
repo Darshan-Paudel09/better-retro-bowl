@@ -5,19 +5,19 @@
   const BADGES = {                      // by position: id, name, what it says
     1: [['run', 'ON THE RUN', 'FULL POWER THROWS ON THE MOVE AND QUICKER LEGS'], ['dime', 'DIME', 'SEE WHERE THE BALL LANDS. WEATHER DOES NOT MOVE HIS PASSES'], ['escape', 'ESCAPE ARTIST', 'SHAKES OFF ABOUT 1 IN 3 SACKS']],
     2: [['truck', 'TRUCK', 'BREAKS ONE EXTRA TACKLE, WHEN HE WOULD HAVE GONE DOWN. IT SLOWS HIM FOR A MOMENT'], ['burst', 'BURST', 'EXTRA SPEED CARRYING A HANDOFF, UNTIL 10 YARDS PAST THE LINE'], ['grip', 'BALL SECURITY', 'NEVER FUMBLES OR DROPS A PASS, EVEN IN RAIN OR SNOW']],
-    3: [['deep', 'DEEP THREAT', 'FASTER PAST 10 YARDS, AND STAYS FAST WITH THE BALL. WITH 10 SPEED HE OUTRUNS LINEBACKERS, EVEN ON LEGEND'], ['wreck', 'WRECKING BALL', 'ONCE A PLAY, FLATTENS A DEFENDER IN THE FIRST 10 YARDS OF HIS ROUTE'], ['truck', 'TRUCK', 'BREAKS TWO EXTRA TACKLES, WHEN HE WOULD HAVE GONE DOWN. EACH SLOWS HIM FOR A MOMENT']],
-    4: [['onehand', 'ONE HAND', 'CATCHES FROM FARTHER AWAY, EVEN OVER HIS HEAD, AND THOSE ARE HARDER TO BREAK UP'], ['deep', 'DEEP THREAT', 'FASTER PAST 5 YARDS, AND SETTLES UNDER DEEP BALLS. WITH 10 SPEED HE OUTRUNS DEFENSIVE BACKS, EVEN ON LEGEND'], ['moss', 'MOSS', 'WINS MORE 50/50 BALLS AND BREAKS UP PICKS. NEEDS A GOOD THROW: NO HELP ON LOW BALLS OR DIVES']],
+    3: [['deep', 'DEEP THREAT', '10% FASTER PAST 10 YARDS, AND STAYS FAST WITH THE BALL'], ['wreck', 'WRECKING BALL', 'ONCE A PLAY, FLATTENS A DEFENDER IN THE FIRST 10 YARDS OF HIS ROUTE'], ['truck', 'TRUCK', 'BREAKS TWO EXTRA TACKLES, WHEN HE WOULD HAVE GONE DOWN. EACH SLOWS HIM FOR A MOMENT']],
+    4: [['onehand', 'ONE HAND', 'CATCHES FROM FARTHER AWAY, EVEN OVER HIS HEAD, AND THOSE ARE HARDER TO BREAK UP'], ['deep', 'DEEP THREAT', '10% FASTER PAST 5 YARDS, AND SETTLES UNDER DEEP BALLS'], ['moss', 'MOSS', 'WINS MORE 50/50 BALLS AND BREAKS UP PICKS. NEEDS A GOOD THROW: NO HELP ON LOW BALLS OR DIVES']],
     5: [['wall', 'BRICK WALL', 'HOLDS HIS PASS BLOCKS MUCH LONGER'], ['grader', 'ROAD GRADER', 'A STRONGER AND QUICKER BLOCKER, BEST ON RUNS'], ['pancake', 'PANCAKE', 'FLATTENS HIS MAN ON 1 IN 4 RUNS']],
     10: [['bigleg', 'BIG LEG', 'HIS LONGEST KICK IS ABOUT 10 YARDS LONGER'], ['onside', 'ONSIDE KING', 'ONSIDE KICKS WORK ABOUT HALF THE TIME'], ['ice', 'ICE', 'WIND DOES NOT MOVE HIS KICKS']],
   };
   const ESCAPES = 0.33, PANCAKES = 0.25, ONSIDE = 30;   // onside: points added to the chance out of 100
   const WRECKS = 1, WRECK_FROM = 20, WRECK_TO = 200, WRECK_REACH = 28;   // hits a play, from and to how many px past the line, and how close is a hit
-  const BURST = 1.35, BURST_FOR = 200;    // speed, and px past the line
+  const BURST = 1.25, BURST_FOR = 200;    // speed, and px past the line
   const SHED_TIME = 700, TRUCK_TIME = 120;   // ms nobody else can bring him down
-  const TRUCK_SLOWS = 0.2, TRUCK_BACK = 0.8 / 360, TRUCK_BACK_TE = 0.65 / 60, TRUCKS_TE = 2, TRUCK_TIRES = 8;   // what running a man over costs him: speed, which comes back bit by bit in about 6 seconds (a tight end 1, and he gets two of them), and points of stamina
+  const TRUCK_SLOWS = 0.2, TRUCK_BACK = 0.65 / 60, TRUCKS_TE = 2, TRUCK_TIRES = 8;   // what running a man over costs him: speed, which comes back bit by bit in about a second (a tight end gets two of them), and points of stamina
   const SECOND_WIND = 0.01, SECOND_WIND_LEG = 0.005;   // per point above 10 and quarter played. 12 stamina in the 4th: 6% faster, a kicker's leg 3%
   const DEEP_FROM = 200, DEEP_FROM_WR = 100;      // px past the line where DEEP THREAT starts
-  const DEEP_EDGE = 1.1, DEEP_EDGE_WR = 1.2;       // his speed next to the fastest man covering that spot
+  const DEEP_SPEED = 1.1;               // next to his own
   const DEEP_SETTLE = 25, DEEP_BRAKE = 0.7;       // px before the spot a deep ball comes down where he slows, and how fast
   const DEEP_AFTER = 1;                // his top speed once the ball is up, next to when it was thrown: any faster and he outruns every pass
   const DEEP_KEEPS = 0.5;              // how much of it a receiver keeps with the ball. A tight end keeps it all
@@ -211,7 +211,7 @@
           const map = hooks.game()[N.player_profile];
           if (!on('badges') || !(map >= 0) || !hooks.team().includes(map)) return null;
           const list = listOf(map);
-          return list ? { name: `${field(map, 'fname')} ${field(map, 'lname')}`.toUpperCase(), list, picked: picksOf(map), slots: slotsOf(map) } : null;
+          return list ? { name: `${field(map, 'fname')} ${field(map, 'lname')}`.toUpperCase(), list, picked: picksOf(map), slots: slotsOf(map), id: map, upgrading: Number(field(map, 'xp_gain')) > 0 || Number(field(map, 'skill_points')) > 0 } : null;
         } catch (e) { return null; }
       },
       // Puts a badge on, or takes it off. With no room left the older one makes way.
@@ -260,10 +260,10 @@
       icy: () => !!kicker && has(kicker, 'ice'),
       steady: () => !!thrower && has(thrower, 'dime'),                         // wind leaves his passes alone
       // Every tick, for each player on offense.
-      tick(p, depth, runner, depthOf, quickest) {
+      tick(p, depth, runner, depthOf) {
         if (!p.brbBadges) return;
         const play = p.brbPlay;
-        if (play.slowed < 1) slow(p, Math.min(1, play.slowed + (play.te ? TRUCK_BACK_TE : TRUCK_BACK)));
+        if (play.slowed < 1) slow(p, Math.min(1, play.slowed + TRUCK_BACK));
         // Past the line, while the quarterback still has the ball: hitting a man once it is in the air would be a foul.
         if (has(p, 'wreck') && (play.wrecked || 0) < WRECKS && !runner && !p[N.te_blocking] && depth < -WRECK_FROM && depth > -WRECK_TO && p[N.nearest_opp] > 0 && hooks.ball()[N.state] === BALL_WITH_QB) {
           const man = inst(p[N.nearest_opp]);
@@ -276,15 +276,10 @@
           }
         }
         if (has(p, 'deep') && depth < -(play.te ? DEEP_FROM : DEEP_FROM_WR) && !play.caught && (play.deep || hooks.ball()[N.state] !== 3)) {      // not while a pass is on its way: he would run past it
-          // Defenders can be 40% faster than any receiver, so his burst is measured against the fastest one out there:
-          // a receiver outruns the backs, a tight end only the linebackers.
           if (!play.deep) {
-            const speed = Number(field(p[N.pmap], 'speed'));
             play.normal = p[N.my_accel];
-            play.deep = play.normal * 1.18;
-            play.edge = (play.te ? DEEP_EDGE : DEEP_EDGE_WR) - 0.04 * clamp(10 - speed, 0, 10);
+            play.deep = play.normal * DEEP_SPEED;
           }
-          play.deep = Math.max(play.deep, quickest(...(play.te ? [7] : [8, 9])) * play.edge);
           p[N.my_accel] = play.deep / clamp(p[N.jforce], 1, 1.3);             // some routes already push him harder
         }
         // A deep ball: no faster than when it was thrown, and he settles under it instead of running past.

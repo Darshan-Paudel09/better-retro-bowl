@@ -517,7 +517,6 @@
       else slide(rusher, spot, RIDE_SPEED / 2);
     }
 
-    const quickest = (...positions) => Math.max(0, ...[...defenders].filter((d) => positions.includes(Number(d[N.position]))).map((d) => d[N.my_accel]));
 
     // The game only keeps a defender from wrestling a receiver while his route lasts. After that, whoever touches him locks up
     // with him and knocks him down. On a pass, nobody holds a receiver past 5 yards, and before that it is only a bump.
@@ -547,7 +546,7 @@
       hooks.safe(() => legend.receiver(self));
       runDeep(self);
       hooks.safe(() => getOpen(self));
-      if (self.brbBadges) badges.tick(self, field().depthOf(self), runner(), field().depthOf, quickest);
+      if (self.brbBadges) badges.tick(self, field().depthOf(self), runner(), field().depthOf);
       if (self[N.position] === POS_RB && !runner()) notePath(self);
       const inLine = self[N.position] === POS_BLOCKER && SLOTS[self[N.inum]] && !isWide(self);
       if (on('runBlock') && canStalk(self) && (!inLine || runner())) {
@@ -696,7 +695,8 @@
     installExit(hooks);
     installReceiverRushing(N, hooks, team);
     installButtonRows(N, hooks);
-    installRouteOutlines(N, hooks);
+    installRouteColors(N, hooks);
+    installQuickLevels(N, hooks, team);
     installSeasonStats(N, hooks, team);
     installOneHand(N, hooks);
     installCatching(N, inst, hooks, legend, badges, weather);

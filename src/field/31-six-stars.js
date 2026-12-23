@@ -6,7 +6,7 @@
   const HALF_STAR = 42, SIX_STARS = 45;      // his four ratings added up. All 10s, 40, is still 5 stars
   const RATINGS = ['skill', 'speed', 'strength', 'stamina'];
   const PRIME = 30;                          // the game's age limit too
-  const GAMES_PER_LEVEL = 4;                 // about how often a 5 star player with room above levels up: a half star a season
+  const GAMES_PER_LEVEL = 8;                 // about how often a 5 star player with room above levels up: a half star a season
   const STAR_RED = 0x261fd6;                 // the red of BETTER BOWL (blue, green, red)
 
   function installSixStars(N, hooks, team, lists) {

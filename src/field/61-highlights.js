@@ -38,5 +38,6 @@
     mod.endReplay = replay.finish;
     mod.replayAt = () => Number(world[N.replay_frame]);
     mod.seekReplay = (frame) => { world[N.replay_frame] = frame; };
+    mod.replayLength = replay.length;
     mod.replayShare = () => world[N.replay_frame] / replay.length();
   }

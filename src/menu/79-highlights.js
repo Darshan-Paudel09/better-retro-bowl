@@ -1,10 +1,11 @@
   // Season highlights. Every replay is filmed off the game's own canvas from its first frame, and thrown away unless you press
-  // FAVORITE, so saving only waits for the rest of the play. Only the play at normal speed is filmed, once and in order: the film stops while
+  // FAVORITE, so saving only waits for the rest of the play, which then runs three times
+  // as fast. The clip remembers from when, and plays that part slower. Only the play at normal speed is filmed, once and in order: the film stops while
   // you hold, rewind or speed up, and carries on where it stopped. A highlight is a short video: it looks the same for good, plays without a match, and can be saved as a file.
   // They live in the browser's database for this site. localStorage holds about 5 MB, and the career needs that.
   // Two tables with the same ids: clips (what the list shows) and videos, so the list never loads a video.
   const FILM_TYPES = ['video/mp4;codecs=avc1.42E033', 'video/mp4', 'video/webm;codecs=vp8', 'video/webm'];
-  const STEP = 0.25;                                  // how far a replay moves in one frame of the game, at normal speed
+  const FAST = 3, STEP = 0.25;                                  // how far a replay moves in one frame of the game, at normal speed
   const filmType = window.MediaRecorder && window.indexedDB && HTMLCanvasElement.prototype.captureStream && FILM_TYPES.find((type) => MediaRecorder.isTypeSupported(type));
   let shelf = null;
   const openShelf = () => shelf || (shelf = new Promise((done, fail) => {
@@ -46,16 +47,16 @@
     filmed = true;
     let tracks = [];
     try {
-      const stream = document.querySelector('canvas').captureStream(30), parts = [];
+      const stream = document.querySelector('canvas').captureStream(60), parts = [];
       tracks = stream.getTracks();
       const recorder = new MediaRecorder(stream, { mimeType: filmType, videoBitsPerSecond: 4000000 });
       const at = window.__brb.replayAt();
-      const mine = { recorder, picture: '', wanted: null, at, upTo: at };      // wanted: what happened in it, once you press FAVORITE. upTo: the replay is on film up to here
+      const mine = { recorder, picture: '', wanted: null, at, upTo: at, ran: 0, last: 0, rates: [] };      // wanted: what happened in it, once you press FAVORITE. upTo: the replay is on film up to here. ran: how long it is, in seconds. rates: from when it plays at which speed
       recorder.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
       recorder.onerror = (e) => { console.warn('[brb] could not film the replay', e.error); if (film === mine) endFilm(); };
       recorder.onstop = () => {
         tracks.forEach((track) => track.stop());
-        if (mine.wanted) keepClip({ ...mine.wanted, id: Date.now(), type: filmType.split(';')[0], picture: mine.picture }, new Blob(parts, { type: filmType.split(';')[0] }));
+        if (mine.wanted) keepClip({ ...mine.wanted, id: Date.now(), type: filmType.split(';')[0], picture: mine.picture, rates: mine.rates }, new Blob(parts, { type: filmType.split(';')[0] }));
       };
       recorder.start();
       film = mine;
@@ -65,7 +66,7 @@
     }
   }
   favorite.addEventListener('click', () => {
-    if (saving()) { film.wanted = null; drawFavorite(); return; }        // pressed by accident: it goes on as a replay nobody saved
+    if (saving()) { forget(); return; }
     if (keeping || performance.now() < favUntil) return;
     if (window.__brb.replayWaits()) { window.__brb.endReplay(); return; }
     if (!film) { window.__brb.seekReplay(0); startFilm(); }
@@ -73,7 +74,12 @@
     try { film.wanted = window.__brb.replayAbout(); } catch (e) { console.warn('[brb] could not save the replay', e); endFilm(); tell('NOT SAVED'); }
     drawFavorite();
   });
+  // Pressed by accident: it goes on as a replay nobody saved.
+  function forget() { film.wanted = null; pace(1); drawFavorite(); update(); }
+  // From here on the film plays at this speed: 1, or 1 / FAST for what was filmed fast.
+  const pace = (rate) => { const { rates, ran } = film; if ((rates.length ? rates[rates.length - 1][1] : 1) !== rate) rates.push([ran, rate]); };
   unsave.addEventListener('click', () => {
+    if (saving()) { forget(); return; }
     const id = justSaved;
     if (!id) return;
     justSaved = 0;
@@ -103,10 +109,17 @@
     if (!up) { filmed = false; justSaved = 0; return; }
     if (!film && !filmed) startFilm();
     if (!film) return;
+    const now = performance.now();
+    if (film.recorder.state === 'recording' && film.last) film.ran += (now - film.last) / 1000;
+    film.last = now;
     let at = window.__brb.replayAt();
     const step = at - film.at;
     if (!step) return;
-    if (film.wanted && step < STEP) { at = film.at + STEP; window.__brb.seekReplay(at); }      // holding doesn't slow it down while it's saved
+    if (film.wanted) {                                // the rest goes by faster, up to the last frame, and holding doesn't slow it down
+      pace(1 / FAST);
+      at = Math.max(at, Math.min(film.at + STEP * FAST, window.__brb.replayLength() - 1));
+      window.__brb.seekReplay(at);
+    }
     const next = !!film.wanted || (Math.abs(step - STEP) < 0.01 && at > film.upTo && at <= film.upTo + STEP + 0.01);
     film.at = at;
     const roll = next && !paused;                     // a last frame can still come after you pause
@@ -134,10 +147,30 @@
   const reel = document.createElement('video');
   reel.style.cssText = 'position:fixed;z-index:2147483647;display:none;background:#000;cursor:pointer;';
   Object.assign(reel, { loop: true, muted: true, playsInline: true });
-  reel.addEventListener('click', () => { if (reel.paused) reel.play(); else reel.pause(); });
+  reel.addEventListener('click', () => { if (making) return; if (reel.paused) reel.play(); else reel.pause(); });
   document.body.append(reel);
   let onClips = false, clips = null, season = 1, clipPage = 0, clip = null, sure = false, clipNote = '';
   const pictures = new Map();                         // by highlight, while the page is open
+  // The part that was filmed fast plays at the speed it had.
+  function keepPace() {
+    if (!clip || !reel.src) return;
+    const rate = ((clip.rates || []).filter(([from]) => from <= reel.currentTime).pop() || [0, 1])[1];
+    if (reel.playbackRate !== rate) reel.playbackRate = rate;
+    nextFrame(keepPace);
+  }
+  // The file to keep has to have the right speed in itself, so a clip with a fast part is played through once and filmed.
+  let making = false;
+  const rightSpeed = () => new Promise((done, fail) => {
+    const recorder = new MediaRecorder(reel.captureStream(), { mimeType: filmType, videoBitsPerSecond: 4000000 }), parts = [];
+    recorder.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
+    recorder.onstop = () => { reel.loop = true; if (clip) { reel.play().catch(() => {}); done(new Blob(parts, { type: filmType.split(';')[0] })); } else fail(new Error('closed')); };
+    recorder.onerror = (e) => fail(e.error);
+    reel.onended = reel.onemptied = () => { reel.onended = reel.onemptied = null; if (recorder.state !== 'inactive') recorder.stop(); };
+    reel.loop = false;
+    reel.pause();
+    reel.currentTime = 0;
+    reel.onseeked = () => { reel.onseeked = null; recorder.start(); reel.play().catch(fail); };
+  });
   const seasons = () => [...new Set(clips.map((c) => c.year))].sort((a, b) => a - b);
   const ofSeason = () => clips.filter((c) => c.year === season);
   const pages = () => Math.max(1, Math.ceil(ofSeason().length / PER_PAGE));
@@ -168,6 +201,7 @@
       if (!video) throw new Error('the video is gone');
       reel.src = URL.createObjectURL(video);
       reel.play().catch(() => {});                    // a click plays it then
+      keepPace();
       update();
     } catch (e) { console.warn('[brb] could not open the highlight', e); clipNote = 'THIS VIDEO COULD NOT BE OPENED.'; drawPage(); }
   }
@@ -185,7 +219,7 @@
       g.fillStyle = '#000';
       g.fillRect(...SCREEN);
       if (clipNote) text(g, clipNote, 500, 240, 0.5);
-      else button(g, KEEP_FILE, RED, 'SAVE VIDEO');
+      else button(g, KEEP_FILE, making ? BLUE : RED, making ? 'SAVING' : 'SAVE VIDEO');
       button(g, THROW_OUT, sure ? RED : BLUE, sure ? 'SURE?' : 'DELETE');
       return;
     }
@@ -222,11 +256,19 @@
   function clickClips(hit) {
     if (clip) {
       if (hit(BACK)) return closeClip();
+      if (making) return;
       if (hit(KEEP_FILE) && reel.src) {
-        const link = document.createElement('a');
-        link.href = reel.src;
-        link.download = `better-bowl-season-${clip.year}-${clip.practice ? 'practice' : `week-${clip.week}`}-${clip.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.${clip.type === 'video/mp4' ? 'mp4' : 'webm'}`;
-        link.click();
+        const c = clip, download = (href) => {
+          const link = document.createElement('a');
+          link.href = href;
+          link.download = `better-bowl-season-${c.year}-${c.practice ? 'practice' : `week-${c.week}`}-${c.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.${c.type === 'video/mp4' ? 'mp4' : 'webm'}`;
+          link.click();
+        };
+        if (!(c.rates || []).length) { download(reel.src); return; }
+        making = true;
+        rightSpeed().then((video) => { const href = URL.createObjectURL(video); download(href); setTimeout(() => URL.revokeObjectURL(href), 60000); }, (e) => { if (clip === c) console.warn('[brb] could not make the video', e); })
+          .then(() => { making = false; if (pageOpen && onClips) drawPage(); });
+        return;
       }
       if (!hit(THROW_OUT)) { sure = false; return; }
       if (!sure) { sure = true; return; }

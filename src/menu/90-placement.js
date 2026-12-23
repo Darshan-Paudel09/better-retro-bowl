@@ -36,7 +36,7 @@
     [node.style.left, node.style.top, node.style.width, node.style.height] = spot;
   }
   drawOpen();
-  loadArt(() => { drawOpen(); drawBadgeOpen(badgeOpen.width); drawSpotOpen(spotOpen.width); if (spotsUp) drawSpots(); wornShown = ''; if (badgesOpen) drawBadges(); drawSeasonOpen(); if (seasonsUp) drawSeasons(); drawTitle(); if (pageOpen) drawPage(); });
+  loadArt(() => { drawOpen(); drawBadgeOpen(); drawSpotOpen(); if (spotsUp) drawSpots(); wornShown = ''; if (badgesOpen) drawBadges(); drawSeasonOpen(); if (seasonsUp) drawSeasons(); drawTitle(); if (pageOpen) drawPage(); });
   practice.show = drawThrown;
   moveRing();
   let playing = false;
@@ -68,23 +68,21 @@
     drawFavorite();
     const canKeep = inMatch && !paused && !boxed && favoriteUp();
     place(favorite, canvas, 398, 228, 74, 34, canKeep);
-    place(unsave, canvas, 318, 228, 74, 34, canKeep && canUnsave());
+    place(unsave, canvas, 318, 228, 74, 34, canKeep && (canUnsave() || !!saving()));
     drawCalls(canvas, inMatch && !boxed);
     drawSky(canvas, inMatch && !paused && !boxed);
     if (!inMatch) clearPops();
     if (window.__brb.statTabs) window.__brb.statTabs(name === 'rm_stats_player');
     const onProfile = name === 'rm_profile_player', his = onProfile ? profileOf() : null;
     if (his) drawWorn(his);
-    if (!onProfile) badgesOpen = spotsUp = false;
-    const plain = !badgesOpen && !spotsUp && !boxed;
-    place(badgeWorn, canvas, ...WORN_SPOT, !!his && plain);
-    const spots = onProfile && window.__brb.profileSpots ? window.__brb.profileSpots() : {};      // src/field/43-button-rows.js makes the room
-    for (const [which, opener, redraw] of [['badges', badgeOpen, drawBadgeOpen], ['positions', spotOpen, drawSpotOpen]]) {
-      const spot = spots[which];
-      if (spot && opener.width !== spot[2] * 2) redraw(spot[2] * 2);
-      place(opener, canvas, ...(spot || [0, 0, 1, 1]), !!spot && plain);
-    }
+    if (!onProfile) { badgesOpen = false; if (window.__brb.leftProfile) window.__brb.leftProfile(); }
+    place(badgeWorn, canvas, ...WORN_SPOT, !!his && !badgesOpen && !boxed);
+    const badgeAt = onProfile && window.__brb.badgeSpot && window.__brb.badgeSpot();      // src/field/43-button-rows.js makes the room
+    place(badgeOpen, canvas, ...(badgeAt || [0, 0, 1, 1]), !!badgeAt && !badgesOpen && !boxed);
     place(badgePage, canvas, 0, 0, 480, 270, badgesOpen);
+    const canSwitch = name === 'rm_roster' && !!spotsOf();
+    if (!canSwitch) spotsUp = false;
+    place(spotOpen, canvas, ...SWITCH_AT, canSwitch && !spotsUp && !boxed);
     place(spotPage, canvas, 0, 0, 480, 270, spotsUp);
     const shown = name === 'rm_stats_player' && window.__brb.bySeason ? window.__brb.bySeason() : null, onStats = !!shown;
     if (!onStats) seasonsUp = false;
@@ -109,7 +107,7 @@
   afterGame = () => {
     if (!room) return;
     followFilm();
-    const now = `${room()}|${pageOpen}|${badgesOpen}|${spotsUp}|${seasonsUp}|${boxUp()}|${favoriteUp()}|${canUnsave()}|${ready.length > 0 && bookOf().snapped()}`;
+    const now = `${room()}|${pageOpen}|${badgesOpen}|${spotsUp}|${seasonsUp}|${boxUp()}|${favoriteUp()}|${canUnsave()}|${!!saving()}|${ready.length > 0 && bookOf().snapped()}`;
     if (now !== before) { before = now; update(); }
   };
   gateFrames();                                      // from the start: without it the buttons only follow the timer above

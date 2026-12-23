@@ -1,8 +1,9 @@
-  // POSITIONS: a back, tight end or receiver can start at one of the other two positions. The mod keeps who plays where, per career,
-  // in its own storage, and answers when the game asks for its starters. The screen is src/menu/80-positions.js.
+  // POSITIONS: a back, tight end or receiver can start at one of the other two positions. One switch at a time: he
+  // fills an open spot, or trades places with a starter. The mod keeps it per career, in its own storage, and answers when the
+  // game asks for its starters. The screen is src/menu/80-positions.js.
   // He stays the player he is: his own position's speed, strength and badges, at a new spot on the field.
-  const LINEUP = [['RB', 2, 0], ['TE 1', 3, 0], ['TE 2', 3, 1], ['WR 1', 4, 0], ['WR 2', 4, 1]];      // name, position, and best or second best there
-  const MOVABLE = [2, 3, 4];
+  const LINEUP = [['RB', 2, 0], ['TE', 3, 0], ['TE', 3, 1], ['WR', 4, 0], ['WR', 4, 1]];      // name, position, and best or second best there
+  const MOVABLE = [2, 3, 4], SWITCHED = 0x3ce6ff;                // yellow: blue, green, red
 
   function installOutOfPosition(N, hooks, team) {
     const mod = window.__brb, setUp = hooks.setUpPlayer, tag = hooks.tagBackups;
@@ -18,30 +19,24 @@
     const fit = (map) => !(Number(field(map, 'condition')) < 0) && !Number(field(map, 'resting')) && !Number(field(map, 'suspended'));
     const saved = () => { const career = mod.careerNow(); return (career && mod.lineups()[career]) || null; };
 
-    // Who starts at each of the five spots: a record, or null for nobody. own: without anyone out of position.
-    function lineup() {
+    // Who starts at each of the five spots: a record, or null for nobody. own: without the switch. While the man who was switched
+    // is hurt or gone, everyone is back home.
+    function lineup(move = saved()) {
       const men = hooks.team().filter((map) => MOVABLE.includes(homeOf(map)) && fit(map));
       const best = new Map(men.map((map) => [map, starsOf(map)]));
       const at = (job) => men.filter((map) => homeOf(map) === job).sort((a, b) => best.get(b) - best.get(a) || (idOf(a) < idOf(b) ? -1 : 1));
-      const own = LINEUP.map(([, job, nth]) => at(job)[nth] || null), moves = saved() || [], used = new Set();
-      const start = own.map((_, i) => {
-        const man = moves[i] && men.find((map) => !used.has(map) && idOf(map) === moves[i]);
-        if (!man) return null;
-        used.add(man);
-        return man;
-      });
-      const moved = used.size > 0;
-      start.forEach((man, i) => { if (!man && own[i] && !used.has(own[i])) used.add(start[i] = own[i]); });
-      start.forEach((man, i) => {
-        const next = man ? null : at(LINEUP[i][1]).find((map) => !used.has(map));
-        if (next) used.add(start[i] = next);
-      });
-      return { start, own, moved };
+      const own = LINEUP.map(([, job, nth]) => at(job)[nth] || null), man = move && men.find((map) => idOf(map) === move.id);
+      if (!man) return { start: own, own, moved: null };
+      const start = own.map(() => null), other = men.find((map) => idOf(map) === move.other), from = own.indexOf(man);
+      start[move.at] = man;
+      if (from >= 0 && other) start[from] = other;
+      start.forEach((there, i) => { if (!there) start[i] = at(LINEUP[i][1]).find((map) => !start.includes(map)) || null; });
+      return { start, own, moved: man };
     }
     const active = () => on('positions') && !!saved();
     const startersAt = (job) => {
       const { start, moved } = lineup();
-      return moved ? start.filter((man, i) => man !== null && LINEUP[i][1] === job) : null;
+      return moved !== null ? start.filter((man, i) => man !== null && LINEUP[i][1] === job) : null;
     };
 
     // While a player is being set up, the game asks who he is and how many tight ends there are.
@@ -78,52 +73,55 @@
       hooks.safe(() => {
         if (!active()) return;
         const { start, moved } = lineup();
-        if (moved) for (const map of hooks.team()) if (MOVABLE.includes(homeOf(map)) && fit(map)) window[hooks.set](map, 'backup', !start.includes(map));
+        if (moved !== null) for (const map of hooks.team()) if (MOVABLE.includes(homeOf(map)) && fit(map)) window[hooks.set](map, 'backup', !start.includes(map));
       });
       return result;
     };
     const retag = () => { const game = hooks.game(); window[tag](game, game); };
-    const keep = (moves) => {
+    const keep = (move) => {
       const career = mod.careerNow();
       if (!career) return;
-      mod.keepLineup(career, moves.some(Boolean) ? moves : null);
+      mod.keepLineup(career, move);
       hooks.safe(retag);
     };
     const named = (map) => `${String(field(map, 'fname')).slice(0, 1)}.${field(map, 'lname')}`.toUpperCase();
-    // The player whose page is open, or null if he can't move.
-    const profile = () => {
-      const game = hooks.game(), map = game ? game[N.player_profile] : -1;
-      return on('positions') && map >= 0 && hooks.team().includes(map) && MOVABLE.includes(homeOf(map)) ? map : null;
-    };
-    mod.canSwitch = () => { try { return profile() !== null; } catch (e) { return false; } };
+    const movable = () => hooks.team().filter((map) => MOVABLE.includes(homeOf(map)));
     mod.positions = {
-      // For the screen: him, and who has each spot.
-      profile() {
+      // For the screen: everyone who can move, and who has each spot. null with nobody to move.
+      now() {
         try {
-          const map = profile();
-          if (map === null) return null;
-          const { start, moved } = lineup(), now = start.indexOf(map);
+          if (!on('positions') || !movable().length) return null;
+          const { start, moved } = lineup();
           return {
-            name: `${field(map, 'fname')} ${field(map, 'lname')}`.toUpperCase(), home: POSITIONS[homeOf(map)], fit: fit(map), moved, now: now < 0 ? '' : LINEUP[now][0],
-            spots: start.map((man, i) => ({ label: LINEUP[i][0], who: man === null ? '' : named(man), home: man === null ? '' : POSITIONS[homeOf(man)], out: man !== null && homeOf(man) !== LINEUP[i][1], him: man === map })),
+            moved: moved !== null,
+            men: movable().sort((a, b) => homeOf(a) - homeOf(b) || starsOf(b) - starsOf(a)).map((map) => {
+              const i = start.indexOf(map);
+              return { id: map, name: named(map), home: POSITIONS[homeOf(map)], fit: fit(map), now: i < 0 ? '' : LINEUP[i][0], switched: i >= 0 && homeOf(map) !== LINEUP[i][1] };
+            }),
+            spots: start.map((map, i) => ({ label: LINEUP[i][0], id: map, who: map === null ? '' : named(map), home: map === null ? '' : POSITIONS[homeOf(map)] })),
           };
         } catch (e) { return null; }
       },
-      // Puts him at a spot. Whoever had it takes his old one, or sits if he had none.
-      put(i) {
-        const map = profile();
-        if (map === null || !fit(map) || !LINEUP[i]) return false;
-        const { start, own } = lineup(), holder = start[i], from = start.indexOf(map);
-        if (holder === map) return false;
-        for (const man of [map, holder]) if (man !== null && !(Number(field(man, 'randnum')) >= 0)) window[hooks.set](man, 'randnum', Math.floor(Math.random() * 1000));    // the game gives it to him on his first play
-        const team = hooks.team().map(idOf), out = [idOf(map), holder === null ? '' : idOf(holder)];
-        const moves = LINEUP.map((_, n) => (saved() || [])[n] || null).map((id) => (out.includes(id) || !team.includes(id) ? null : id));       // and whoever left the team
-        const mark = (n, man) => { moves[n] = man === null || man === own[n] ? null : idOf(man); };
-        mark(i, map);
-        if (from >= 0) mark(from, holder);
-        keep(moves);
+      // Puts a man at a spot of another position, in place of any switch before. Whoever had the spot takes his old one, or sits if he had none.
+      put(map, i) {
+        const spot = LINEUP[i];
+        if (!movable().includes(map) || !fit(map) || !spot || homeOf(map) === spot[1]) return false;
+        const { own } = lineup(null), other = own[i];
+        for (const man of [map, other]) if (man !== null && !(Number(field(man, 'randnum')) >= 0)) window[hooks.set](man, 'randnum', Math.floor(Math.random() * 1000));    // the game gives it to him on his first play
+        keep({ id: idOf(map), at: i, other: other !== null && own.includes(map) ? idOf(other) : '' });
         return true;
       },
-      reset: () => keep([]),
+      reset: () => keep(null),
+    };
+
+    // On the player cards: the position he plays now, in yellow, for whoever is switched.
+    const write = hooks.text && window[hooks.text], colour = hooks.setColour && window[hooks.setColour];
+    if (!write || !colour) { console.warn('[brb] player cards not found: they only show his own position'); return; }
+    window[hooks.text] = function (self, other, x, y, words) {
+      const card = self && self[N.pmap] > 0 && self[N.sprite_width] === 64 && self[N.sprite_height] === 80 && y - self.y < 20 && words === POSITIONS[homeOf(self[N.pmap])] && active();
+      const now = card && hooks.safe(() => { const i = lineup().start.indexOf(self[N.pmap]); return i >= 0 && LINEUP[i][1] !== homeOf(self[N.pmap]) ? LINEUP[i][0] : ''; }, '');
+      if (!now) return write.apply(this, arguments);
+      colour(SWITCHED);
+      try { return write.call(this, self, other, x, y, now); } finally { colour(0xffffff); }
     };
   }
