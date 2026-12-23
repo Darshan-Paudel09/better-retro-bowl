@@ -121,7 +121,7 @@
     const drawnPlay = () => !!(window.__brb.playbook && window.__brb.playbook.play);
     let trip = null, pressed = 0;    // trip: { noted, points, next, from }
     for (const kind of ['keydown', 'pointerdown', 'touchstart']) window.addEventListener(kind, (e) => {
-      if (kind === 'keydown' ? e.code !== 'Escape' : e.target === document.querySelector('canvas')) pressed = performance.now();      // pausing isn't steering
+      if (kind === 'keydown' || e.target === document.querySelector('canvas')) pressed = performance.now();
     }, true);
     function followPath(rb) {
       const now = performance.now(), ahead = (p) => -field().depthOf(p) + field().depthOf(rb);      // px upfield of him

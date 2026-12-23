@@ -62,7 +62,7 @@
     const inMatch = (name === 'rm_match' || lost) && (!practice.active || practice.playing);
     if (practice.started && name && name !== 'rm_match') location.reload();   // never carry a practice back
     place(pause, canvas, 292, 2, 17, 15, inMatch && !paused && !boxed);       // the game dims behind a message, these can't
-    place(redo, canvas, 312, 2, 17, 15, inMatch && !paused && !boxed && practice.playing);
+    place(redo, canvas, 312, 2, 70, 15, inMatch && !paused && !boxed && practice.playing);
     if (name === 'rm_match') { if (!playing && bookOf()) { playing = true; bookOf().newGame(); } } else if (name) playing = false;   // a new game: every play is ready again
     if (aiming && name && name !== 'rm_match' && window.__brb.refit) window.__brb.refit();
     aiming = name === 'rm_match';
