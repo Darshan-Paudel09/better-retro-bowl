@@ -54,6 +54,8 @@
     const boxed = boxUp();
     place(open, canvas, 170, 128, 145, 34, (inOptions || lost) && !pageOpen && !boxed);
     place(page, canvas, 0, 0, 480, 270, pageOpen);
+    if (clip && !pageOpen) closeClip();
+    place(reel, canvas, ...SCREEN.map((v) => v / 2), !!clip && !!reel.src);
     const behind = name === 'rm_home' ? BLUE : '#000';
     if (behind !== backdrop) { backdrop = behind; drawTitle(); }
     place(title, canvas, 155, 7.5, 170, 17, !!art.fonts.fnt_tecmo && /^rm_(title|master|home)$/.test(name));
@@ -64,6 +66,8 @@
     if (name === 'rm_match') { if (!playing && bookOf()) { playing = true; bookOf().newGame(); } } else if (name) playing = false;   // a new game: every play is ready again
     if (aiming && name && name !== 'rm_match' && window.__brb.refit) window.__brb.refit();
     aiming = name === 'rm_match';
+    drawFavorite();
+    place(favorite, canvas, 398, 228, 74, 34, inMatch && !paused && !boxed && favoriteUp());
     drawCalls(canvas, inMatch && !boxed);
     drawSky(canvas, inMatch && !paused && !boxed);
     if (!inMatch) clearPops();
@@ -86,7 +90,8 @@
   let before = '';
   afterGame = () => {
     if (!room) return;
-    const now = `${room()}|${boxUp()}|${ready.length > 0 && bookOf().snapped()}`;
+    followFilm();
+    const now = `${room()}|${boxUp()}|${favoriteUp()}|${ready.length > 0 && bookOf().snapped()}`;
     if (now !== before) { before = now; update(); }
   };
   // The page moved or changed size: put everything back over the game at once.

@@ -37,13 +37,15 @@ Don't edit `menu.js`, `qb.js`, `field.js` or anything in `dist/`: the build over
 | `src/field/35-weather-looks.js` | What weather looks like on a play: wind streaks, a wet or frosted ball, snow at the feet |
 | `src/field/37-clutch.js` | CLUTCH: late in close games the other team's drives leave the result up to you |
 | `38-receiver-rushing.js` | The RUSHING page for tight ends and receivers |
-| `src/field/36-bonus-credits.js` | BONUS CC: earned coaching credits count 2x on Extreme, 3x on LEGEND |
+| `src/field/36-bonus-credits.js` | BONUS CC and BONUS XP: what you earn counts 2x on Extreme, 3x on LEGEND |
 | `src/menu/74-badges.js` | The badge screen and the weather sign |
 | `src/menu/76-popups.js` | Signs over players: badges and BROKEN UP |
 | `src/field/30-` to `40-` | Practice mode and the scout team |
 | `src/field/50-camera.js` | Long throw camera |
 | `src/field/51-stands.js` | More rows of crowd, fading to dark, when the camera pulls back past the stands |
 | `src/field/60-replays.js` | Instant replays |
+| `src/menu/79-highlights.js` | Season highlights: filming a replay, the list, and watching one |
+| `src/field/61-highlights.js` | What a highlight says: the play, week, opponent and score |
 | `src/field/70-cleanup.js` | Fix for the game slowing down over time |
 | `dist/` | The single file to install or publish |
 | `tools/test-harness.js` | Console helpers for testing on the game page |

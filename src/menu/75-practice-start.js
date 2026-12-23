@@ -78,7 +78,7 @@
       }
     }, 10);
   }
-  open.addEventListener('click', () => { pageOpen = true; onPractice = false; onPlays = null; info = -1; onCheats = null; drawPage(); });
+  open.addEventListener('click', () => { pageOpen = true; onPractice = false; onPlays = null; info = -1; onCheats = null; onClips = false; drawPage(); });
   page.addEventListener('click', (e) => {
     const r = page.getBoundingClientRect();
     const px = (e.clientX - r.left) * 960 / r.width, py = (e.clientY - r.top) * 540 / r.height;
@@ -95,6 +95,8 @@
     }
     if (onPlays) { clickPlays(hit); drawPage(); return; }
     if (onCheats) { clickCheats(hit); drawPage(); return; }
+    if (onClips) { clickClips(hit); drawPage(); return; }
+    if (hit(spotOf(HIGHLIGHTS_AT))) { openClips(); drawPage(); return; }
     if (hit(CHEATS)) { onCheats = cheatsOn() ? 'menu' : 'ask'; teamNote = ''; drawPage(); return; }
     if (hit(spotOf(PLAYBOOK_AT))) {
       if (!settings.myPlays) { settings.myPlays = true; save(); }       // it says OFF: this switches both on

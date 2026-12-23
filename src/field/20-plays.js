@@ -416,6 +416,50 @@
       self[N.jforce] = 1;
     }
 
+    // A back or tight end whose route is over sits down where it ended, even with a man on him. When covered, he works to
+    // the most open spot near there instead, and sits again once he has room.
+    const settled = new WeakMap();   // player -> { x, y: where his route ended, to: where he is going, at: when he picked it }
+    function getOpen(self) {
+      if (self[N.position] !== POS_RB && self[N.position] !== POS_TE) return;
+      const state = inst(window.global[N.master_ball])[N.state], qb = passer();
+      if (hasRoute(self) && state !== 0) { settled.set(self, null); return; }
+      if (!settled.has(self) || !qb || state !== BALL_WITH_QB || !CAN_MOVE.includes(self[N.anim]) || self[N.jforce] > 0.5) return;   // still running
+      let spot = settled.get(self);
+      if (!spot) settled.set(self, spot = { x: self.x, y: self.y, to: null, at: 0 });
+      const now = performance.now(), f = field(), men = [...defenders].filter((d) => CAN_MOVE.concat(ANIM_ENGAGED).includes(d[N.anim]));
+      const room = (x, y) => Math.min(OPEN, ...men.map((d) => Math.hypot(d.x + d[N.hspeed] * 10 - x, d.y + d[N.vspeed] * 10 - y)));
+      if (room(self.x, self.y) >= OPEN) { spot.to = null; return; }
+      if (!spot.to || now - spot.at > REPICK || Math.hypot(spot.to.x - self.x, spot.to.y - self.y) < 6) {
+        let best = room(self.x, self.y) * 1.5 + 8;                              // only move for something better
+        spot.to = null;
+        spot.at = now;
+        for (let i = 0; i < 12; i++) for (const far of [35, 65]) {
+          const x = self.x + Math.cos(i * Math.PI / 6) * far, y = self.y + Math.sin(i * Math.PI / 6) * far;
+          if (y < 150 || y > 450 || f.depthOf({ x }) > -10 || Math.abs(x - 1300) > 1080 || Math.hypot(x - spot.x, y - spot.y) > ROAM) continue;   // in bounds, past the line, near his route
+          const lost = Math.max(0, f.depthOf({ x }) - f.depthOf(spot));            // px he gives up
+          if (lost > 30) continue;
+          const worth = room(x, y) + room((x + self.x) / 2, (y + self.y) / 2) * 0.5 - lost * 0.4 - far * 0.1;   // and not through a defender
+          if (worth > best) { best = worth; spot.to = { x, y }; }
+        }
+      }
+      if (spot.to) run(self, spot.to, WORK_OPEN);
+    }
+
+    // The game kicks off as wide as the sideline, where nobody is allowed to catch it, so the returner stood there and
+    // watched it drop. Its aim swings from side to side until the kick: start again from the middle before it gets that wide.
+    function keepKicksIn() {
+      const aim = N.kicky && Object.keys(window).find((k) => {
+        const fn = read(window, k), s = typeof fn === 'function' && fn.length === 2 ? source(fn) : '';
+        return s.length < 2500 && s.includes(`.${N.kicky} = yyfplus(`) && s.includes('return ');
+      });
+      if (!aim) { console.warn('[brb] kickoff aim not found: some kickoffs can not be caught'); return; }
+      const original = window[aim];
+      window[aim] = function (ball) {
+        hooks.safe(() => { if (Number(inst(controllerId)[N.kicking]) === KICKOFF && Math.abs(ball[N.kicky] - 300) > KICK_WIDE) ball[N.kicky] = 300; });
+        return original.apply(this, arguments);
+      };
+    }
+
     // 7 on 7: the blitzer breaks the block. Both men run again, and can't lock up again for a while.
     const beaten = new WeakMap();    // blitzer -> the center he got away from
     let grip = null;                 // the block going on: { rusher, at, time }
@@ -477,6 +521,7 @@
       aimPastGoal(self);
       hooks.safe(() => legend.receiver(self));
       runDeep(self);
+      hooks.safe(() => getOpen(self));
       if (self.brbBadges) badges.tick(self, field().depthOf(self), runner(), field().depthOf, quickest);
       if (self[N.position] === POS_RB && !runner()) notePath(self);
       const inLine = self[N.position] === POS_BLOCKER && SLOTS[self[N.inum]] && !isWide(self);
@@ -616,13 +661,14 @@
     weather = installWeather(N, hooks, team, badges);
     installWeatherLooks(N, hooks, badges);
     installCheats(N, hooks, team, badges.six);
-    installBonusCredits(N, hooks, legend);
+    installBonuses(N, hooks, team, legend);
     installClutch(N, hooks);
     installReceiverRushing(N, hooks, team);
     installOneHand(N, hooks);
     installCatching(N, inst, hooks, legend, badges, weather);
     installSnap();
     after(rushKey, (self) => { spot(self); hooks.safe(() => handsOff(self)); rush(self); hooks.safe(() => legend.cover(self)); });
+    keepKicksIn();
     if (carryKey) after(carryKey, (self) => { spot(self); hooks.safe(() => handsOff(self)); aimPastGoal(self); hooks.safe(() => { legend.chase(self); legend.coverKick(self); }); const rb = runner(); if (rb === self && drawnPlay()) followPath(self); if (rb) block(self); else if (on('runBlock') && canStalk(self)) { const p = carrier(self); if (p) stalk(self, p); } });
     else console.warn('[brb] ball-carrier movement function not found: run blocking is off');
     log('installed');

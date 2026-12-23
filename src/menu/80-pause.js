@@ -105,6 +105,7 @@
   function setPaused(on) {
     if (on) { gateFrames(); drawPause(); }
     paused = on;
+    if (film) film.recorder[on ? 'pause' : 'resume']();
     if (!on) held.splice(0).forEach(nextFrame);
   }
   pause.addEventListener('click', () => setPaused(true));
@@ -149,7 +150,7 @@
   });
 
   // Clicks on the mod's screens must not reach the game.
-  for (const node of [open, page, pause, redo, pauseMenu, calls]) {
+  for (const node of [open, page, pause, redo, pauseMenu, calls, favorite, reel]) {
     for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend']) {
       node.addEventListener(type, (e) => e.stopPropagation());
     }

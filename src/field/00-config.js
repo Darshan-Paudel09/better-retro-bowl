@@ -45,6 +45,9 @@
   const NO_ROUTE = -4;
   const SNAP_TIME = 220;         // ms the ball takes from the center to the quarterback
   const END_ZONE = 150;          // how deep in the end zone receivers turn around (the back line is 200)
+  const KICKOFF = 3, KICK_WIDE = 140;   // the kind of kick, and px from the middle a kickoff is aimed at most
+  // A back or tight end with his route over: the room he wants, how far from there he goes (px), ms between looks, and how fast.
+  const OPEN = 60, ROAM = 90, REPICK = 450, WORK_OPEN = 0.8;
   const DEEP_ROUTES = ['route_streak', 'route_post', 'route_corner'];
   const NAMES = [
     'holder', 'state', 'master_ball', 'position', 'inum', 'anim', 'tackling', 'jdir', 'jforce', 'my_route',

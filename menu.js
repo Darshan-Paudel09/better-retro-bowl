@@ -14,10 +14,11 @@
     ['weather', 'ACCURATE\nWEATHER', 'MORE GAMES WITH WEATHER, BY CITY AND SEASON. RAIN: SHORTER, WILDER THROWS, MANY DROPS. SNOW: BOTH TEAMS SLOW DOWN AND TIRE, SHORTER THROWS, SOME DROPS. WIND PUSHES THROWS THE WAY THE ARROW POINTS. HURTS THE OTHER OFFENSE TOO. STARTS NEXT GAME.'],
     ['badges', 'BADGES', 'A 5 STAR PLAYER ON OFFENSE, OR A KICKER, WEARS 1 OF 3 BADGES, AND 2 AT 6 STARS. CHANGE THEM ANY TIME ON HIS PAGE. WITH A TALENT SPOTTER ON OFFENSE, 5 STAR POTENTIAL BECOMES 6 WHILE HE IS YOUR COACH, WITH RATINGS UP TO 12.'],
     ['bonus', 'BONUS CC', 'HARDER GAMES PAY MORE. THE COACHING CREDITS YOU EARN COUNT DOUBLE ON EXTREME AND TRIPLE ON LEGEND.'],
+    ['bonusXp', 'BONUS XP', 'YOUR PLAYERS AND COORDINATORS LEVEL UP FASTER. THE XP THEY EARN FROM A GAME COUNTS DOUBLE ON EXTREME AND TRIPLE ON LEGEND.'],
     ['clutch', 'CLUTCH', 'CLOSE GAMES COME DOWN TO YOU. LATE IN THE 4TH AND IN OVERTIME THE OTHER TEAM IS LESS LIKELY TO PUT IT OUT OF REACH OR RUN OUT THE CLOCK. IF YOU LEAD BY ONE SCORE THEY SCORE MORE, BUT LEAVE YOU TIME. PICK PLAYOFFS, SEASON OR BOTH.'],
   ];
   const REPLAYS = ['OFF', 'DYNAMIC', 'ALL'];
-  const REPLAY_INFO = 'WATCH THE PLAY AGAIN. DYNAMIC SHOWS TOUCHDOWNS, TURNOVERS, 2 POINT CONVERSIONS, BIG KICKS AND GAINS OVER 20 YARDS. CLICK TO SKIP. HOLD FOR SLOW MOTION. DRAG LEFT OR RIGHT TO REWIND OR SPEED UP.';
+  const REPLAY_INFO = 'WATCH THE PLAY AGAIN. DYNAMIC SHOWS TOUCHDOWNS, TURNOVERS, 2 POINT CONVERSIONS, BIG KICKS AND GAINS OVER 20 YARDS. CLICK TO SKIP. HOLD FOR SLOW MOTION. DRAG LEFT OR RIGHT TO REWIND OR SPEED UP. PRESS FAVORITE TO KEEP IT IN HIGHLIGHTS.';
   // Each career has its own options and drawn plays. KEY holds the ones a career starts from until you change something in it.
   const SAVES_KEY = 'brb.saves';
   const readStored = (key) => { try { const v = JSON.parse(localStorage.getItem(key)); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (e) { return {}; } };
@@ -480,14 +481,14 @@
   const page = surface(960, 540, 'cursor:pointer;');
   const BACK = [16, 464, 68, 68];
   const rowOf = (i) => [166 + (i % 3) * 315, 100 + Math.floor(i / 3) * 71, 148, 68];
-  // One group to a column, so three to a row. REPLAYS_AT and PLAYBOOK_AT stand for the buttons that aren't on or off.
-  const REPLAYS_AT = FEATURES.length, PLAYBOOK_AT = FEATURES.length + 1;
+  // One group to a column, so three to a row. REPLAYS_AT, PLAYBOOK_AT and HIGHLIGHTS_AT stand for the buttons that aren't on or off.
+  const REPLAYS_AT = FEATURES.length, PLAYBOOK_AT = FEATURES.length + 1, HIGHLIGHTS_AT = FEATURES.length + 2;
   const CHEATS = [590, 464, 168, 68];                 // next to PRACTICE
   const at = (name) => FEATURES.findIndex(([key]) => key === name);
   const GROUPS = [
-    ['OFFENSE', [at('qbMove'), at('longThrow'), at('pocket'), at('runBlock')]],
-    ['PLAYS', [at('plays'), at('myPlays'), PLAYBOOK_AT, REPLAYS_AT]],
-    ['CAREER', [at('legend'), at('weather'), at('badges'), at('bonus'), at('clutch')]],
+    ['OFFENSE', [at('qbMove'), at('longThrow'), at('pocket'), at('runBlock'), at('badges')]],
+    ['PLAYS', [at('plays'), at('myPlays'), PLAYBOOK_AT, REPLAYS_AT, HIGHLIGHTS_AT]],
+    ['CAREER', [at('legend'), at('weather'), at('bonus'), at('bonusXp'), at('clutch')]],
   ];
   const GRID = [0, 1, 2, 3, 4].flatMap((row) => GROUPS.map(([, list]) => list[row]));   // undefined where a group is shorter
   const spotOf = (i) => rowOf(GRID.indexOf(i));
@@ -656,6 +657,7 @@
     if (onPractice) return drawPractice(g);
     if (onPlays) return drawPlays(g);
     if (onCheats) return drawCheats(g);
+    if (onClips) return drawClips(g);
     g.fillStyle = BLUE;
     g.fillRect(0, 0, 960, 540);
     text(g, 'BETTER RB', 480, 19, 0.5, 2);
@@ -670,10 +672,10 @@
     });
     GRID.forEach((i) => {
       if (i === undefined) return;
-      const [name, label] = FEATURES[i] || (i === REPLAYS_AT ? ['replays', 'REPLAYS'] : ['', 'PLAYBOOK']);
+      const [name, label] = FEATURES[i] || (i === REPLAYS_AT ? ['replays', 'REPLAYS'] : ['', i === PLAYBOOK_AT ? 'PLAYBOOK' : 'HIGHLIGHTS']);
       const [x, y] = spotOf(i);
       if (i > REPLAYS_AT) {
-        const off = !settings.myPlays;       // no playbook without MY PLAYS
+        const off = i === PLAYBOOK_AT && !settings.myPlays;       // no playbook without MY PLAYS
         text(g, label, x - 4, y + 26, 1);
         button(g, spotOf(i), off ? BLUE : RED, off ? 'OFF' : 'OPEN');
         return;
@@ -1157,7 +1159,7 @@
       }
     }, 10);
   }
-  open.addEventListener('click', () => { pageOpen = true; onPractice = false; onPlays = null; info = -1; onCheats = null; drawPage(); });
+  open.addEventListener('click', () => { pageOpen = true; onPractice = false; onPlays = null; info = -1; onCheats = null; onClips = false; drawPage(); });
   page.addEventListener('click', (e) => {
     const r = page.getBoundingClientRect();
     const px = (e.clientX - r.left) * 960 / r.width, py = (e.clientY - r.top) * 540 / r.height;
@@ -1174,6 +1176,8 @@
     }
     if (onPlays) { clickPlays(hit); drawPage(); return; }
     if (onCheats) { clickCheats(hit); drawPage(); return; }
+    if (onClips) { clickClips(hit); drawPage(); return; }
+    if (hit(spotOf(HIGHLIGHTS_AT))) { openClips(); drawPage(); return; }
     if (hit(CHEATS)) { onCheats = cheatsOn() ? 'menu' : 'ask'; teamNote = ''; drawPage(); return; }
     if (hit(spotOf(PLAYBOOK_AT))) {
       if (!settings.myPlays) { settings.myPlays = true; save(); }       // it says OFF: this switches both on
@@ -1246,6 +1250,229 @@
   }
   const clampTo = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
+  // Season highlights. FAVORITE on a replay runs it again from the start and films the game's own canvas meanwhile, so a
+  // highlight is a short video: it looks the same for good, plays without a match, and can be saved as a file.
+  // They live in the browser's database for this site. localStorage holds about 5 MB, and the career needs that.
+  // Two tables with the same ids: clips (what the list shows) and videos, so the list never loads a video.
+  const FILM_TYPES = ['video/mp4;codecs=avc1.42E033', 'video/mp4', 'video/webm;codecs=vp8', 'video/webm'];
+  const FILM_LIMIT = 60000;                           // ms, if someone keeps rewinding
+  const filmType = window.MediaRecorder && window.indexedDB && HTMLCanvasElement.prototype.captureStream && FILM_TYPES.find((type) => MediaRecorder.isTypeSupported(type));
+  let shelf = null;
+  const openShelf = () => shelf || (shelf = new Promise((done, fail) => {
+    const ask = indexedDB.open('brb.highlights', 1);
+    ask.onupgradeneeded = () => { ask.result.createObjectStore('clips', { keyPath: 'id' }); ask.result.createObjectStore('videos'); };
+    ask.onsuccess = () => done(ask.result);
+    ask.onerror = () => { shelf = null; fail(ask.error); };
+  }));
+  // work gets both tables and may return a request, whose result this resolves to once everything is written.
+  const onShelf = async (mode, work) => {
+    const db = await openShelf();
+    return new Promise((done, fail) => {
+      const t = db.transaction(['clips', 'videos'], mode), ask = work(t.objectStore('clips'), t.objectStore('videos'));
+      t.oncomplete = () => done(ask && ask.result);
+      t.onabort = t.onerror = () => fail(t.error);
+    });
+  };
+
+  // ----- the button on a replay -----
+  const favorite = surface(148, 68, 'cursor:pointer;');
+  let film = null, keeping = false, favNote = '', favUntil = 0, favShown = null;
+  window.__brb.filming = () => !!film;                // the replay can't be skipped meanwhile
+  const favoriteUp = () => !!filmType && !practice.active && !!(window.__brb.replaying && window.__brb.replaying());
+  function drawFavorite() {                           // a saved replay runs on until NEXT or a tap
+    const label = film || keeping ? 'SAVING' : performance.now() < favUntil ? favNote : window.__brb.replayWaits && window.__brb.replayWaits() ? 'NEXT' : 'FAVORITE';
+    if (label === favShown || !art.fonts.fnt_tecmo) return;
+    favShown = label;
+    const g = favorite.getContext('2d');
+    g.clearRect(0, 0, 148, 68);
+    button(g, [0, 0, 148, 68], label === 'FAVORITE' ? RED : BLUE, label);
+  }
+  const tell = (note) => { favNote = note; favUntil = performance.now() + 1800; };
+  favorite.addEventListener('click', () => {
+    if (film || keeping || performance.now() < favUntil) return;
+    if (window.__brb.replayWaits()) { window.__brb.endReplay(); return; }
+    let about = null, tracks = [];
+    gateFrames();                                     // for followFilm, which has to see each frame as it is drawn
+    try {
+      about = window.__brb.replayAbout();
+      const stream = document.querySelector('canvas').captureStream(30), parts = [];
+      tracks = stream.getTracks();
+      const recorder = new MediaRecorder(stream, { mimeType: filmType, videoBitsPerSecond: 4000000 });
+      recorder.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
+      recorder.onerror = (e) => { console.warn('[brb] could not film the replay', e.error); endFilm(); };
+      recorder.onstop = () => {
+        tracks.forEach((track) => track.stop());
+        keepClip({ ...about, id: Date.now(), type: filmType.split(';')[0], picture: mine.picture }, new Blob(parts, { type: filmType.split(';')[0] }));
+      };
+      const mine = film = { recorder, picture: '', timer: setTimeout(endFilm, FILM_LIMIT) };
+      window.__brb.rewindReplay();
+      recorder.start();
+    } catch (e) {
+      console.warn('[brb] could not film the replay', e);
+      tracks.forEach((track) => track.stop());
+      film = null;
+      tell('NOT SAVED');
+    }
+    drawFavorite();
+  });
+  function endFilm() {
+    if (!film) return;
+    const { recorder, timer } = film;
+    if (!film.picture) snap();
+    clearTimeout(timer);
+    film = null;
+    if (recorder.state !== 'inactive') { keeping = true; recorder.stop(); }
+  }
+  window.__brb.replayOver = endFilm;
+  // A small picture for the list, late in the play. Only right after the game has drawn: its canvas is empty at any other time.
+  function snap() {
+    const small = document.createElement('canvas');
+    small.width = 448;
+    small.height = 232;
+    const game = document.querySelector('canvas'), w = Math.min(game.width, game.height * 448 / 232), h = w * 232 / 448;
+    small.getContext('2d').drawImage(game, (game.width - w) / 2, (game.height - h) / 2, w, h, 0, 0, 448, 232);
+    film.picture = small.toDataURL('image/jpeg', 0.8);
+  }
+  function followFilm() {
+    if (film && !favoriteUp()) endFilm();             // you left the match: don't film the menus
+    if (film && !film.picture && window.__brb.replayShare() > 0.8) try { snap(); } catch (e) { film.picture = ' '; }
+  }
+  async function keepClip(clip, video) {
+    try {
+      if (!video.size) throw new Error('the video is empty');
+      await onShelf('readwrite', (clips, videos) => { clips.put(clip); videos.put(video, clip.id); });
+      tell('SAVED');
+    } catch (e) { console.warn('[brb] could not save the highlight', e); tell('NOT SAVED'); }
+    keeping = false;
+    drawFavorite();
+  }
+
+  // ----- the pages: a season's list, and one highlight -----
+  const PER_PAGE = 6;
+  const clipAt = (i) => [98 + (i % 3) * 264, 112 + Math.floor(i / 3) * 174, 236, 168];
+  const SEASON_LESS = [290, 54, 64, 50], SEASON_MORE = [606, 54, 64, 50], PAGE_LESS = [350, 472, 64, 50], PAGE_MORE = [546, 472, 64, 50];
+  const KEEP_FILE = [406, 464, 204, 68], THROW_OUT = [773, 464, 168, 68], SCREEN = [150, 58, 700, 394];
+  const reel = document.createElement('video');
+  reel.style.cssText = 'position:fixed;z-index:2147483647;display:none;background:#000;cursor:pointer;';
+  Object.assign(reel, { loop: true, muted: true, playsInline: true });
+  reel.addEventListener('click', () => { if (reel.paused) reel.play(); else reel.pause(); });
+  document.body.append(reel);
+  let onClips = false, clips = null, season = 1, clipPage = 0, clip = null, sure = false, clipNote = '';
+  const pictures = new Map();                         // by highlight, while the page is open
+  const seasons = () => [...new Set(clips.map((c) => c.year))].sort((a, b) => a - b);
+  const ofSeason = () => clips.filter((c) => c.year === season);
+  const pages = () => Math.max(1, Math.ceil(ofSeason().length / PER_PAGE));
+  async function openClips() {
+    onClips = true;
+    clips = null;
+    clipNote = '';
+    clipPage = 0;
+    try {
+      const all = await onShelf('readonly', (list) => list.getAll());
+      clips = all.filter((c) => c.career === career).sort((a, b) => b.id - a.id);
+      season = seasons().pop() || 1;
+    } catch (e) { console.warn('[brb] could not read the highlights', e); clips = []; clipNote = 'YOUR HIGHLIGHTS COULD NOT BE READ.'; }
+    if (pageOpen && onClips) drawPage();
+  }
+  function closeClip() {
+    if (reel.src) { reel.pause(); URL.revokeObjectURL(reel.src); reel.removeAttribute('src'); reel.load(); }
+    clip = null;
+    sure = false;
+    reel.style.display = 'none';
+  }
+  async function openClip(picked) {
+    clip = picked;
+    clipNote = '';
+    try {
+      const video = await onShelf('readonly', (list, videos) => videos.get(picked.id));
+      if (clip !== picked) return;                    // closed again meanwhile
+      if (!video) throw new Error('the video is gone');
+      reel.src = URL.createObjectURL(video);
+      reel.play().catch(() => {});                    // a click plays it then
+      update();
+    } catch (e) { console.warn('[brb] could not open the highlight', e); clipNote = 'THIS VIDEO COULD NOT BE OPENED.'; drawPage(); }
+  }
+  const whenOf = (c) => `${c.round || `WEEK ${c.week}`}${c.round && c.round.length > 9 ? '' : ' VS'} ${c.them}`;     // it has to fit on a card
+  const scoreOf = (c) => `${c.score}${c.points ? ` +${c.points}` : ''}${c.clock ? ` ${c.clock}` : ''}`;
+  function drawClips(g) {
+    g.fillStyle = BLUE;
+    g.fillRect(0, 0, 960, 540);
+    button(g, BACK, RED, '<');
+    if (clip) {
+      text(g, clip.label, 150, 26);
+      text(g, `SEASON ${clip.year} ${whenOf(clip)}`, 850, 26, 1);
+      text(g, clip.points && clip.before ? `${clip.before} TO ${clip.score}` : clip.score, 150, 474);
+      if (clip.clock) text(g, clip.clock, 150, 500);
+      g.fillStyle = '#000';
+      g.fillRect(...SCREEN);
+      if (clipNote) text(g, clipNote, 500, 240, 0.5);
+      else button(g, KEEP_FILE, RED, 'SAVE VIDEO');
+      button(g, THROW_OUT, sure ? RED : BLUE, sure ? 'SURE?' : 'DELETE');
+      return;
+    }
+    text(g, 'HIGHLIGHTS', 480, 19, 0.5, 2);
+    if (!clips) { text(g, 'LOADING', 480, 250, 0.5); return; }
+    if (!clips.length) {
+      (clipNote ? [clipNote] : !filmType ? ['THIS BROWSER CAN NOT SAVE HIGHLIGHTS.'] : ['NO HIGHLIGHTS YET.', 'TURN ON REPLAYS, THEN PRESS FAVORITE DURING ONE.', 'EACH CAREER HAS ITS OWN.'])
+        .forEach((line, i) => text(g, line, 480, 220 + i * 32, 0.5));
+      return;
+    }
+    const all = seasons(), at = all.indexOf(season);
+    text(g, `SEASON ${season}`, 480, 70, 0.5);
+    if (at > 0) button(g, SEASON_LESS, RED, '<');
+    if (at < all.length - 1) button(g, SEASON_MORE, RED, '>');
+    ofSeason().slice(clipPage * PER_PAGE, (clipPage + 1) * PER_PAGE).forEach((c, i) => {
+      const [x, y, w] = clipAt(i), img = pictures.get(c.id);
+      panel(g, clipAt(i));
+      g.fillStyle = '#000';
+      g.fillRect(x + 6, y + 6, 224, 96);
+      if (!img) {
+        const picture = new Image();
+        pictures.set(c.id, picture);
+        picture.onload = () => { if (pageOpen && onClips && !clip) drawPage(); };
+        picture.src = c.picture;
+      } else if (img.complete && img.naturalWidth) g.drawImage(img, 0, 20, 448, 192, x + 6, y + 6, 224, 96);
+      [c.label, whenOf(c), scoreOf(c)].forEach((line, k) => text(g, line, x + w / 2, y + 106 + k * 20, 0.5));
+    });
+    if (pages() > 1) {
+      text(g, `${clipPage + 1} OF ${pages()}`, 480, 488, 0.5);
+      if (clipPage > 0) button(g, PAGE_LESS, RED, '<');
+      if (clipPage < pages() - 1) button(g, PAGE_MORE, RED, '>');
+    }
+  }
+  function clickClips(hit) {
+    if (clip) {
+      if (hit(BACK)) return closeClip();
+      if (hit(KEEP_FILE) && reel.src) {
+        const link = document.createElement('a');
+        link.href = reel.src;
+        link.download = `better-bowl-season-${clip.year}-week-${clip.week}-${clip.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.${clip.type === 'video/mp4' ? 'mp4' : 'webm'}`;
+        link.click();
+      }
+      if (!hit(THROW_OUT)) { sure = false; return; }
+      if (!sure) { sure = true; return; }
+      const gone = clip;
+      closeClip();
+      onShelf('readwrite', (list, videos) => { list.delete(gone.id); videos.delete(gone.id); }).then(() => {
+        clips = clips.filter((c) => c !== gone);
+        if (!seasons().includes(season)) season = seasons().pop() || 1;
+        clipPage = Math.min(clipPage, pages() - 1);
+        if (pageOpen && onClips) drawPage();
+      }, (e) => console.warn('[brb] could not delete the highlight', e));
+      return;
+    }
+    if (hit(BACK)) { onClips = false; pictures.clear(); return; }
+    if (!clips || !clips.length) return;
+    const all = seasons(), at = all.indexOf(season);
+    if (hit(SEASON_LESS) && at > 0) { season = all[at - 1]; clipPage = 0; }
+    else if (hit(SEASON_MORE) && at < all.length - 1) { season = all[at + 1]; clipPage = 0; }
+    else if (hit(PAGE_LESS) && clipPage > 0) clipPage--;
+    else if (hit(PAGE_MORE) && clipPage < pages() - 1) clipPage++;
+    else {
+      const picked = ofSeason().slice(clipPage * PER_PAGE, (clipPage + 1) * PER_PAGE).find((c, i) => hit(clipAt(i)));
+      if (picked) openClip(picked);
+    }
+  }
   // Pause: the game runs one frame per requestAnimationFrame, so holding those back freezes it.
   let paused = false, held = [];
   const native = window.requestAnimationFrame;
@@ -1353,6 +1580,7 @@
   function setPaused(on) {
     if (on) { gateFrames(); drawPause(); }
     paused = on;
+    if (film) film.recorder[on ? 'pause' : 'resume']();
     if (!on) held.splice(0).forEach(nextFrame);
   }
   pause.addEventListener('click', () => setPaused(true));
@@ -1397,7 +1625,7 @@
   });
 
   // Clicks on the mod's screens must not reach the game.
-  for (const node of [open, page, pause, redo, pauseMenu, calls]) {
+  for (const node of [open, page, pause, redo, pauseMenu, calls, favorite, reel]) {
     for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend']) {
       node.addEventListener(type, (e) => e.stopPropagation());
     }
@@ -1473,6 +1701,8 @@
     const boxed = boxUp();
     place(open, canvas, 170, 128, 145, 34, (inOptions || lost) && !pageOpen && !boxed);
     place(page, canvas, 0, 0, 480, 270, pageOpen);
+    if (clip && !pageOpen) closeClip();
+    place(reel, canvas, ...SCREEN.map((v) => v / 2), !!clip && !!reel.src);
     const behind = name === 'rm_home' ? BLUE : '#000';
     if (behind !== backdrop) { backdrop = behind; drawTitle(); }
     place(title, canvas, 155, 7.5, 170, 17, !!art.fonts.fnt_tecmo && /^rm_(title|master|home)$/.test(name));
@@ -1483,6 +1713,8 @@
     if (name === 'rm_match') { if (!playing && bookOf()) { playing = true; bookOf().newGame(); } } else if (name) playing = false;   // a new game: every play is ready again
     if (aiming && name && name !== 'rm_match' && window.__brb.refit) window.__brb.refit();
     aiming = name === 'rm_match';
+    drawFavorite();
+    place(favorite, canvas, 398, 228, 74, 34, inMatch && !paused && !boxed && favoriteUp());
     drawCalls(canvas, inMatch && !boxed);
     drawSky(canvas, inMatch && !paused && !boxed);
     if (!inMatch) clearPops();
@@ -1505,7 +1737,8 @@
   let before = '';
   afterGame = () => {
     if (!room) return;
-    const now = `${room()}|${boxUp()}|${ready.length > 0 && bookOf().snapped()}`;
+    followFilm();
+    const now = `${room()}|${boxUp()}|${favoriteUp()}|${ready.length > 0 && bookOf().snapped()}`;
     if (now !== before) { before = now; update(); }
   };
   // The page moved or changed size: put everything back over the game at once.

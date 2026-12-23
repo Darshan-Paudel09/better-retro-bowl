@@ -27,13 +27,13 @@
     // The column the game is writing, up to its fumbles, with his runs in place of his catches.
     const rewrite = (self, map) => {
       const say = (key) => words(self, self, key), of = (key) => Number(window[team.read](map, KINDS[self[N.stat_type]] + key)) || 0;
-      const old = [], runs = of('rush_attempts'), yards = of('rush_yards');
+      const old = [], runs = of('rush_attempts'), yards = Math.round(of('rush_yards'));     // like the game: the average of the yards it shows
       for (let i = 0; i < 12; i++) { const row = window[hooks.at](self[N.lines], i); if (typeof row !== 'string') break; old.push(row); }
       const list = window[hooks.newList](), row = (key, value) => window[hooks.addRow](list, `${say(key)}: ${value}`);
       window[hooks.addRow](list, `shad_${say('ui_Rushing')}`);
       for (const line of old.slice(1, -5)) window[hooks.addRow](list, line);          // this week's opponent, or the games played
       row('ui_stat_attempts', runs);
-      row('ui_stat_yards', Math.round(yards));
+      row('ui_stat_yards', yards);
       row('ui_stat_average', (runs ? yards / runs : 0).toFixed(1));
       row('ui_stat_longest', Math.round(of('rush_longest')));
       row('ui_stat_touchdowns', of('rush_touchdowns'));

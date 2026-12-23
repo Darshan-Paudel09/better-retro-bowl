@@ -7,7 +7,7 @@
   const QUICKER = { 6: 1.24, 7: 1.2, 8: 1.12, 9: 1.12 };      // defensive line, linebackers, backs
   // A kickoff coming back to you: how much quicker they get there, and how much stronger they are against blocks and your runner.
   const RETURN = 3, COVERAGE = 1.16, GUNNER = 12, SHED = 1.3;
-  const OUTSIDE = 55, CLOSE_IN = 110, LAST_MAN = 190;            // px: how far outside you the end men stay, until how close, and how deep the last man waits
+  const OUTSIDE = 55, CLOSE_IN = 110;                            // px: how far outside you the end men stay, and until how close
   // The spy: a spare linebacker who sits short and mirrors your quarterback. How often there is one, how often he blitzes
   // late, when (ms after the snap), and how deep he sits (px).
   const SPY = 0.45, LATE_BLITZ = 0.55, BLITZ_FROM = 900, BLITZ_FOR = 1100, SPY_DEEP = 80;
@@ -39,6 +39,7 @@
     if (!ready) console.warn('[brb] LEGEND not available: career details not found');
     const careerOf = (game) => (ready ? careerId(N, team, game) : null);
     mod.careerNow = () => { try { return careerOf(hooks.game()); } catch (e) { return null; } };      // for the options, which each career has its own of
+    mod.gameNow = hooks.game;
     let known = false, knownAt = -1000;                          // asked many times a frame, so the answer is kept for a moment
     const picked = (game) => {
       const now = performance.now();
@@ -250,8 +251,8 @@
       return true;
     }
     // Your kickoff return. The game has everyone far away run straight down the field and then trail you, so one cut beats
-    // them all. Here the end men keep you inside, the last man waits behind the rest, and the others run to where you are going.
-    let lanes = { at: 0, first: null, last: null, deep: null };
+    // them all. Here the end men keep you inside, and the others run to where you are going.
+    let lanes = { at: 0, first: null, last: null };
     function coverKick(d) {
       const field = hooks.match();
       if (Number(field[N.down]) !== 99 || field[N.kicking] || Number(d[N.position]) !== GUNNER || !CAN_MOVE.includes(d[N.anim]) || !active()) return;
@@ -262,13 +263,13 @@
       lanes.men.add(d);
       if (now - lanes.at > 100) {
         const front = [...lanes.men].filter((p) => !p[N.dead] && ahead(p) > 0 && CAN_MOVE.includes(p[N.anim])).sort((a, b) => a.y - b.y);
-        lanes = { at: now, men: new Set([d]), first: front[0], last: front[front.length - 1], deep: front.length > 3 ? front.reduce((a, b) => (ahead(b) > ahead(a) ? b : a)) : null };
+        lanes = { at: now, men: new Set([d]), first: front[0], last: front[front.length - 1] };
       }
       const gap = Math.hypot(runner.x - d.x, runner.y - d.y), front = ahead(d);
       if (front < -10) return;                                   // you are past him: the game's own chase
-      let x = runner.x + runner[N.hspeed] * clamp(gap / 6, 0, 45), y = runner.y + runner[N.vspeed] * clamp(gap / 5, 0, 35);
-      if (d === lanes.deep && front < LAST_MAN + 60) x = runner.x + way * LAST_MAN;
-      else if (gap > CLOSE_IN && d === lanes.first) y = Math.min(y, runner.y) - OUTSIDE;
+      const x = runner.x + runner[N.hspeed] * clamp(gap / 6, 0, 45);
+      let y = runner.y + runner[N.vspeed] * clamp(gap / 5, 0, 35);
+      if (gap > CLOSE_IN && d === lanes.first) y = Math.min(y, runner.y) - OUTSIDE;
       else if (gap > CLOSE_IN && d === lanes.last) y = Math.max(y, runner.y) + OUTSIDE;
       toward(d, x, clamp(y, 150, 450));
     }

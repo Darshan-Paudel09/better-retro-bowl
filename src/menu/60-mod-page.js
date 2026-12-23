@@ -23,14 +23,14 @@
   const page = surface(960, 540, 'cursor:pointer;');
   const BACK = [16, 464, 68, 68];
   const rowOf = (i) => [166 + (i % 3) * 315, 100 + Math.floor(i / 3) * 71, 148, 68];
-  // One group to a column, so three to a row. REPLAYS_AT and PLAYBOOK_AT stand for the buttons that aren't on or off.
-  const REPLAYS_AT = FEATURES.length, PLAYBOOK_AT = FEATURES.length + 1;
+  // One group to a column, so three to a row. REPLAYS_AT, PLAYBOOK_AT and HIGHLIGHTS_AT stand for the buttons that aren't on or off.
+  const REPLAYS_AT = FEATURES.length, PLAYBOOK_AT = FEATURES.length + 1, HIGHLIGHTS_AT = FEATURES.length + 2;
   const CHEATS = [590, 464, 168, 68];                 // next to PRACTICE
   const at = (name) => FEATURES.findIndex(([key]) => key === name);
   const GROUPS = [
-    ['OFFENSE', [at('qbMove'), at('longThrow'), at('pocket'), at('runBlock')]],
-    ['PLAYS', [at('plays'), at('myPlays'), PLAYBOOK_AT, REPLAYS_AT]],
-    ['CAREER', [at('legend'), at('weather'), at('badges'), at('bonus'), at('clutch')]],
+    ['OFFENSE', [at('qbMove'), at('longThrow'), at('pocket'), at('runBlock'), at('badges')]],
+    ['PLAYS', [at('plays'), at('myPlays'), PLAYBOOK_AT, REPLAYS_AT, HIGHLIGHTS_AT]],
+    ['CAREER', [at('legend'), at('weather'), at('bonus'), at('bonusXp'), at('clutch')]],
   ];
   const GRID = [0, 1, 2, 3, 4].flatMap((row) => GROUPS.map(([, list]) => list[row]));   // undefined where a group is shorter
   const spotOf = (i) => rowOf(GRID.indexOf(i));

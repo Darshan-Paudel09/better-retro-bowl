@@ -24,10 +24,11 @@
     ['weather', 'ACCURATE\nWEATHER', 'MORE GAMES WITH WEATHER, BY CITY AND SEASON. RAIN: SHORTER, WILDER THROWS, MANY DROPS. SNOW: BOTH TEAMS SLOW DOWN AND TIRE, SHORTER THROWS, SOME DROPS. WIND PUSHES THROWS THE WAY THE ARROW POINTS. HURTS THE OTHER OFFENSE TOO. STARTS NEXT GAME.'],
     ['badges', 'BADGES', 'A 5 STAR PLAYER ON OFFENSE, OR A KICKER, WEARS 1 OF 3 BADGES, AND 2 AT 6 STARS. CHANGE THEM ANY TIME ON HIS PAGE. WITH A TALENT SPOTTER ON OFFENSE, 5 STAR POTENTIAL BECOMES 6 WHILE HE IS YOUR COACH, WITH RATINGS UP TO 12.'],
     ['bonus', 'BONUS CC', 'HARDER GAMES PAY MORE. THE COACHING CREDITS YOU EARN COUNT DOUBLE ON EXTREME AND TRIPLE ON LEGEND.'],
+    ['bonusXp', 'BONUS XP', 'YOUR PLAYERS AND COORDINATORS LEVEL UP FASTER. THE XP THEY EARN FROM A GAME COUNTS DOUBLE ON EXTREME AND TRIPLE ON LEGEND.'],
     ['clutch', 'CLUTCH', 'CLOSE GAMES COME DOWN TO YOU. LATE IN THE 4TH AND IN OVERTIME THE OTHER TEAM IS LESS LIKELY TO PUT IT OUT OF REACH OR RUN OUT THE CLOCK. IF YOU LEAD BY ONE SCORE THEY SCORE MORE, BUT LEAVE YOU TIME. PICK PLAYOFFS, SEASON OR BOTH.'],
   ];
   const REPLAYS = ['OFF', 'DYNAMIC', 'ALL'];
-  const REPLAY_INFO = 'WATCH THE PLAY AGAIN. DYNAMIC SHOWS TOUCHDOWNS, TURNOVERS, 2 POINT CONVERSIONS, BIG KICKS AND GAINS OVER 20 YARDS. CLICK TO SKIP. HOLD FOR SLOW MOTION. DRAG LEFT OR RIGHT TO REWIND OR SPEED UP.';
+  const REPLAY_INFO = 'WATCH THE PLAY AGAIN. DYNAMIC SHOWS TOUCHDOWNS, TURNOVERS, 2 POINT CONVERSIONS, BIG KICKS AND GAINS OVER 20 YARDS. CLICK TO SKIP. HOLD FOR SLOW MOTION. DRAG LEFT OR RIGHT TO REWIND OR SPEED UP. PRESS FAVORITE TO KEEP IT IN HIGHLIGHTS.';
   // Each career has its own options and drawn plays. KEY holds the ones a career starts from until you change something in it.
   const SAVES_KEY = 'brb.saves';
   const readStored = (key) => { try { const v = JSON.parse(localStorage.getItem(key)); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (e) { return {}; } };
@@ -490,14 +491,14 @@
   const page = surface(960, 540, 'cursor:pointer;');
   const BACK = [16, 464, 68, 68];
   const rowOf = (i) => [166 + (i % 3) * 315, 100 + Math.floor(i / 3) * 71, 148, 68];
-  // One group to a column, so three to a row. REPLAYS_AT and PLAYBOOK_AT stand for the buttons that aren't on or off.
-  const REPLAYS_AT = FEATURES.length, PLAYBOOK_AT = FEATURES.length + 1;
+  // One group to a column, so three to a row. REPLAYS_AT, PLAYBOOK_AT and HIGHLIGHTS_AT stand for the buttons that aren't on or off.
+  const REPLAYS_AT = FEATURES.length, PLAYBOOK_AT = FEATURES.length + 1, HIGHLIGHTS_AT = FEATURES.length + 2;
   const CHEATS = [590, 464, 168, 68];                 // next to PRACTICE
   const at = (name) => FEATURES.findIndex(([key]) => key === name);
   const GROUPS = [
-    ['OFFENSE', [at('qbMove'), at('longThrow'), at('pocket'), at('runBlock')]],
-    ['PLAYS', [at('plays'), at('myPlays'), PLAYBOOK_AT, REPLAYS_AT]],
-    ['CAREER', [at('legend'), at('weather'), at('badges'), at('bonus'), at('clutch')]],
+    ['OFFENSE', [at('qbMove'), at('longThrow'), at('pocket'), at('runBlock'), at('badges')]],
+    ['PLAYS', [at('plays'), at('myPlays'), PLAYBOOK_AT, REPLAYS_AT, HIGHLIGHTS_AT]],
+    ['CAREER', [at('legend'), at('weather'), at('bonus'), at('bonusXp'), at('clutch')]],
   ];
   const GRID = [0, 1, 2, 3, 4].flatMap((row) => GROUPS.map(([, list]) => list[row]));   // undefined where a group is shorter
   const spotOf = (i) => rowOf(GRID.indexOf(i));
@@ -666,6 +667,7 @@
     if (onPractice) return drawPractice(g);
     if (onPlays) return drawPlays(g);
     if (onCheats) return drawCheats(g);
+    if (onClips) return drawClips(g);
     g.fillStyle = BLUE;
     g.fillRect(0, 0, 960, 540);
     text(g, 'BETTER RB', 480, 19, 0.5, 2);
@@ -680,10 +682,10 @@
     });
     GRID.forEach((i) => {
       if (i === undefined) return;
-      const [name, label] = FEATURES[i] || (i === REPLAYS_AT ? ['replays', 'REPLAYS'] : ['', 'PLAYBOOK']);
+      const [name, label] = FEATURES[i] || (i === REPLAYS_AT ? ['replays', 'REPLAYS'] : ['', i === PLAYBOOK_AT ? 'PLAYBOOK' : 'HIGHLIGHTS']);
       const [x, y] = spotOf(i);
       if (i > REPLAYS_AT) {
-        const off = !settings.myPlays;       // no playbook without MY PLAYS
+        const off = i === PLAYBOOK_AT && !settings.myPlays;       // no playbook without MY PLAYS
         text(g, label, x - 4, y + 26, 1);
         button(g, spotOf(i), off ? BLUE : RED, off ? 'OFF' : 'OPEN');
         return;
@@ -1167,7 +1169,7 @@
       }
     }, 10);
   }
-  open.addEventListener('click', () => { pageOpen = true; onPractice = false; onPlays = null; info = -1; onCheats = null; drawPage(); });
+  open.addEventListener('click', () => { pageOpen = true; onPractice = false; onPlays = null; info = -1; onCheats = null; onClips = false; drawPage(); });
   page.addEventListener('click', (e) => {
     const r = page.getBoundingClientRect();
     const px = (e.clientX - r.left) * 960 / r.width, py = (e.clientY - r.top) * 540 / r.height;
@@ -1184,6 +1186,8 @@
     }
     if (onPlays) { clickPlays(hit); drawPage(); return; }
     if (onCheats) { clickCheats(hit); drawPage(); return; }
+    if (onClips) { clickClips(hit); drawPage(); return; }
+    if (hit(spotOf(HIGHLIGHTS_AT))) { openClips(); drawPage(); return; }
     if (hit(CHEATS)) { onCheats = cheatsOn() ? 'menu' : 'ask'; teamNote = ''; drawPage(); return; }
     if (hit(spotOf(PLAYBOOK_AT))) {
       if (!settings.myPlays) { settings.myPlays = true; save(); }       // it says OFF: this switches both on
@@ -1256,6 +1260,229 @@
   }
   const clampTo = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
 
+  // Season highlights. FAVORITE on a replay runs it again from the start and films the game's own canvas meanwhile, so a
+  // highlight is a short video: it looks the same for good, plays without a match, and can be saved as a file.
+  // They live in the browser's database for this site. localStorage holds about 5 MB, and the career needs that.
+  // Two tables with the same ids: clips (what the list shows) and videos, so the list never loads a video.
+  const FILM_TYPES = ['video/mp4;codecs=avc1.42E033', 'video/mp4', 'video/webm;codecs=vp8', 'video/webm'];
+  const FILM_LIMIT = 60000;                           // ms, if someone keeps rewinding
+  const filmType = window.MediaRecorder && window.indexedDB && HTMLCanvasElement.prototype.captureStream && FILM_TYPES.find((type) => MediaRecorder.isTypeSupported(type));
+  let shelf = null;
+  const openShelf = () => shelf || (shelf = new Promise((done, fail) => {
+    const ask = indexedDB.open('brb.highlights', 1);
+    ask.onupgradeneeded = () => { ask.result.createObjectStore('clips', { keyPath: 'id' }); ask.result.createObjectStore('videos'); };
+    ask.onsuccess = () => done(ask.result);
+    ask.onerror = () => { shelf = null; fail(ask.error); };
+  }));
+  // work gets both tables and may return a request, whose result this resolves to once everything is written.
+  const onShelf = async (mode, work) => {
+    const db = await openShelf();
+    return new Promise((done, fail) => {
+      const t = db.transaction(['clips', 'videos'], mode), ask = work(t.objectStore('clips'), t.objectStore('videos'));
+      t.oncomplete = () => done(ask && ask.result);
+      t.onabort = t.onerror = () => fail(t.error);
+    });
+  };
+
+  // ----- the button on a replay -----
+  const favorite = surface(148, 68, 'cursor:pointer;');
+  let film = null, keeping = false, favNote = '', favUntil = 0, favShown = null;
+  window.__brb.filming = () => !!film;                // the replay can't be skipped meanwhile
+  const favoriteUp = () => !!filmType && !practice.active && !!(window.__brb.replaying && window.__brb.replaying());
+  function drawFavorite() {                           // a saved replay runs on until NEXT or a tap
+    const label = film || keeping ? 'SAVING' : performance.now() < favUntil ? favNote : window.__brb.replayWaits && window.__brb.replayWaits() ? 'NEXT' : 'FAVORITE';
+    if (label === favShown || !art.fonts.fnt_tecmo) return;
+    favShown = label;
+    const g = favorite.getContext('2d');
+    g.clearRect(0, 0, 148, 68);
+    button(g, [0, 0, 148, 68], label === 'FAVORITE' ? RED : BLUE, label);
+  }
+  const tell = (note) => { favNote = note; favUntil = performance.now() + 1800; };
+  favorite.addEventListener('click', () => {
+    if (film || keeping || performance.now() < favUntil) return;
+    if (window.__brb.replayWaits()) { window.__brb.endReplay(); return; }
+    let about = null, tracks = [];
+    gateFrames();                                     // for followFilm, which has to see each frame as it is drawn
+    try {
+      about = window.__brb.replayAbout();
+      const stream = document.querySelector('canvas').captureStream(30), parts = [];
+      tracks = stream.getTracks();
+      const recorder = new MediaRecorder(stream, { mimeType: filmType, videoBitsPerSecond: 4000000 });
+      recorder.ondataavailable = (e) => { if (e.data.size) parts.push(e.data); };
+      recorder.onerror = (e) => { console.warn('[brb] could not film the replay', e.error); endFilm(); };
+      recorder.onstop = () => {
+        tracks.forEach((track) => track.stop());
+        keepClip({ ...about, id: Date.now(), type: filmType.split(';')[0], picture: mine.picture }, new Blob(parts, { type: filmType.split(';')[0] }));
+      };
+      const mine = film = { recorder, picture: '', timer: setTimeout(endFilm, FILM_LIMIT) };
+      window.__brb.rewindReplay();
+      recorder.start();
+    } catch (e) {
+      console.warn('[brb] could not film the replay', e);
+      tracks.forEach((track) => track.stop());
+      film = null;
+      tell('NOT SAVED');
+    }
+    drawFavorite();
+  });
+  function endFilm() {
+    if (!film) return;
+    const { recorder, timer } = film;
+    if (!film.picture) snap();
+    clearTimeout(timer);
+    film = null;
+    if (recorder.state !== 'inactive') { keeping = true; recorder.stop(); }
+  }
+  window.__brb.replayOver = endFilm;
+  // A small picture for the list, late in the play. Only right after the game has drawn: its canvas is empty at any other time.
+  function snap() {
+    const small = document.createElement('canvas');
+    small.width = 448;
+    small.height = 232;
+    const game = document.querySelector('canvas'), w = Math.min(game.width, game.height * 448 / 232), h = w * 232 / 448;
+    small.getContext('2d').drawImage(game, (game.width - w) / 2, (game.height - h) / 2, w, h, 0, 0, 448, 232);
+    film.picture = small.toDataURL('image/jpeg', 0.8);
+  }
+  function followFilm() {
+    if (film && !favoriteUp()) endFilm();             // you left the match: don't film the menus
+    if (film && !film.picture && window.__brb.replayShare() > 0.8) try { snap(); } catch (e) { film.picture = ' '; }
+  }
+  async function keepClip(clip, video) {
+    try {
+      if (!video.size) throw new Error('the video is empty');
+      await onShelf('readwrite', (clips, videos) => { clips.put(clip); videos.put(video, clip.id); });
+      tell('SAVED');
+    } catch (e) { console.warn('[brb] could not save the highlight', e); tell('NOT SAVED'); }
+    keeping = false;
+    drawFavorite();
+  }
+
+  // ----- the pages: a season's list, and one highlight -----
+  const PER_PAGE = 6;
+  const clipAt = (i) => [98 + (i % 3) * 264, 112 + Math.floor(i / 3) * 174, 236, 168];
+  const SEASON_LESS = [290, 54, 64, 50], SEASON_MORE = [606, 54, 64, 50], PAGE_LESS = [350, 472, 64, 50], PAGE_MORE = [546, 472, 64, 50];
+  const KEEP_FILE = [406, 464, 204, 68], THROW_OUT = [773, 464, 168, 68], SCREEN = [150, 58, 700, 394];
+  const reel = document.createElement('video');
+  reel.style.cssText = 'position:fixed;z-index:2147483647;display:none;background:#000;cursor:pointer;';
+  Object.assign(reel, { loop: true, muted: true, playsInline: true });
+  reel.addEventListener('click', () => { if (reel.paused) reel.play(); else reel.pause(); });
+  document.body.append(reel);
+  let onClips = false, clips = null, season = 1, clipPage = 0, clip = null, sure = false, clipNote = '';
+  const pictures = new Map();                         // by highlight, while the page is open
+  const seasons = () => [...new Set(clips.map((c) => c.year))].sort((a, b) => a - b);
+  const ofSeason = () => clips.filter((c) => c.year === season);
+  const pages = () => Math.max(1, Math.ceil(ofSeason().length / PER_PAGE));
+  async function openClips() {
+    onClips = true;
+    clips = null;
+    clipNote = '';
+    clipPage = 0;
+    try {
+      const all = await onShelf('readonly', (list) => list.getAll());
+      clips = all.filter((c) => c.career === career).sort((a, b) => b.id - a.id);
+      season = seasons().pop() || 1;
+    } catch (e) { console.warn('[brb] could not read the highlights', e); clips = []; clipNote = 'YOUR HIGHLIGHTS COULD NOT BE READ.'; }
+    if (pageOpen && onClips) drawPage();
+  }
+  function closeClip() {
+    if (reel.src) { reel.pause(); URL.revokeObjectURL(reel.src); reel.removeAttribute('src'); reel.load(); }
+    clip = null;
+    sure = false;
+    reel.style.display = 'none';
+  }
+  async function openClip(picked) {
+    clip = picked;
+    clipNote = '';
+    try {
+      const video = await onShelf('readonly', (list, videos) => videos.get(picked.id));
+      if (clip !== picked) return;                    // closed again meanwhile
+      if (!video) throw new Error('the video is gone');
+      reel.src = URL.createObjectURL(video);
+      reel.play().catch(() => {});                    // a click plays it then
+      update();
+    } catch (e) { console.warn('[brb] could not open the highlight', e); clipNote = 'THIS VIDEO COULD NOT BE OPENED.'; drawPage(); }
+  }
+  const whenOf = (c) => `${c.round || `WEEK ${c.week}`}${c.round && c.round.length > 9 ? '' : ' VS'} ${c.them}`;     // it has to fit on a card
+  const scoreOf = (c) => `${c.score}${c.points ? ` +${c.points}` : ''}${c.clock ? ` ${c.clock}` : ''}`;
+  function drawClips(g) {
+    g.fillStyle = BLUE;
+    g.fillRect(0, 0, 960, 540);
+    button(g, BACK, RED, '<');
+    if (clip) {
+      text(g, clip.label, 150, 26);
+      text(g, `SEASON ${clip.year} ${whenOf(clip)}`, 850, 26, 1);
+      text(g, clip.points && clip.before ? `${clip.before} TO ${clip.score}` : clip.score, 150, 474);
+      if (clip.clock) text(g, clip.clock, 150, 500);
+      g.fillStyle = '#000';
+      g.fillRect(...SCREEN);
+      if (clipNote) text(g, clipNote, 500, 240, 0.5);
+      else button(g, KEEP_FILE, RED, 'SAVE VIDEO');
+      button(g, THROW_OUT, sure ? RED : BLUE, sure ? 'SURE?' : 'DELETE');
+      return;
+    }
+    text(g, 'HIGHLIGHTS', 480, 19, 0.5, 2);
+    if (!clips) { text(g, 'LOADING', 480, 250, 0.5); return; }
+    if (!clips.length) {
+      (clipNote ? [clipNote] : !filmType ? ['THIS BROWSER CAN NOT SAVE HIGHLIGHTS.'] : ['NO HIGHLIGHTS YET.', 'TURN ON REPLAYS, THEN PRESS FAVORITE DURING ONE.', 'EACH CAREER HAS ITS OWN.'])
+        .forEach((line, i) => text(g, line, 480, 220 + i * 32, 0.5));
+      return;
+    }
+    const all = seasons(), at = all.indexOf(season);
+    text(g, `SEASON ${season}`, 480, 70, 0.5);
+    if (at > 0) button(g, SEASON_LESS, RED, '<');
+    if (at < all.length - 1) button(g, SEASON_MORE, RED, '>');
+    ofSeason().slice(clipPage * PER_PAGE, (clipPage + 1) * PER_PAGE).forEach((c, i) => {
+      const [x, y, w] = clipAt(i), img = pictures.get(c.id);
+      panel(g, clipAt(i));
+      g.fillStyle = '#000';
+      g.fillRect(x + 6, y + 6, 224, 96);
+      if (!img) {
+        const picture = new Image();
+        pictures.set(c.id, picture);
+        picture.onload = () => { if (pageOpen && onClips && !clip) drawPage(); };
+        picture.src = c.picture;
+      } else if (img.complete && img.naturalWidth) g.drawImage(img, 0, 20, 448, 192, x + 6, y + 6, 224, 96);
+      [c.label, whenOf(c), scoreOf(c)].forEach((line, k) => text(g, line, x + w / 2, y + 106 + k * 20, 0.5));
+    });
+    if (pages() > 1) {
+      text(g, `${clipPage + 1} OF ${pages()}`, 480, 488, 0.5);
+      if (clipPage > 0) button(g, PAGE_LESS, RED, '<');
+      if (clipPage < pages() - 1) button(g, PAGE_MORE, RED, '>');
+    }
+  }
+  function clickClips(hit) {
+    if (clip) {
+      if (hit(BACK)) return closeClip();
+      if (hit(KEEP_FILE) && reel.src) {
+        const link = document.createElement('a');
+        link.href = reel.src;
+        link.download = `better-bowl-season-${clip.year}-week-${clip.week}-${clip.label.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.${clip.type === 'video/mp4' ? 'mp4' : 'webm'}`;
+        link.click();
+      }
+      if (!hit(THROW_OUT)) { sure = false; return; }
+      if (!sure) { sure = true; return; }
+      const gone = clip;
+      closeClip();
+      onShelf('readwrite', (list, videos) => { list.delete(gone.id); videos.delete(gone.id); }).then(() => {
+        clips = clips.filter((c) => c !== gone);
+        if (!seasons().includes(season)) season = seasons().pop() || 1;
+        clipPage = Math.min(clipPage, pages() - 1);
+        if (pageOpen && onClips) drawPage();
+      }, (e) => console.warn('[brb] could not delete the highlight', e));
+      return;
+    }
+    if (hit(BACK)) { onClips = false; pictures.clear(); return; }
+    if (!clips || !clips.length) return;
+    const all = seasons(), at = all.indexOf(season);
+    if (hit(SEASON_LESS) && at > 0) { season = all[at - 1]; clipPage = 0; }
+    else if (hit(SEASON_MORE) && at < all.length - 1) { season = all[at + 1]; clipPage = 0; }
+    else if (hit(PAGE_LESS) && clipPage > 0) clipPage--;
+    else if (hit(PAGE_MORE) && clipPage < pages() - 1) clipPage++;
+    else {
+      const picked = ofSeason().slice(clipPage * PER_PAGE, (clipPage + 1) * PER_PAGE).find((c, i) => hit(clipAt(i)));
+      if (picked) openClip(picked);
+    }
+  }
   // Pause: the game runs one frame per requestAnimationFrame, so holding those back freezes it.
   let paused = false, held = [];
   const native = window.requestAnimationFrame;
@@ -1363,6 +1590,7 @@
   function setPaused(on) {
     if (on) { gateFrames(); drawPause(); }
     paused = on;
+    if (film) film.recorder[on ? 'pause' : 'resume']();
     if (!on) held.splice(0).forEach(nextFrame);
   }
   pause.addEventListener('click', () => setPaused(true));
@@ -1407,7 +1635,7 @@
   });
 
   // Clicks on the mod's screens must not reach the game.
-  for (const node of [open, page, pause, redo, pauseMenu, calls]) {
+  for (const node of [open, page, pause, redo, pauseMenu, calls, favorite, reel]) {
     for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend']) {
       node.addEventListener(type, (e) => e.stopPropagation());
     }
@@ -1483,6 +1711,8 @@
     const boxed = boxUp();
     place(open, canvas, 170, 128, 145, 34, (inOptions || lost) && !pageOpen && !boxed);
     place(page, canvas, 0, 0, 480, 270, pageOpen);
+    if (clip && !pageOpen) closeClip();
+    place(reel, canvas, ...SCREEN.map((v) => v / 2), !!clip && !!reel.src);
     const behind = name === 'rm_home' ? BLUE : '#000';
     if (behind !== backdrop) { backdrop = behind; drawTitle(); }
     place(title, canvas, 155, 7.5, 170, 17, !!art.fonts.fnt_tecmo && /^rm_(title|master|home)$/.test(name));
@@ -1493,6 +1723,8 @@
     if (name === 'rm_match') { if (!playing && bookOf()) { playing = true; bookOf().newGame(); } } else if (name) playing = false;   // a new game: every play is ready again
     if (aiming && name && name !== 'rm_match' && window.__brb.refit) window.__brb.refit();
     aiming = name === 'rm_match';
+    drawFavorite();
+    place(favorite, canvas, 398, 228, 74, 34, inMatch && !paused && !boxed && favoriteUp());
     drawCalls(canvas, inMatch && !boxed);
     drawSky(canvas, inMatch && !paused && !boxed);
     if (!inMatch) clearPops();
@@ -1515,7 +1747,8 @@
   let before = '';
   afterGame = () => {
     if (!room) return;
-    const now = `${room()}|${boxUp()}|${ready.length > 0 && bookOf().snapped()}`;
+    followFilm();
+    const now = `${room()}|${boxUp()}|${favoriteUp()}|${ready.length > 0 && bookOf().snapped()}`;
     if (now !== before) { before = now; update(); }
   };
   // The page moved or changed size: put everything back over the game at once.
@@ -2191,6 +2424,9 @@
   const NO_ROUTE = -4;
   const SNAP_TIME = 220;         // ms the ball takes from the center to the quarterback
   const END_ZONE = 150;          // how deep in the end zone receivers turn around (the back line is 200)
+  const KICKOFF = 3, KICK_WIDE = 140;   // the kind of kick, and px from the middle a kickoff is aimed at most
+  // A back or tight end with his route over: the room he wants, how far from there he goes (px), ms between looks, and how fast.
+  const OPEN = 60, ROAM = 90, REPICK = 450, WORK_OPEN = 0.8;
   const DEEP_ROUTES = ['route_streak', 'route_post', 'route_corner'];
   const NAMES = [
     'holder', 'state', 'master_ball', 'position', 'inum', 'anim', 'tackling', 'jdir', 'jforce', 'my_route',
@@ -2733,6 +2969,50 @@
       self[N.jforce] = 1;
     }
 
+    // A back or tight end whose route is over sits down where it ended, even with a man on him. When covered, he works to
+    // the most open spot near there instead, and sits again once he has room.
+    const settled = new WeakMap();   // player -> { x, y: where his route ended, to: where he is going, at: when he picked it }
+    function getOpen(self) {
+      if (self[N.position] !== POS_RB && self[N.position] !== POS_TE) return;
+      const state = inst(window.global[N.master_ball])[N.state], qb = passer();
+      if (hasRoute(self) && state !== 0) { settled.set(self, null); return; }
+      if (!settled.has(self) || !qb || state !== BALL_WITH_QB || !CAN_MOVE.includes(self[N.anim]) || self[N.jforce] > 0.5) return;   // still running
+      let spot = settled.get(self);
+      if (!spot) settled.set(self, spot = { x: self.x, y: self.y, to: null, at: 0 });
+      const now = performance.now(), f = field(), men = [...defenders].filter((d) => CAN_MOVE.concat(ANIM_ENGAGED).includes(d[N.anim]));
+      const room = (x, y) => Math.min(OPEN, ...men.map((d) => Math.hypot(d.x + d[N.hspeed] * 10 - x, d.y + d[N.vspeed] * 10 - y)));
+      if (room(self.x, self.y) >= OPEN) { spot.to = null; return; }
+      if (!spot.to || now - spot.at > REPICK || Math.hypot(spot.to.x - self.x, spot.to.y - self.y) < 6) {
+        let best = room(self.x, self.y) * 1.5 + 8;                              // only move for something better
+        spot.to = null;
+        spot.at = now;
+        for (let i = 0; i < 12; i++) for (const far of [35, 65]) {
+          const x = self.x + Math.cos(i * Math.PI / 6) * far, y = self.y + Math.sin(i * Math.PI / 6) * far;
+          if (y < 150 || y > 450 || f.depthOf({ x }) > -10 || Math.abs(x - 1300) > 1080 || Math.hypot(x - spot.x, y - spot.y) > ROAM) continue;   // in bounds, past the line, near his route
+          const lost = Math.max(0, f.depthOf({ x }) - f.depthOf(spot));            // px he gives up
+          if (lost > 30) continue;
+          const worth = room(x, y) + room((x + self.x) / 2, (y + self.y) / 2) * 0.5 - lost * 0.4 - far * 0.1;   // and not through a defender
+          if (worth > best) { best = worth; spot.to = { x, y }; }
+        }
+      }
+      if (spot.to) run(self, spot.to, WORK_OPEN);
+    }
+
+    // The game kicks off as wide as the sideline, where nobody is allowed to catch it, so the returner stood there and
+    // watched it drop. Its aim swings from side to side until the kick: start again from the middle before it gets that wide.
+    function keepKicksIn() {
+      const aim = N.kicky && Object.keys(window).find((k) => {
+        const fn = read(window, k), s = typeof fn === 'function' && fn.length === 2 ? source(fn) : '';
+        return s.length < 2500 && s.includes(`.${N.kicky} = yyfplus(`) && s.includes('return ');
+      });
+      if (!aim) { console.warn('[brb] kickoff aim not found: some kickoffs can not be caught'); return; }
+      const original = window[aim];
+      window[aim] = function (ball) {
+        hooks.safe(() => { if (Number(inst(controllerId)[N.kicking]) === KICKOFF && Math.abs(ball[N.kicky] - 300) > KICK_WIDE) ball[N.kicky] = 300; });
+        return original.apply(this, arguments);
+      };
+    }
+
     // 7 on 7: the blitzer breaks the block. Both men run again, and can't lock up again for a while.
     const beaten = new WeakMap();    // blitzer -> the center he got away from
     let grip = null;                 // the block going on: { rusher, at, time }
@@ -2794,6 +3074,7 @@
       aimPastGoal(self);
       hooks.safe(() => legend.receiver(self));
       runDeep(self);
+      hooks.safe(() => getOpen(self));
       if (self.brbBadges) badges.tick(self, field().depthOf(self), runner(), field().depthOf, quickest);
       if (self[N.position] === POS_RB && !runner()) notePath(self);
       const inLine = self[N.position] === POS_BLOCKER && SLOTS[self[N.inum]] && !isWide(self);
@@ -2933,13 +3214,14 @@
     weather = installWeather(N, hooks, team, badges);
     installWeatherLooks(N, hooks, badges);
     installCheats(N, hooks, team, badges.six);
-    installBonusCredits(N, hooks, legend);
+    installBonuses(N, hooks, team, legend);
     installClutch(N, hooks);
     installReceiverRushing(N, hooks, team);
     installOneHand(N, hooks);
     installCatching(N, inst, hooks, legend, badges, weather);
     installSnap();
     after(rushKey, (self) => { spot(self); hooks.safe(() => handsOff(self)); rush(self); hooks.safe(() => legend.cover(self)); });
+    keepKicksIn();
     if (carryKey) after(carryKey, (self) => { spot(self); hooks.safe(() => handsOff(self)); aimPastGoal(self); hooks.safe(() => { legend.chase(self); legend.coverKick(self); }); const rb = runner(); if (rb === self && drawnPlay()) followPath(self); if (rb) block(self); else if (on('runBlock') && canStalk(self)) { const p = carrier(self); if (p) stalk(self, p); } });
     else console.warn('[brb] ball-carrier movement function not found: run blocking is off');
     log('installed');
@@ -3563,7 +3845,7 @@
   const QUICKER = { 6: 1.24, 7: 1.2, 8: 1.12, 9: 1.12 };      // defensive line, linebackers, backs
   // A kickoff coming back to you: how much quicker they get there, and how much stronger they are against blocks and your runner.
   const RETURN = 3, COVERAGE = 1.16, GUNNER = 12, SHED = 1.3;
-  const OUTSIDE = 55, CLOSE_IN = 110, LAST_MAN = 190;            // px: how far outside you the end men stay, until how close, and how deep the last man waits
+  const OUTSIDE = 55, CLOSE_IN = 110;                            // px: how far outside you the end men stay, and until how close
   // The spy: a spare linebacker who sits short and mirrors your quarterback. How often there is one, how often he blitzes
   // late, when (ms after the snap), and how deep he sits (px).
   const SPY = 0.45, LATE_BLITZ = 0.55, BLITZ_FROM = 900, BLITZ_FOR = 1100, SPY_DEEP = 80;
@@ -3595,6 +3877,7 @@
     if (!ready) console.warn('[brb] LEGEND not available: career details not found');
     const careerOf = (game) => (ready ? careerId(N, team, game) : null);
     mod.careerNow = () => { try { return careerOf(hooks.game()); } catch (e) { return null; } };      // for the options, which each career has its own of
+    mod.gameNow = hooks.game;
     let known = false, knownAt = -1000;                          // asked many times a frame, so the answer is kept for a moment
     const picked = (game) => {
       const now = performance.now();
@@ -3806,8 +4089,8 @@
       return true;
     }
     // Your kickoff return. The game has everyone far away run straight down the field and then trail you, so one cut beats
-    // them all. Here the end men keep you inside, the last man waits behind the rest, and the others run to where you are going.
-    let lanes = { at: 0, first: null, last: null, deep: null };
+    // them all. Here the end men keep you inside, and the others run to where you are going.
+    let lanes = { at: 0, first: null, last: null };
     function coverKick(d) {
       const field = hooks.match();
       if (Number(field[N.down]) !== 99 || field[N.kicking] || Number(d[N.position]) !== GUNNER || !CAN_MOVE.includes(d[N.anim]) || !active()) return;
@@ -3818,13 +4101,13 @@
       lanes.men.add(d);
       if (now - lanes.at > 100) {
         const front = [...lanes.men].filter((p) => !p[N.dead] && ahead(p) > 0 && CAN_MOVE.includes(p[N.anim])).sort((a, b) => a.y - b.y);
-        lanes = { at: now, men: new Set([d]), first: front[0], last: front[front.length - 1], deep: front.length > 3 ? front.reduce((a, b) => (ahead(b) > ahead(a) ? b : a)) : null };
+        lanes = { at: now, men: new Set([d]), first: front[0], last: front[front.length - 1] };
       }
       const gap = Math.hypot(runner.x - d.x, runner.y - d.y), front = ahead(d);
       if (front < -10) return;                                   // you are past him: the game's own chase
-      let x = runner.x + runner[N.hspeed] * clamp(gap / 6, 0, 45), y = runner.y + runner[N.vspeed] * clamp(gap / 5, 0, 35);
-      if (d === lanes.deep && front < LAST_MAN + 60) x = runner.x + way * LAST_MAN;
-      else if (gap > CLOSE_IN && d === lanes.first) y = Math.min(y, runner.y) - OUTSIDE;
+      const x = runner.x + runner[N.hspeed] * clamp(gap / 6, 0, 45);
+      let y = runner.y + runner[N.vspeed] * clamp(gap / 5, 0, 35);
+      if (gap > CLOSE_IN && d === lanes.first) y = Math.min(y, runner.y) - OUTSIDE;
       else if (gap > CLOSE_IN && d === lanes.last) y = Math.max(y, runner.y) + OUTSIDE;
       toward(d, x, clamp(y, 150, 450));
     }
@@ -5040,28 +5323,47 @@
   // BONUS CC: coaching credits you earn count double on Extreme and triple on LEGEND. Every credit the game hands out while
   // you play (after a game, for the title, when a maxed out player levels up) flies across the screen as a coin worth so much,
   // and is added when it lands. So the coin is made worth more, and nothing in the career is touched directly.
+  // BONUS XP does the same for what your players and both coordinators learn from a game.
   const CREDIT_COIN = 1, BONUS_EXTREME = 2, BONUS_LEGEND = 3;      // the other kind of coin is half a star for a coach
 
-  function installBonusCredits(N, hooks, legend) {
+  function installBonuses(N, hooks, team, legend) {
+    const practice = (window.__brb && window.__brb.practice) || {};
+    const times = (option) => {
+      if (!on(option) || practice.active) return 1;
+      if (legend.active()) return BONUS_LEGEND;
+      return Number(hooks.game()[N.op_difficulty]) === EXTREME ? BONUS_EXTREME : 1;
+    };
+    bonusXp(hooks, team, () => hooks.safe(() => times('bonusXp'), 1));
     const parts = [N.des_x, N.des_y, N.value, N.type, N.pmap].map((name) => `.${name} = `);
     const key = Object.keys(window).find((k) => {
       const fn = read(window, k);
       return typeof fn === 'function' && fn.length === 10 && parts.every((part) => source(fn).includes(part));
     });
     if (!key) { console.warn('[brb] BONUS CC not available: credit coins not found'); return; }
-    const practice = (window.__brb && window.__brb.practice) || {};
-    const times = () => {
-      if (!on('bonus') || practice.active) return 1;
-      if (legend.active()) return BONUS_LEGEND;
-      return Number(hooks.game()[N.op_difficulty]) === EXTREME ? BONUS_EXTREME : 1;
-    };
     const coin = window[key];                                   // (self, other, x, y, to x, to y, worth, kind, record, sound)
     window[key] = function (...args) {
-      if (Number(args[7]) === CREDIT_COIN) args[6] = Number(args[6]) * hooks.safe(times, 1);
+      if (Number(args[7]) === CREDIT_COIN) args[6] = Number(args[6]) * hooks.safe(() => times('bonus'), 1);
       return coin.apply(this, args);
     };
   }
 
+  // One function adds up everyone's XP after a game, so what it adds is made bigger while it runs. Levels you buy and XP
+  // from messages keep the size the game shows.
+  function bonusXp(hooks, team, times) {
+    const over = hooks.gameOver && window[hooks.gameOver];
+    if (!over || !hooks.set || !team.read) { console.warn('[brb] BONUS XP not available: player records not found'); return; }
+    window[hooks.gameOver] = function () {
+      const more = times();
+      if (more === 1) return over.apply(this, arguments);
+      const set = window[hooks.set];
+      window[hooks.set] = function (record, key, value) {
+        if (key !== 'xp_gain') return set.apply(this, arguments);
+        const had = Number(window[team.read](record, key)) || 0;
+        return set.call(this, record, key, value > had ? had + (value - had) * more : value);
+      };
+      try { return over.apply(this, arguments); } finally { window[hooks.set] = set; }
+    };
+  }
 
   // CLUTCH: late in a close game the other team's drives lean toward an ending that leaves the result up to you. Their drives
   // are dice rolls, a few plays each. This rolls once more when a drive starts, and then bends the plays that go against it:
@@ -5171,13 +5473,13 @@
     // The column the game is writing, up to its fumbles, with his runs in place of his catches.
     const rewrite = (self, map) => {
       const say = (key) => words(self, self, key), of = (key) => Number(window[team.read](map, KINDS[self[N.stat_type]] + key)) || 0;
-      const old = [], runs = of('rush_attempts'), yards = of('rush_yards');
+      const old = [], runs = of('rush_attempts'), yards = Math.round(of('rush_yards'));     // like the game: the average of the yards it shows
       for (let i = 0; i < 12; i++) { const row = window[hooks.at](self[N.lines], i); if (typeof row !== 'string') break; old.push(row); }
       const list = window[hooks.newList](), row = (key, value) => window[hooks.addRow](list, `${say(key)}: ${value}`);
       window[hooks.addRow](list, `shad_${say('ui_Rushing')}`);
       for (const line of old.slice(1, -5)) window[hooks.addRow](list, line);          // this week's opponent, or the games played
       row('ui_stat_attempts', runs);
-      row('ui_stat_yards', Math.round(yards));
+      row('ui_stat_yards', yards);
       row('ui_stat_average', (runs ? yards / runs : 0).toFixed(1));
       row('ui_stat_longest', Math.round(of('rush_longest')));
       row('ui_stat_touchdowns', of('rush_touchdowns'));
@@ -5449,7 +5751,7 @@
     const skipShow = window[show], skipRecord = window[record];
     // The mod draws the QB's running legs itself, so record him the way he looks, with his throwing arm on the side.
     const ARM = 'brbArm', REACH = 'brbReach', arms = new Map(), reaches = new Map();
-    let recorded = 0, ending = false;
+    let recorded = 0, ending = false, why = 0, waiting = false;    // waiting: a highlight was just saved, so play on until a tap
     const finish = () => { const match = inst(controllerId); window[end](match, match); };
     window[record] = function (self) {
       if (!mode()) return skipRecord.apply(this, arguments);
@@ -5467,7 +5769,14 @@
       // The game plays it over and over until you tap, which looks like a freeze. Once is enough.
       if (!ending && playing() && world[N.replay_frame] >= window[count](self[N.my_replay]) && window[count](self[N.my_replay]) > 0) {
         ending = true;
-        setTimeout(() => { ending = false; if (playing()) finish(); }, 0);   // not halfway through a frame
+        setTimeout(() => {                                                   // not halfway through a frame
+          const mod = window.__brb;
+          if (playing()) {
+            if (mod && mod.filming && mod.filming()) { waiting = true; mod.replayOver(); }
+            if (waiting) world[N.replay_frame] = 0; else finish();
+          }
+          ending = false;
+        }, 0);
       }
       // Playback asks for frames like 12.75. Phones cut that to 12, but browsers round it to 13, which makes players
       // jitter and crashes on the first and last frames.
@@ -5485,24 +5794,37 @@
     const playing = () => { try { return Number(inst(controllerId)[N.state]) === REPLAYING; } catch (e) { return false; } };
     if (window.__brb) window.__brb.replaying = () => (playing() ? arms : null);
     if (window.__brb) window.__brb.replayedReach = (self) => reaches.get(self);
-    window[end] = over;                            // it sets up the next play, which should see a browser again
+    window[end] = function () {                    // it sets up the next play, which should see a browser again
+      const mod = window.__brb;
+      if (mod && mod.filming && mod.filming()) return undefined;                 // no skipping while a highlight is saved
+      return over.apply(this, arguments);
+    };
+    if (window.__brb) installHighlights(N, inst, controllerId, {
+      lookUp: (map, key) => window[options](map, key),
+      length: () => window[count](inst(world[N.master_ball])[N.my_replay]),
+      reason: () => why,
+      waiting: () => waiting,
+      finish: () => { if (playing()) finish(); },
+    });
     window[start] = function (self, other, reason) {
       let play = false;
       try { play = mode() === 2 || (mode() === 1 && big(Number(reason))); } catch (e) { console.warn('[brb] replay skipped', e); }
       if (!recorded) play = false;                 // nothing to show: the replay would sit still forever
       recorded = 0;
+      waiting = false;
       arms.clear();
       reaches.clear();
       if (!play) return off.apply(this, arguments);
+      why = Number(reason);
       const lookUp = window[options];              // the game asks for its own setting here: say "every play"
       window[options] = (map, key) => (key === 'op_replays' ? 2 : lookUp(map, key));
       try { return on.apply(this, arguments); } finally { window[options] = lookUp; }
     };
     // On phones a tap skips the replay and a sideways drag rewinds or speeds it up. Browsers never send the game those
-    // gestures, so pass them on. The game reads the drag in its own pixels, 480 across.
+    // gestures, so pass them on. The game reads the drag in its own pixels, 480 across. The mod's buttons are canvases too.
     let press = null;
     window.addEventListener('pointerdown', (e) => {
-      press = playing() && e.target.tagName === 'CANVAS' && e.isPrimary ? { x: e.clientX, y: e.clientY, at: performance.now(), dragged: false, wide: e.target.getBoundingClientRect().width } : null;
+      press = playing() && e.target === document.querySelector('canvas') && e.isPrimary ? { x: e.clientX, y: e.clientY, at: performance.now(), dragged: false, wide: e.target.getBoundingClientRect().width } : null;
     }, true);
     window.addEventListener('pointermove', (e) => {
       if (!press || !e.isPrimary) return;
@@ -5522,6 +5844,46 @@
     console.log('[brb] replays installed');
   }
 
+  // What the menu needs to keep a replay as a highlight: what happened, in which game, and a way back to its first frame.
+  const GOALS = [300, 2300];                          // px: where the goal lines are
+  const BALL_SAYS = { 7: 'INCOMPLETE', 11: 'SACK' };
+  function installHighlights(N, inst, controllerId, replay) {
+    const mod = window.__brb, world = window.global;
+    // A playoff week in the game's own words, 'NFC WILD CARD 1', without the conference and the number. '' in the season.
+    const weekName = Object.keys(window).find((k) => { const fn = read(window, k); return typeof fn === 'function' && fn.length === 3 && source(fn).includes('"ui_Week"') && source(fn).includes('"ui_SuperBowl"'); });
+    const roundOf = (game) => {
+      if (Number(game[N.week]) <= Number(game[N.last_week_regular])) return '';
+      const name = weekName ? String(window[weekName](game, game, 0)).toUpperCase().replace(/^[AN]FC /, '').replace(/ \d$/, '').replace(/^CHAMPION$/, 'CHAMPIONSHIP') : '';
+      return name || 'PLAYOFFS';
+    };
+    const outcome = (match, ball, reason) => {
+      const ownDown = Number(match[N.down]) < 6, direction = Number(match[N.drivedir]);
+      const yards = (to) => Math.round((to - match[N.x_scrim]) * direction / 20);
+      if (reason === 1) return Number(match[N.down]) === 99 || Number(match[N.kicking]) === 3 ? ['RETURN TD', 6] : ownDown ? [`${yards(GOALS[direction > 0 ? 1 : 0])} YD TOUCHDOWN`, 6] : ['2 POINTS', 2];
+      if (reason === 6) return Number(match[N.kicking]) === 1 ? ['FIELD GOAL', 3] : ['EXTRA POINT', 1];
+      if (reason === 7) return ['MISSED KICK', 0];
+      if (reason === 3 || reason === 4) return ['TURNOVER', 0];
+      if (BALL_SAYS[ball[N.state]]) return [BALL_SAYS[ball[N.state]], 0];
+      if (reason !== 0 || !ownDown) return ['BIG PLAY', 0];
+      const gained = yards(ball[N.xdead]);
+      return [gained >= 0 ? `${gained} YD GAIN` : `${-gained} YD LOSS`, 0];
+    };
+    mod.replayAbout = () => {
+      const match = inst(controllerId), ball = inst(world[N.master_ball]), us = Number(match[N.human_team]), game = mod.gameNow();
+      const [label, points] = outcome(match, ball, replay.reason());
+      const before = [us, 1 - us].map((side) => Number(match[N.team_score][side]));
+      const after = [before[0] + (us === Number(match[N.possession]) ? points : 0), before[1] + (us === Number(match[N.possession]) ? 0 : points)];   // the game adds them after the replay
+      const quarter = Number(match[N.quarter]), left = Math.max(0, Number(match[N.minutes]) * 60 + Number(match[N.seconds]));
+      return {
+        career: mod.careerNow(), year: Number(game[N.year]), week: Number(game[N.week]), round: roundOf(game), them: String(replay.lookUp(match[N.team][1 - us], 'tla')), label,
+        before: before.join('-'), score: after.join('-'), points, clock: `${quarter > 4 ? 'OT' : `Q${quarter}`} ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`,
+      };
+    };
+    mod.replayWaits = replay.waiting;
+    mod.endReplay = replay.finish;
+    mod.rewindReplay = () => { world[N.replay_frame] = 0; };
+    mod.replayShare = () => world[N.replay_frame] / replay.length();
+  }
   // The game leaks: a new drawing layer for every depth a player passes through, and a hole in a list for everything
   // it removes. It walks through all of it several times a frame, so it gets slower the longer you play.
   // Clean both up between frames.

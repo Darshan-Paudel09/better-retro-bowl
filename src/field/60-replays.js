@@ -42,7 +42,7 @@
     const skipShow = window[show], skipRecord = window[record];
     // The mod draws the QB's running legs itself, so record him the way he looks, with his throwing arm on the side.
     const ARM = 'brbArm', REACH = 'brbReach', arms = new Map(), reaches = new Map();
-    let recorded = 0, ending = false;
+    let recorded = 0, ending = false, why = 0, waiting = false;    // waiting: a highlight was just saved, so play on until a tap
     const finish = () => { const match = inst(controllerId); window[end](match, match); };
     window[record] = function (self) {
       if (!mode()) return skipRecord.apply(this, arguments);
@@ -60,7 +60,14 @@
       // The game plays it over and over until you tap, which looks like a freeze. Once is enough.
       if (!ending && playing() && world[N.replay_frame] >= window[count](self[N.my_replay]) && window[count](self[N.my_replay]) > 0) {
         ending = true;
-        setTimeout(() => { ending = false; if (playing()) finish(); }, 0);   // not halfway through a frame
+        setTimeout(() => {                                                   // not halfway through a frame
+          const mod = window.__brb;
+          if (playing()) {
+            if (mod && mod.filming && mod.filming()) { waiting = true; mod.replayOver(); }
+            if (waiting) world[N.replay_frame] = 0; else finish();
+          }
+          ending = false;
+        }, 0);
       }
       // Playback asks for frames like 12.75. Phones cut that to 12, but browsers round it to 13, which makes players
       // jitter and crashes on the first and last frames.
@@ -78,24 +85,37 @@
     const playing = () => { try { return Number(inst(controllerId)[N.state]) === REPLAYING; } catch (e) { return false; } };
     if (window.__brb) window.__brb.replaying = () => (playing() ? arms : null);
     if (window.__brb) window.__brb.replayedReach = (self) => reaches.get(self);
-    window[end] = over;                            // it sets up the next play, which should see a browser again
+    window[end] = function () {                    // it sets up the next play, which should see a browser again
+      const mod = window.__brb;
+      if (mod && mod.filming && mod.filming()) return undefined;                 // no skipping while a highlight is saved
+      return over.apply(this, arguments);
+    };
+    if (window.__brb) installHighlights(N, inst, controllerId, {
+      lookUp: (map, key) => window[options](map, key),
+      length: () => window[count](inst(world[N.master_ball])[N.my_replay]),
+      reason: () => why,
+      waiting: () => waiting,
+      finish: () => { if (playing()) finish(); },
+    });
     window[start] = function (self, other, reason) {
       let play = false;
       try { play = mode() === 2 || (mode() === 1 && big(Number(reason))); } catch (e) { console.warn('[brb] replay skipped', e); }
       if (!recorded) play = false;                 // nothing to show: the replay would sit still forever
       recorded = 0;
+      waiting = false;
       arms.clear();
       reaches.clear();
       if (!play) return off.apply(this, arguments);
+      why = Number(reason);
       const lookUp = window[options];              // the game asks for its own setting here: say "every play"
       window[options] = (map, key) => (key === 'op_replays' ? 2 : lookUp(map, key));
       try { return on.apply(this, arguments); } finally { window[options] = lookUp; }
     };
     // On phones a tap skips the replay and a sideways drag rewinds or speeds it up. Browsers never send the game those
-    // gestures, so pass them on. The game reads the drag in its own pixels, 480 across.
+    // gestures, so pass them on. The game reads the drag in its own pixels, 480 across. The mod's buttons are canvases too.
     let press = null;
     window.addEventListener('pointerdown', (e) => {
-      press = playing() && e.target.tagName === 'CANVAS' && e.isPrimary ? { x: e.clientX, y: e.clientY, at: performance.now(), dragged: false, wide: e.target.getBoundingClientRect().width } : null;
+      press = playing() && e.target === document.querySelector('canvas') && e.isPrimary ? { x: e.clientX, y: e.clientY, at: performance.now(), dragged: false, wide: e.target.getBoundingClientRect().width } : null;
     }, true);
     window.addEventListener('pointermove', (e) => {
       if (!press || !e.isPrimary) return;

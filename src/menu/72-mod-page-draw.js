@@ -4,6 +4,7 @@
     if (onPractice) return drawPractice(g);
     if (onPlays) return drawPlays(g);
     if (onCheats) return drawCheats(g);
+    if (onClips) return drawClips(g);
     g.fillStyle = BLUE;
     g.fillRect(0, 0, 960, 540);
     text(g, 'BETTER RB', 480, 19, 0.5, 2);
@@ -18,10 +19,10 @@
     });
     GRID.forEach((i) => {
       if (i === undefined) return;
-      const [name, label] = FEATURES[i] || (i === REPLAYS_AT ? ['replays', 'REPLAYS'] : ['', 'PLAYBOOK']);
+      const [name, label] = FEATURES[i] || (i === REPLAYS_AT ? ['replays', 'REPLAYS'] : ['', i === PLAYBOOK_AT ? 'PLAYBOOK' : 'HIGHLIGHTS']);
       const [x, y] = spotOf(i);
       if (i > REPLAYS_AT) {
-        const off = !settings.myPlays;       // no playbook without MY PLAYS
+        const off = i === PLAYBOOK_AT && !settings.myPlays;       // no playbook without MY PLAYS
         text(g, label, x - 4, y + 26, 1);
         button(g, spotOf(i), off ? BLUE : RED, off ? 'OFF' : 'OPEN');
         return;
