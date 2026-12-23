@@ -2514,11 +2514,11 @@
   // own storage and can be changed at any time (src/menu/74-badges.js).
   // Every badge is good at one thing, so there is no single right pick.
   const BADGES = {                      // by position: id, name, what it says
-    1: [['run', 'ON THE RUN', 'FULL POWER THROWS ON THE MOVE AND QUICKER LEGS'], ['dime', 'DIME', 'SEE WHERE THE BALL LANDS. WEATHER DOES NOT MOVE HIS PASSES'], ['escape', 'ESCAPE ARTIST', 'SHAKES OFF ABOUT 1 IN 3 SACKS']],
-    2: [['truck', 'TRUCK', 'BREAKS ONE EXTRA TACKLE, WHEN HE WOULD HAVE GONE DOWN. IT SLOWS HIM FOR A MOMENT'], ['burst', 'BURST', 'EXTRA SPEED CARRYING A HANDOFF, UNTIL 10 YARDS PAST THE LINE'], ['grip', 'BALL SECURITY', 'NEVER FUMBLES OR DROPS A PASS, EVEN IN RAIN OR SNOW']],
-    3: [['deep', 'DEEP THREAT', '10% FASTER PAST 10 YARDS, AND STAYS FAST WITH THE BALL. PULLS AWAY DEEP, MOST ON LEGEND'], ['wreck', 'WRECKING BALL', 'ONCE A PLAY, FLATTENS A DEFENDER IN THE FIRST 10 YARDS OF HIS ROUTE'], ['truck', 'TRUCK', 'BREAKS TWO EXTRA TACKLES, WHEN HE WOULD HAVE GONE DOWN. EACH SLOWS HIM FOR A MOMENT']],
-    4: [['onehand', 'ONE HAND', 'CATCHES FROM FARTHER AWAY, EVEN OVER HIS HEAD, AND THOSE ARE HARDER TO BREAK UP'], ['deep', 'DEEP THREAT', '10% FASTER PAST 10 YARDS, AND SETTLES UNDER DEEP BALLS. PULLS AWAY DEEP, MOST ON LEGEND'], ['moss', 'MOSS', 'WINS MORE 50/50 BALLS AND BREAKS UP PICKS. NEEDS A GOOD THROW: NO HELP ON LOW BALLS OR DIVES']],
-    5: [['wall', 'BRICK WALL', 'HOLDS HIS PASS BLOCKS MUCH LONGER'], ['grader', 'ROAD GRADER', 'A STRONGER AND QUICKER BLOCKER, BEST ON RUNS'], ['pancake', 'PANCAKE', 'FLATTENS HIS MAN ON 1 IN 4 RUNS']],
+    1: [['run', 'ON THE RUN', 'FULL POWER THROWS ON THE MOVE, AND HE RUNS 15% FASTER'], ['dime', 'DIME', 'SEE WHERE THE BALL LANDS. WEATHER DOES NOT MOVE HIS PASSES'], ['escape', 'ESCAPE ARTIST', 'SHAKES OFF ABOUT 1 IN 3 SACKS']],
+    2: [['truck', 'TRUCK', 'BREAKS ONE EXTRA TACKLE, WHEN HE WOULD HAVE GONE DOWN. IT SLOWS HIM FOR A MOMENT'], ['burst', 'BURST', '25% FASTER CARRYING A HANDOFF, UNTIL 10 YARDS PAST THE LINE'], ['grip', 'BALL SECURITY', 'NEVER FUMBLES OR DROPS A PASS, EVEN IN RAIN OR SNOW']],
+    3: [['deep', 'DEEP THREAT', '15% FASTER PAST 10 YARDS, EVEN WITH THE BALL. WITH 7+ SPEED, BEATS LINEBACKERS PAST 15'], ['wreck', 'WRECKING BALL', 'ONCE A PLAY, FLATTENS A DEFENDER IN THE FIRST 10 YARDS OF HIS ROUTE'], ['truck', 'TRUCK', 'BREAKS TWO EXTRA TACKLES, WHEN HE WOULD HAVE GONE DOWN. EACH SLOWS HIM FOR A MOMENT']],
+    4: [['onehand', 'ONE HAND', 'CATCHES FROM 50% FARTHER AWAY, EVEN OVER HIS HEAD, AND THOSE ARE HARDER TO BREAK UP'], ['deep', 'DEEP THREAT', '10% FASTER PAST 10 YARDS, AND SETTLES UNDER DEEP BALLS. WITH 7+ SPEED, BEATS CORNERS PAST 15'], ['moss', 'MOSS', 'WINS MORE 50/50 BALLS AND BREAKS UP PICKS. NEEDS A GOOD THROW: NO HELP ON LOW BALLS OR DIVES']],
+    5: [['wall', 'BRICK WALL', 'HOLDS HIS PASS BLOCKS MUCH LONGER'], ['grader', 'ROAD GRADER', '50% STRONGER AND 20% FASTER, SO HE BLOCKS BETTER ON RUNS'], ['pancake', 'PANCAKE', 'FLATTENS HIS MAN ON 1 IN 4 RUNS']],
     10: [['bigleg', 'BIG LEG', 'HIS LONGEST KICK IS ABOUT 10 YARDS LONGER'], ['onside', 'ONSIDE KING', 'ONSIDE KICKS WORK ABOUT HALF THE TIME'], ['ice', 'ICE', 'WIND DOES NOT MOVE HIS KICKS']],
   };
   const ESCAPES = 0.33, PANCAKES = 0.25, ONSIDE = 30;   // onside: points added to the chance out of 100
@@ -2528,7 +2528,7 @@
   const TRUCK_SLOWS = 0.2, TRUCK_BACK = 0.65 / 60, TRUCKS_TE = 2, TRUCK_TIRES = 8;   // what running a man over costs him: speed, which comes back bit by bit in about a second (a tight end gets two of them), and points of stamina
   const SECOND_WIND = 0.01, SECOND_WIND_LEG = 0.005;   // per point above 10 and quarter played. 12 stamina in the 4th: 6% faster, a kicker's leg 3%
   const DEEP_FROM = 200;      // px past the line where DEEP THREAT starts
-  const DEEP_SPEED = 1.1;               // next to his own
+  const DEEP_SPEED = 1.1, DEEP_SPEED_TE = 1.15;               // next to his own
   const DEEP_EDGE = 1.05, DEEP_EDGE_LEGEND = 1.08, DEEP_EDGE_FROM = 300;   // 15 yards deep: at least this much of their fastest man's speed
   const DEEP_SLOWER = 0.015;            // less of it for each point of speed below 10, like the game's own ratings
   const DEEP_SETTLE = 25, DEEP_BRAKE = 0.7;       // px before the spot a deep ball comes down where he slows, and how fast
@@ -2794,7 +2794,7 @@
         if (has(p, 'deep') && depth < -DEEP_FROM && !play.caught && (play.deep || hooks.ball()[N.state] !== 3)) {      // not while a pass is on its way: he would run past it
           if (!play.deep) {
             play.normal = p[N.my_accel];
-            play.deep = play.normal * DEEP_SPEED;
+            play.deep = play.normal * (play.te ? DEEP_SPEED_TE : DEEP_SPEED);
           }
           if (!play.edge && depth < -DEEP_EDGE_FROM) {
             play.edge = true;
