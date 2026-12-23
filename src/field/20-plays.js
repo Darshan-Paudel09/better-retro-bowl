@@ -694,6 +694,7 @@
     installExit(hooks);
     installReceiverRushing(N, hooks, team);
     installButtonRows(N, hooks);
+    installRouteOutlines(N, hooks);
     installSeasonStats(N, hooks, team);
     installOneHand(N, hooks);
     installCatching(N, inst, hooks, legend, badges, weather);

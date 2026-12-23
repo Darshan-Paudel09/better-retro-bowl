@@ -499,18 +499,27 @@
 
   const page = surface(960, 540, 'cursor:pointer;');
   const BACK = [16, 464, 68, 68];
-  const rowOf = (i) => [166 + (i % 3) * 315, 100 + Math.floor(i / 3) * 71, 148, 68];
-  // One group to a column, so three to a row. REPLAYS_AT, PLAYBOOK_AT and HIGHLIGHTS_AT stand for the buttons that aren't on or off.
+  const rowOf = (i) => [166 + (i % 3) * 315, 108 + Math.floor(i / 3) * 96, 148, 68];
+  // Two pages, one group to a column. REPLAYS_AT, PLAYBOOK_AT and HIGHLIGHTS_AT stand for the buttons that aren't on or off.
   const REPLAYS_AT = FEATURES.length, PLAYBOOK_AT = FEATURES.length + 1, HIGHLIGHTS_AT = FEATURES.length + 2;
   const CHEATS = [590, 464, 168, 68];                 // next to PRACTICE
   const at = (name) => FEATURES.findIndex(([key]) => key === name);
-  const GROUPS = [
-    ['OFFENSE', [at('qbMove'), at('longThrow'), at('pocket'), at('runBlock'), at('badges')]],
-    ['PLAYS', [at('plays'), at('myPlays'), PLAYBOOK_AT, REPLAYS_AT, HIGHLIGHTS_AT]],
-    ['CAREER', [at('legend'), at('weather'), at('bonus'), at('nflOt'), at('clutch')]],
+  const MOD_PAGES = [
+    ['OFFENSE', [
+      ['QUARTERBACK', [at('qbMove'), at('longThrow')]],
+      ['BLOCKING', [at('pocket'), at('runBlock')]],
+      ['PLAYS', [at('plays'), at('myPlays'), PLAYBOOK_AT]],
+    ]],
+    ['SEASON', [
+      ['TEAM', [at('badges'), at('bonus')]],
+      ['CHALLENGE', [at('legend'), at('weather'), at('clutch')]],
+      ['GAME DAY', [at('nflOt'), REPLAYS_AT, HIGHLIGHTS_AT]],
+    ]],
   ];
-  const GRID = [0, 1, 2, 3, 4].flatMap((row) => GROUPS.map(([, list]) => list[row]));   // undefined where a group is shorter
-  const spotOf = (i) => rowOf(GRID.indexOf(i));
+  const PAGE_TABS = [[100, 464, 230, 68], [344, 464, 230, 68]], YELLOW = '#cccc00';
+  let modPage = 0;
+  const gridOf = (page) => [0, 1, 2].flatMap((row) => MOD_PAGES[page][1].map(([, list]) => list[row]));   // undefined where a group is shorter
+  const spotOf = (i) => { const n = gridOf(modPage).indexOf(i); return n < 0 ? [-999, -999, 0, 0] : rowOf(n); };      // nowhere, if it is on the other page
   const infoOf = (i) => { const [x, y] = spotOf(i); return [x - 40, y + 32, 32, 32]; };
   const OK = [406, 388, 148, 68];
   let info = -1;                                      // which option's explanation is showing
@@ -692,12 +701,12 @@
       star(g, 223 + i * 32, 17, color);
       star(g, 707 - i * 32, 17, color);
     });
-    GROUPS.forEach(([title], i) => {
+    MOD_PAGES[modPage][1].forEach(([title], i) => {
       g.fillStyle = PANEL;
-      g.fillRect(8 + i * 315, 66, 311, 390);
+      g.fillRect(8 + i * 315, 66, 311, 318);
       text(g, title, 163 + i * 315, 74, 0.5);
     });
-    GRID.forEach((i) => {
+    gridOf(modPage).forEach((i) => {
       if (i === undefined) return;
       const [name, label] = FEATURES[i] || (i === REPLAYS_AT ? ['replays', 'REPLAYS'] : ['', i === PLAYBOOK_AT ? 'PLAYBOOK' : 'HIGHLIGHTS']);
       const [x, y] = spotOf(i);
@@ -714,8 +723,8 @@
     button(g, BACK, RED, '<');
     button(g, CHEATS, cheatsOn() ? RED : BLUE, 'CHEATS');
     button(g, PRACTICE, RED, 'PRACTICE');
-    text(g, 'UNOFFICIAL MOD.', 336, 474, 0.5);
-    text(g, 'CHANGES START NEXT PLAY.', 336, 502, 0.5);
+    PAGE_TABS.forEach((spot, i) => button(g, spot, i === modPage ? YELLOW : BLUE, MOD_PAGES[i][0]));
+    text(g, 'UNOFFICIAL MOD. CHANGES START NEXT PLAY.', 480, 412, 0.5);
     if (info >= 0) drawInfo(g);
   }
   let pageOpen = false;
@@ -1219,7 +1228,9 @@
     }
     if (hit(PRACTICE)) { onPractice = true; drawPage(); return; }
     if (hit(BACK)) { pageOpen = false; return; }
-    GRID.forEach((i) => {
+    const picked = PAGE_TABS.findIndex(hit);
+    if (picked >= 0) { modPage = picked; drawPage(); return; }
+    gridOf(modPage).forEach((i) => {
       if (i === undefined || i > REPLAYS_AT) return;
       const [name] = FEATURES[i] || ['replays'];
       if (hit(infoOf(i))) { info = i; drawPage(); return; }

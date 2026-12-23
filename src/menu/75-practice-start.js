@@ -106,7 +106,9 @@
     }
     if (hit(PRACTICE)) { onPractice = true; drawPage(); return; }
     if (hit(BACK)) { pageOpen = false; return; }
-    GRID.forEach((i) => {
+    const picked = PAGE_TABS.findIndex(hit);
+    if (picked >= 0) { modPage = picked; drawPage(); return; }
+    gridOf(modPage).forEach((i) => {
       if (i === undefined || i > REPLAYS_AT) return;
       const [name] = FEATURES[i] || ['replays'];
       if (hit(infoOf(i))) { info = i; drawPage(); return; }

@@ -6,6 +6,7 @@
   const NORMAL_REACH = 19;             // px: about how far anyone catches from
   const OVERHEAD = 30, HIGHEST = 90;   // px: a ball above this is too high for anyone, and above the second even with a badge
   const MOSS_WINS = 0.8;               // how many 50/50 balls he takes from the man on him that he would have lost
+  const MOSS_GUARDS = 0.8, GUARDS_WITHIN = 45;   // how many picks by a man this close to him (px) he knocks loose
   const ONE_HAND_HOLDS = 0.3;          // how many one hand catches nobody can break up
   const TOO_LOW = 12, DIVING = 5;      // px and the game's number for a dive: not a ball he can go up for
   const SWAT = 3;                      // px a tick: how hard a broken up pass is hit down
@@ -55,6 +56,9 @@
       return 'moss';
     }
 
+    // MOSS on a ball he can't win: he gets an arm in, and it is only a broken up pass.
+    const guarded = (foe) => rollOf(foe).jump < MOSS_GUARDS && [...rolls.keys()].some((p) => hooks.mine(p) && badges.has(p, 'moss') && Math.hypot(p.x - foe.x, p.y - foe.y) < GUARDS_WITHIN);
+
     // The defender goes up and swats it into the ground, so nobody gets a second chance at it.
     function knockAway(p, foe) {
       const ball = hooks.ball();
@@ -77,6 +81,7 @@
         }
         if (self[N.offense] === false) {
           if (harder && rollOf(self).luck < KNOCKED_DOWN) return 'defended';
+          if (guarded(self)) return 'defended';
           rollOf(self).slipped = weather.losesPick(rollOf(self).grip);
           return rollOf(self).slipped ? 'wet' : null;
         }

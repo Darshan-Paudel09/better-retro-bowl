@@ -12,12 +12,12 @@
       star(g, 223 + i * 32, 17, color);
       star(g, 707 - i * 32, 17, color);
     });
-    GROUPS.forEach(([title], i) => {
+    MOD_PAGES[modPage][1].forEach(([title], i) => {
       g.fillStyle = PANEL;
-      g.fillRect(8 + i * 315, 66, 311, 390);
+      g.fillRect(8 + i * 315, 66, 311, 318);
       text(g, title, 163 + i * 315, 74, 0.5);
     });
-    GRID.forEach((i) => {
+    gridOf(modPage).forEach((i) => {
       if (i === undefined) return;
       const [name, label] = FEATURES[i] || (i === REPLAYS_AT ? ['replays', 'REPLAYS'] : ['', i === PLAYBOOK_AT ? 'PLAYBOOK' : 'HIGHLIGHTS']);
       const [x, y] = spotOf(i);
@@ -34,8 +34,8 @@
     button(g, BACK, RED, '<');
     button(g, CHEATS, cheatsOn() ? RED : BLUE, 'CHEATS');
     button(g, PRACTICE, RED, 'PRACTICE');
-    text(g, 'UNOFFICIAL MOD.', 336, 474, 0.5);
-    text(g, 'CHANGES START NEXT PLAY.', 336, 502, 0.5);
+    PAGE_TABS.forEach((spot, i) => button(g, spot, i === modPage ? YELLOW : BLUE, MOD_PAGES[i][0]));
+    text(g, 'UNOFFICIAL MOD. CHANGES START NEXT PLAY.', 480, 412, 0.5);
     if (info >= 0) drawInfo(g);
   }
   let pageOpen = false;

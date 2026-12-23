@@ -4,19 +4,24 @@
   // Every badge is good at one thing, so there is no single right pick.
   const BADGES = {                      // by position: id, name, what it says
     1: [['run', 'ON THE RUN', 'FULL POWER THROWS ON THE MOVE AND QUICKER LEGS'], ['dime', 'DIME', 'SEE WHERE THE BALL LANDS. WEATHER DOES NOT MOVE HIS PASSES'], ['escape', 'ESCAPE ARTIST', 'SHAKES OFF ABOUT 1 IN 3 SACKS']],
-    2: [['truck', 'TRUCK', 'ALWAYS BREAKS THE FIRST TACKLE, BUT IT SLOWS HIM FOR A MOMENT'], ['burst', 'BURST', 'EXTRA SPEED CARRYING A HANDOFF, UNTIL 10 YARDS PAST THE LINE'], ['grip', 'BALL SECURITY', 'NEVER FUMBLES OR DROPS A PASS, EVEN IN RAIN OR SNOW']],
-    3: [['deep', 'DEEP THREAT', 'FASTER PAST 10 YARDS, AND STAYS FAST WITH THE BALL. WITH 10 SPEED HE OUTRUNS LINEBACKERS, EVEN ON LEGEND'], ['wreck', 'WRECKING BALL', 'ONCE A PLAY, FLATTENS A DEFENDER IN THE FIRST 10 YARDS OF HIS ROUTE'], ['truck', 'TRUCK', 'ALWAYS BREAKS THE FIRST TWO TACKLES, BUT EACH SLOWS HIM FOR A MOMENT']],
-    4: [['onehand', 'ONE HAND', 'CATCHES FROM FARTHER AWAY, EVEN OVER HIS HEAD, AND THOSE ARE HARDER TO BREAK UP'], ['deep', 'DEEP THREAT', 'FASTER PAST 10 YARDS. WITH 10 SPEED HE OUTRUNS DEFENSIVE BACKS, EVEN ON LEGEND'], ['moss', 'MOSS', 'WINS MORE 50/50 BALLS OVER THE DEFENDER. NEEDS A GOOD THROW: NO HELP ON LOW BALLS OR DIVES']],
+    2: [['truck', 'TRUCK', 'BREAKS ONE EXTRA TACKLE, WHEN HE WOULD HAVE GONE DOWN. IT SLOWS HIM FOR A MOMENT'], ['burst', 'BURST', 'EXTRA SPEED CARRYING A HANDOFF, UNTIL 10 YARDS PAST THE LINE'], ['grip', 'BALL SECURITY', 'NEVER FUMBLES OR DROPS A PASS, EVEN IN RAIN OR SNOW']],
+    3: [['deep', 'DEEP THREAT', 'FASTER PAST 10 YARDS, AND STAYS FAST WITH THE BALL. WITH 10 SPEED HE OUTRUNS LINEBACKERS, EVEN ON LEGEND'], ['wreck', 'WRECKING BALL', 'ONCE A PLAY, FLATTENS A DEFENDER IN THE FIRST 10 YARDS OF HIS ROUTE'], ['truck', 'TRUCK', 'BREAKS TWO EXTRA TACKLES, WHEN HE WOULD HAVE GONE DOWN. EACH SLOWS HIM FOR A MOMENT']],
+    4: [['onehand', 'ONE HAND', 'CATCHES FROM FARTHER AWAY, EVEN OVER HIS HEAD, AND THOSE ARE HARDER TO BREAK UP'], ['deep', 'DEEP THREAT', 'FASTER PAST 5 YARDS, AND SETTLES UNDER DEEP BALLS. WITH 10 SPEED HE OUTRUNS DEFENSIVE BACKS, EVEN ON LEGEND'], ['moss', 'MOSS', 'WINS MORE 50/50 BALLS AND BREAKS UP PICKS. NEEDS A GOOD THROW: NO HELP ON LOW BALLS OR DIVES']],
     5: [['wall', 'BRICK WALL', 'HOLDS HIS PASS BLOCKS MUCH LONGER'], ['grader', 'ROAD GRADER', 'A STRONGER AND QUICKER BLOCKER, BEST ON RUNS'], ['pancake', 'PANCAKE', 'FLATTENS HIS MAN ON 1 IN 4 RUNS']],
     10: [['bigleg', 'BIG LEG', 'HIS LONGEST KICK IS ABOUT 10 YARDS LONGER'], ['onside', 'ONSIDE KING', 'ONSIDE KICKS WORK ABOUT HALF THE TIME'], ['ice', 'ICE', 'WIND DOES NOT MOVE HIS KICKS']],
   };
   const ESCAPES = 0.33, PANCAKES = 0.25, ONSIDE = 30;   // onside: points added to the chance out of 100
   const WRECKS = 1, WRECK_FROM = 20, WRECK_TO = 200, WRECK_REACH = 28;   // hits a play, from and to how many px past the line, and how close is a hit
-  const BURST = 1.2, BURST_FOR = 200;    // speed, and px past the line
+  const BURST = 1.35, BURST_FOR = 200;    // speed, and px past the line
   const SHED_TIME = 700, TRUCK_TIME = 120;   // ms nobody else can bring him down
-  const TRUCK_SLOWS = 0.35, TRUCK_BACK = 0.65 / 180, TRUCK_BACK_TE = 0.65 / 60, TRUCKS_TE = 2, TRUCK_TIRES = 8;   // what running a man over costs him: speed, which comes back bit by bit in about 3 seconds (a tight end 1, and he gets two of them), and points of stamina
+  const TRUCK_SLOWS = 0.2, TRUCK_BACK = 0.8 / 360, TRUCK_BACK_TE = 0.65 / 60, TRUCKS_TE = 2, TRUCK_TIRES = 8;   // what running a man over costs him: speed, which comes back bit by bit in about 6 seconds (a tight end 1, and he gets two of them), and points of stamina
   const SECOND_WIND = 0.01, SECOND_WIND_LEG = 0.005;   // per point above 10 and quarter played. 12 stamina in the 4th: 6% faster, a kicker's leg 3%
-  const DEEP_FROM = 200;               // px past the line where DEEP THREAT starts
+  const DEEP_FROM = 200, DEEP_FROM_WR = 100;      // px past the line where DEEP THREAT starts
+  const DEEP_EDGE = 1.1, DEEP_EDGE_WR = 1.2;       // his speed next to the fastest man covering that spot
+  const DEEP_SETTLE = 25, DEEP_BRAKE = 0.7;       // px before the spot a deep ball comes down where he slows, and how fast
+  const DEEP_AFTER = 1;                // his top speed once the ball is up, next to when it was thrown: any faster and he outruns every pass
+  const DEEP_KEEPS = 0.5;              // how much of it a receiver keeps with the ball. A tight end keeps it all
+  const ONE_HAND_REACH = 1.5;
   const FIVE_STARS = 10;                 // in half stars
   const NOBODY = -4;
 
@@ -150,22 +155,7 @@
       slow(man, TRUCK_SLOWS);
       man[N.stamina] -= TRUCK_TIRES;
     };
-    // TRUCK goes off on the first man who gets hold of him, even one he would have shaken off himself.
-    const grabbed = (foe, man) => {
-      if (!man || !foe || foe[N.offense] !== false || !has(man, 'truck') || !canTruck(man)) return false;
-      const ball = hooks.ball();
-      if (ball[N.holder] !== man.id || ball[N.state] !== BALL_CARRIED) return false;
-      runOver(man);
-      helped(man, 'truck');
-      safeUntil = performance.now() + TRUCK_TIME;
-      man[N.tackling] = foe[N.tackling] = NOBODY;
-      man[N.tacklecount] = 0;
-      setAnim(man, man, 0);
-      setAnim(foe, man, 4);
-      return true;
-    };
     if (setAnim) window[hooks.setAnim] = function (self, other, anim) {
-      if (anim === ANIM_ENGAGED && hooks.safe(() => grabbed(self, other), false)) return undefined;
       if (anim !== 4 || !self || !self.brbBadges) return setAnim.apply(this, arguments);
       const ball = hooks.safe(() => hooks.ball(), null);
       // Hit while the ball is being handed to him counts too: the play would be over the moment he has it.
@@ -175,7 +165,7 @@
         if (performance.now() < safeUntil) return true;
         const sacked = ball[N.state] <= BALL_WITH_QB, badge = sacked ? 'escape' : 'truck';
         if (!has(self, badge) || (sacked ? Math.random() >= ESCAPES : !canTruck(self))) return false;
-        if (!sacked) runOver(self);                                  // hit without being grabbed first
+        if (!sacked) runOver(self);                                  // only a tackle that would have brought him down: he still breaks his own
         self.brbPlay[`said ${badge}`] = false;                       // every sack he shakes off counts
         helped(self, badge);
         safeUntil = performance.now() + (sacked ? SHED_TIME : TRUCK_TIME);
@@ -252,7 +242,7 @@
       say,
       helped,
       six,
-      reach: (p) => (has(p, 'onehand') ? 1.5 : 1),                             // times the normal distance
+      reach: (p) => (has(p, 'onehand') ? ONE_HAND_REACH : 1),                             // times the normal distance
       // He has it. stretch: only a badge got him there. save: the badge that beat the defender.
       caught(p, stretch, save) {
         if (!p.brbBadges) return;
@@ -260,8 +250,7 @@
         if (stretch) helped(p, 'onehand');
         if (p.brbPlay.deep) {
           helped(p, 'deep');
-          // With the ball a receiver keeps half of the burst, and a tight end all of it.
-          p[N.my_accel] = Number(p[N.position]) === POS_TE ? p.brbPlay.deep : (p.brbPlay.normal + p.brbPlay.deep) / 2;
+          p[N.my_accel] = Number(p[N.position]) === POS_TE ? p.brbPlay.deep : p.brbPlay.normal + (p.brbPlay.deep - p.brbPlay.normal) * DEEP_KEEPS;
         }
         p.brbPlay.caught = true;
         if (stretch && mod.oneHand) mod.oneHand(p);
@@ -285,17 +274,24 @@
             helped(p, 'wreck');
           }
         }
-        if (has(p, 'deep') && depth < -DEEP_FROM && !play.caught && (play.deep || hooks.ball()[N.state] !== 3)) {      // not while a pass is on its way: he would run past it
+        if (has(p, 'deep') && depth < -(Number(p[N.position]) === POS_TE ? DEEP_FROM : DEEP_FROM_WR) && !play.caught && (play.deep || hooks.ball()[N.state] !== 3)) {      // not while a pass is on its way: he would run past it
           // Defenders can be 40% faster than any receiver, so his burst is measured against the fastest one out there:
           // a receiver outruns the backs, a tight end only the linebackers.
           if (!play.deep) {
             const speed = Number(field(p[N.pmap], 'speed'));
             play.normal = p[N.my_accel];
             play.deep = play.normal * 1.18;
-            play.edge = 1.1 - 0.04 * clamp(10 - speed, 0, 10);
+            play.edge = (Number(p[N.position]) === POS_TE ? DEEP_EDGE : DEEP_EDGE_WR) - 0.04 * clamp(10 - speed, 0, 10);
           }
           play.deep = Math.max(play.deep, quickest(...(Number(p[N.position]) === POS_TE ? [7] : [8, 9])) * play.edge);
           p[N.my_accel] = play.deep / clamp(p[N.jforce], 1, 1.3);             // some routes already push him harder
+        }
+        // A deep ball: no faster than when it was thrown, and he settles under it instead of running past.
+        if (play.deep && !play.caught && hooks.arc && hooks.ball()[N.state] === 3) {
+          if (!play.thrownAt) play.thrownAt = Math.max(1, Math.abs(p[N.hspeed]));
+          p[N.hspeed] = clamp(p[N.hspeed], -play.thrownAt * DEEP_AFTER, play.thrownAt * DEEP_AFTER);
+          const arc = inst(hooks.arc), past = depthOf({ x: arc[N.bounce_x] }) - depth;
+          if (past > -DEEP_SETTLE && past < 100 && Math.abs(arc[N.bounce_y] - p.y) < 60) p[N.hspeed] *= DEEP_BRAKE;
         }
         if (Number(p[N.position]) === POS_QB) {
           const ball = hooks.ball();
