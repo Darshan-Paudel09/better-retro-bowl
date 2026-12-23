@@ -180,7 +180,7 @@
       for (const k of Object.keys(window)) {
         let fn;
         try { fn = window[k]; } catch (e) { continue; }
-        if (typeof fn === 'function' && (fn.length === 10 || fn.length === 13)) fns.push([k, fn.length, Function.prototype.toString.call(fn)]);
+        if (typeof fn === 'function' && ([5, 10, 13].includes(fn.length))) fns.push([k, fn.length, Function.prototype.toString.call(fn)]);
       }
       // Ads and other scripts on the page can have a function that looks like one of these, so take the pair that fits.
       let draw, part, partSource, table, find;
@@ -208,6 +208,7 @@
       const frameOf = (id, n) => { const all = get(id)[frames]; return all[((Math.floor(n) % all.length) + all.length) % all.length]; };
       sprites = {
         draw,                                        // name of (self, sprite, frame, x, y, xscale, yscale, angle, colour, alpha)
+        plain: (fns.find(([, n, s]) => n === 5 && s.includes(`${table}.${find}(`) && /~~\w+\.\w+/.test(s)) || [])[0],      // name of (self, sprite, frame, x, y)
         pixels(id, n) {                              // one frame's pixels, and where they sit in the sprite
           const f = frameOf(id, n), art = f[image];
           if (!sheets.has(art)) {
@@ -5291,13 +5292,14 @@
         // The stars are the last thing on a card, so by then the picture is there.
         if (self && self[N.pmap] > 0 && frame >= 10 && on('badges') && self[N.sprite_width] === 64 && self[N.sprite_height] === 80 && x > self.x && y > self.y + 40) {
           hooks.safe(() => picksOf(self[N.pmap]).forEach((id, i) => {
-            const [left, top] = CORNERS[i], lower = i === 0 && mod.positions && mod.positions.switched && mod.positions.switched(self[N.pmap]) ? 8 : 0;
-            icon(self, id, self.x + left, self.y + top + lower);
+            const [left, top] = CORNERS[i], tight = i === 0 && mod.positions && mod.positions.switched && mod.positions.switched(self[N.pmap]);
+            if (tight) icon(self, id, self.x + left + 2, self.y + 17, 0.5);           // between his two positions and his medals
+            else icon(self, id, self.x + left, self.y + top);
           }));
         }
         return result;
       };
-      const icon = (self, id, x, y) => { for (const [px, py, n, colour] of mod.badgeArt(id)) S.fill(self, x + px * ICON, y + py * ICON, n * ICON, ICON, colour, 1); };
+      const icon = (self, id, x, y, size = ICON) => { for (const [px, py, n, colour] of mod.badgeArt(id)) S.fill(self, x + px * size, y + py * size, n * size, size, colour, 1); };
       // In a match, next to the name of the man with the ball, in the corner of the screen.
       const write = hooks.text && window[hooks.text];
       const width = (words) => Math.max(0, ...(hooks.measures || []).map((k) => Number(window[k](null, null, words)) || 0));
@@ -6754,11 +6756,18 @@
       if (!now) return write.apply(this, arguments);
       let left = x;
       if (S) for (const letter of `(${words})`) {
-        TINY[letter].forEach((row, down) => [...row].forEach((dot, across) => { if (dot === '1') S.fill(self, left + across, self.y + 14 + down, 1, 1, SWITCHED, 1); }));
+        TINY[letter].forEach((row, down) => [...row].forEach((dot, across) => { if (dot === '1') S.fill(self, left + across, y + 5 + down, 1, 1, SWITCHED, 1); }));
         left += TINY[letter][0].length + 1;
       }
       colour(SWITCHED);
       try { return write.call(this, self, other, x, y, now); } finally { colour(0xffffff); }
+    };
+    // The rookie sign, or the year in college, sits right there: a little lower on his card.
+    const plain = S && S.plain && window[S.plain];
+    if (!plain) { console.warn('[brb] rookie sign not found: it covers the position of a switched player'); return; }
+    window[S.plain] = function (self, sprite, frame, x, y) {
+      const sign = self && self[N.pmap] > 0 && self[N.sprite_width] === 64 && self[N.sprite_height] === 80 && x - self.x >= 10 && x - self.x <= 12 && y - self.y >= 17 && y - self.y <= 19;
+      return plain.call(this, self, sprite, frame, x, sign && hooks.safe(() => playsNow(self[N.pmap]), '') ? y + 5 : y);
     };
   }
   // The XP a player or coach earned is counted up on his page one point a frame: 1000 XP takes 17 seconds. This adds a

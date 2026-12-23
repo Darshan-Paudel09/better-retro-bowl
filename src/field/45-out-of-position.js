@@ -151,10 +151,17 @@
       if (!now) return write.apply(this, arguments);
       let left = x;
       if (S) for (const letter of `(${words})`) {
-        TINY[letter].forEach((row, down) => [...row].forEach((dot, across) => { if (dot === '1') S.fill(self, left + across, self.y + 14 + down, 1, 1, SWITCHED, 1); }));
+        TINY[letter].forEach((row, down) => [...row].forEach((dot, across) => { if (dot === '1') S.fill(self, left + across, y + 5 + down, 1, 1, SWITCHED, 1); }));
         left += TINY[letter][0].length + 1;
       }
       colour(SWITCHED);
       try { return write.call(this, self, other, x, y, now); } finally { colour(0xffffff); }
+    };
+    // The rookie sign, or the year in college, sits right there: a little lower on his card.
+    const plain = S && S.plain && window[S.plain];
+    if (!plain) { console.warn('[brb] rookie sign not found: it covers the position of a switched player'); return; }
+    window[S.plain] = function (self, sprite, frame, x, y) {
+      const sign = self && self[N.pmap] > 0 && self[N.sprite_width] === 64 && self[N.sprite_height] === 80 && x - self.x >= 10 && x - self.x <= 12 && y - self.y >= 17 && y - self.y <= 19;
+      return plain.call(this, self, sprite, frame, x, sign && hooks.safe(() => playsNow(self[N.pmap]), '') ? y + 5 : y);
     };
   }

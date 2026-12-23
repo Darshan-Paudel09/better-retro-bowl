@@ -7,7 +7,7 @@
       for (const k of Object.keys(window)) {
         let fn;
         try { fn = window[k]; } catch (e) { continue; }
-        if (typeof fn === 'function' && (fn.length === 10 || fn.length === 13)) fns.push([k, fn.length, Function.prototype.toString.call(fn)]);
+        if (typeof fn === 'function' && ([5, 10, 13].includes(fn.length))) fns.push([k, fn.length, Function.prototype.toString.call(fn)]);
       }
       // Ads and other scripts on the page can have a function that looks like one of these, so take the pair that fits.
       let draw, part, partSource, table, find;
@@ -35,6 +35,7 @@
       const frameOf = (id, n) => { const all = get(id)[frames]; return all[((Math.floor(n) % all.length) + all.length) % all.length]; };
       sprites = {
         draw,                                        // name of (self, sprite, frame, x, y, xscale, yscale, angle, colour, alpha)
+        plain: (fns.find(([, n, s]) => n === 5 && s.includes(`${table}.${find}(`) && /~~\w+\.\w+/.test(s)) || [])[0],      // name of (self, sprite, frame, x, y)
         pixels(id, n) {                              // one frame's pixels, and where they sit in the sprite
           const f = frameOf(id, n), art = f[image];
           if (!sheets.has(art)) {
