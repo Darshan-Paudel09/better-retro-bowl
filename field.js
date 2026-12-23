@@ -601,10 +601,10 @@
       if (self.brbBadges) badges.tick(self, field().depthOf(self), runner(), field().depthOf, quickest);
       if (self[N.position] === POS_RB && !runner()) notePath(self);
       const inLine = self[N.position] === POS_BLOCKER && SLOTS[self[N.inum]] && !isWide(self);
-      if (canStalk(self) && (!inLine || runner())) {
+      if (on('runBlock') && canStalk(self) && (!inLine || runner())) {
         const ballman = carrier(self);
         if (ballman) {
-          if (on('runBlock') && !stalk(self, ballman)) run(self, { x: self.x + inst(controllerId)[N.drivedir] * 40, y: self.y }, 0.7);
+          if (!stalk(self, ballman)) run(self, { x: self.x + inst(controllerId)[N.drivedir] * 40, y: self.y }, 0.7);
           return;
         }
         // Split out and told to block: get on his man from the snap.
