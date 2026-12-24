@@ -11,7 +11,7 @@
   const shorten = (words, wide) => { let out = words; while (out.length > 1 && measure(out, 1) > wide) out = out.slice(0, -1); return out; };
   const starsText = (who) => `${who.stars} STAR${who.stars === 1 ? '' : 'S'}`;
   // What tapping a spot does for the man who was tapped first. Empty where he can't go.
-  const actionAt = (man, spot) => (!man || man.home === spot.label ? '' : !spot.who ? 'PLAY HERE' : man.now ? '' : 'REPLACE');
+  const actionAt = (man, spot) => (!man || man.home === spot.label ? '' : !spot.who ? 'PLAY HERE' : man.spare ? 'REPLACE' : '');
   const canSit = (who, man) => !!who && (!man || who === man);        // BENCH shows until he is about to go somewhere
   function drawSpots() {
     const g = spotPage.getContext('2d'), all = spotsOf();
@@ -43,7 +43,7 @@
       text(g, shorten(`${one.home}  ${one.out || starsText(one)}`, w - 8), x + w / 2, y + 32, 0.5, 1, FACT);
       if (one.out === 'BENCHED') button(g, [x + 8, y + 52, w - 16, 38], RED, w > 130 ? 'UNBENCH' : 'PLAY');
     });
-    text(g, out ? 'UNDO THIS SWITCH TO MAKE ANOTHER.' : man && man.now ? 'HE STARTS ALREADY, SO HE CAN ONLY FILL AN OPEN SPOT.' : 'ONE SWITCH AT A TIME.', 480, 436, 0.5);
+    text(g, out ? 'UNDO THIS SWITCH TO MAKE ANOTHER.' : man && !man.spare ? `NO OTHER ${man.home} CAN START FOR HIM, SO HE CAN ONLY FILL AN OPEN SPOT.` : 'ONE SWITCH AT A TIME.', 480, 436, 0.5);
     button(g, BACK, RED, '<');
     if (out) button(g, UNDO, RED, 'UNDO SWITCH');
     else if (man) button(g, UNDO, BLUE, 'CANCEL');

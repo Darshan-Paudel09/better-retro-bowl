@@ -23,7 +23,7 @@
     ['legend', 'LEGEND', 'ADDS A LEVEL PAST EXTREME. TURN THIS ON, THEN PICK LEGEND ON THE DIFFICULTY BUTTON. A FASTER, TIGHTER DEFENSE THAT LEARNS: IT DOUBLES YOUR FAVORITE TARGET, JUMPS THE RUN IF YOU RUN A LOT AND CHASES A QB WHO LEAVES THE POCKET.'],
     ['weather', 'WEATHER', 'ACCURATE WEATHER BY CITY AND SEASON, AND IT MATTERS. RAIN: SHORTER, WILDER THROWS, A FEW DROPS, MISSED TACKLES AND DROPPED INTERCEPTIONS. SNOW: BOTH TEAMS SLOW DOWN AND TIRE, AND THE SAME AS RAIN BUT LESS. WIND PUSHES THROWS THE WAY THE ARROW POINTS. HURTS THE OTHER OFFENSE TOO. STARTS NEXT GAME.'],
     ['badges', 'BADGES', 'A 5 STAR PLAYER ON OFFENSE, OR A KICKER, WEARS 1 OF 3 BADGES, AND 2 AT 6 STARS. CHANGE THEM ANY TIME ON HIS PAGE. WITH A TALENT SPOTTER ON OFFENSE, A 5 STAR POTENTIAL PLAYER CAN GO 2 PAST EVERY LIMIT. MAX THEM ALL FOR 6 STARS. STAMINA PAST 10: HE GETS STRONGER EVERY QUARTER.'],
-    ['positions', 'POSITIONS', 'PLAY ONE BACK, TIGHT END OR RECEIVER AT ANOTHER OF THOSE SPOTS. PRESS SWITCH ON THE ROSTER BETWEEN GAMES. A MAN FROM THE BENCH FILLS IN FOR ANYONE, A STARTER ONLY AT AN OPEN SPOT. HE KEEPS HIS OWN RATINGS, SPEED, BADGES AND STATS.'],
+    ['positions', 'POSITIONS', 'PLAY ONE BACK, TIGHT END OR RECEIVER AT ANOTHER OF THOSE SPOTS. PRESS SWITCH ON THE ROSTER BETWEEN GAMES. WHOEVER HE REPLACES SITS. IF HE WAS A STARTER, THE NEXT MAN AT HIS OWN POSITION STARTS FOR HIM. HE KEEPS HIS OWN RATINGS, SPEED, BADGES AND STATS.'],
     ['bonus', 'BONUS', 'HARDER GAMES PAY MORE: DOUBLE ON EXTREME, TRIPLE ON LEGEND. CC IS THE COACHING CREDITS YOU EARN. FOR THE RETRO BOWL CREDITS, EVERY GAME OF THE SEASON HAS TO BE THAT HARD. XP IS WHAT YOUR PLAYERS AND COORDINATORS LEARN FROM A GAME. PICK ONE OR BOTH.'],
     ['awards', 'AWARDS', 'OPOY, DPOY AND ROTY NO LONGER NEED A DIVISION TITLE. MVP STILL DOES, UNLESS THE SEASON IS RIDICULOUS, LIKE 5000 YARDS AND 40 TOUCHDOWNS FOR A QB. ADDS PRO BOWL AND ALL PRO. A PLAYER NEEDS 13 GAMES. SEE THEM IN THE NEWS AND UNDER BY SEASON.'],
     ['nflOt', 'NFL OT', 'OVERTIME BY THE NFL RULES. CALL THE COIN TOSS. BOTH TEAMS GET THE BALL, EVEN AFTER A TOUCHDOWN. STILL TIED AFTER THAT, THE NEXT SCORE WINS. A SEASON GAME CAN END IN A TIE, A PLAYOFF GAME PLAYS ON.'],
@@ -98,7 +98,7 @@
     if (games === null) delete legends[id]; else legends[id] = games;
     try { localStorage.setItem(LEGEND_KEY, JSON.stringify(legends)); } catch (err) { console.warn('[brb] could not save the difficulty', err); }
   };
-  // The one player out of position, by career (src/field/45-out-of-position.js): his id and which of the five spots he has. other: from when two could trade places, so not anymore.
+  // The one player out of position, by career (src/field/45-out-of-position.js): his id, which of the five spots he has and who sits for him. other: from when two could trade places, so not anymore.
   const LINEUP_KEY = 'brb.lineups';
   const lineups = readStored(LINEUP_KEY);
   const isSwitch = (m) => !!m && typeof m.id === 'string' && !m.other && [0, 1, 2, 3, 4].includes(m.at);
@@ -1990,7 +1990,7 @@
   const shorten = (words, wide) => { let out = words; while (out.length > 1 && measure(out, 1) > wide) out = out.slice(0, -1); return out; };
   const starsText = (who) => `${who.stars} STAR${who.stars === 1 ? '' : 'S'}`;
   // What tapping a spot does for the man who was tapped first. Empty where he can't go.
-  const actionAt = (man, spot) => (!man || man.home === spot.label ? '' : !spot.who ? 'PLAY HERE' : man.now ? '' : 'REPLACE');
+  const actionAt = (man, spot) => (!man || man.home === spot.label ? '' : !spot.who ? 'PLAY HERE' : man.spare ? 'REPLACE' : '');
   const canSit = (who, man) => !!who && (!man || who === man);        // BENCH shows until he is about to go somewhere
   function drawSpots() {
     const g = spotPage.getContext('2d'), all = spotsOf();
@@ -2022,7 +2022,7 @@
       text(g, shorten(`${one.home}  ${one.out || starsText(one)}`, w - 8), x + w / 2, y + 32, 0.5, 1, FACT);
       if (one.out === 'BENCHED') button(g, [x + 8, y + 52, w - 16, 38], RED, w > 130 ? 'UNBENCH' : 'PLAY');
     });
-    text(g, out ? 'UNDO THIS SWITCH TO MAKE ANOTHER.' : man && man.now ? 'HE STARTS ALREADY, SO HE CAN ONLY FILL AN OPEN SPOT.' : 'ONE SWITCH AT A TIME.', 480, 436, 0.5);
+    text(g, out ? 'UNDO THIS SWITCH TO MAKE ANOTHER.' : man && !man.spare ? `NO OTHER ${man.home} CAN START FOR HIM, SO HE CAN ONLY FILL AN OPEN SPOT.` : 'ONE SWITCH AT A TIME.', 480, 436, 0.5);
     button(g, BACK, RED, '<');
     if (out) button(g, UNDO, RED, 'UNDO SWITCH');
     else if (man) button(g, UNDO, BLUE, 'CANCEL');
@@ -6800,7 +6800,7 @@
   }
 
   // POSITIONS: a back, tight end or receiver can start at one of the other two positions. One at a time: he fills
-  // in for a starter, who sits, or takes an open spot. The mod keeps it per career, in its own storage, and answers when the
+  // in for a starter, who sits, or takes an open spot. If he started himself, the next man at his own position starts for him. The mod keeps it per career, in its own storage, and answers when the
   // game asks for its starters. The screen is src/menu/80-positions.js.
   // He stays the player he is: his own position's speed, strength and badges, at a new spot on the field.
   const LINEUP = [['RB', 2, 0], ['TE', 3, 0], ['TE', 3, 1], ['WR', 4, 0], ['WR', 4, 1]];      // name, position, and best or second best there
@@ -6837,7 +6837,11 @@
       if (!man) return { start: own, own, moved: null };
       const start = own.map(() => null);
       start[move.at] = man;
-      start.forEach((there, i) => { if (!there) start[i] = at(LINEUP[i][1]).find((map) => !start.includes(map)) || null; });
+      const sits = (map) => idOf(map) === move.sits;               // whose spot he took: he only plays if nobody else is left
+      start.forEach((there, i) => {
+        const left = at(LINEUP[i][1]).filter((map) => !start.includes(map));
+        if (!there) start[i] = left.find((map) => !sits(map)) || left[0] || null;
+      });
       return { start, own, moved: man };
     }
     const active = () => on('positions') && !!saved();
@@ -6891,6 +6895,8 @@
       mod.keepLineup(career, move);
       hooks.safe(retag);
     };
+    // A starter can only leave his spot for another man's if someone at his own position can start for him.
+    const spare = (map, own) => !own.includes(map) || movable().some((one) => homeOf(one) === homeOf(map) && fit(one) && !own.includes(one));
     const named = (map) => `${String(field(map, 'fname')).slice(0, 1)}.${field(map, 'lname')}`.toUpperCase();
     const movable = () => hooks.team().filter((map) => MOVABLE.includes(homeOf(map)));
     mod.positions = {
@@ -6898,26 +6904,26 @@
       now() {
         try {
           if (!on('positions') || !movable().length) return null;
-          const { start, moved } = lineup();
+          const { start, own, moved } = lineup();
           return {
             moved,
             men: movable().sort((a, b) => homeOf(a) - homeOf(b) || starsOf(b) - starsOf(a)).map((map) => {
               const i = start.indexOf(map);
-              return { id: map, name: named(map), home: POSITIONS[homeOf(map)], fit: fit(map), out: Number(field(map, 'condition')) < 0 ? 'INJURED' : Number(field(map, 'suspended')) ? 'SUSPENDED' : Number(field(map, 'resting')) ? 'BENCHED' : '', stars: starsOf(map) / 2, now: i < 0 ? '' : LINEUP[i][0], switched: i >= 0 && homeOf(map) !== LINEUP[i][1] };
+              return { id: map, name: named(map), home: POSITIONS[homeOf(map)], fit: fit(map), spare: spare(map, own), out: Number(field(map, 'condition')) < 0 ? 'INJURED' : Number(field(map, 'suspended')) ? 'SUSPENDED' : Number(field(map, 'resting')) ? 'BENCHED' : '', stars: starsOf(map) / 2, now: i < 0 ? '' : LINEUP[i][0], switched: i >= 0 && homeOf(map) !== LINEUP[i][1] };
             }),
             spots: start.map((map, i) => ({ label: LINEUP[i][0], id: map, who: map === null ? '' : named(map), home: map === null ? '' : POSITIONS[homeOf(map)] })),
           };
         } catch (e) { return null; }
       },
       // Puts a man at a spot of another position, in place of any switch before. Whoever had the spot sits.
-      // Only one man is ever out of position, so a starter can't trade places: he can only fill an open spot.
+      // Only one man is ever out of position, so two starters can't trade places.
       put(map, i) {
         const spot = LINEUP[i];
         if (!movable().includes(map) || !fit(map) || !spot || homeOf(map) === spot[1]) return false;
         const { own } = lineup(null);
-        if (own[i] !== null && own.includes(map)) return false;
-        if (!(Number(field(map, 'randnum')) >= 0)) window[hooks.set](map, 'randnum', Math.floor(Math.random() * 1000));    // the game gives it to him on his first play
-        keep({ id: idOf(map), at: i });
+        if (own[i] !== null && !spare(map, own)) return false;
+        for (const one of [map, own[i]]) if (one !== null && !(Number(field(one, 'randnum')) >= 0)) window[hooks.set](one, 'randnum', Math.floor(Math.random() * 1000));    // the game gives it to him on his first play
+        keep({ id: idOf(map), at: i, sits: own[i] === null ? '' : idOf(own[i]) });
         return true;
       },
       reset: () => keep(null),

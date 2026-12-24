@@ -3997,7 +3997,7 @@
   }
 
   // POSITIONS: a back, tight end or receiver can start at one of the other two positions. One at a time: he fills
-  // in for a starter, who sits, or takes an open spot. The mod keeps it per career, in its own storage, and answers when the
+  // in for a starter, who sits, or takes an open spot. If he started himself, the next man at his own position starts for him. The mod keeps it per career, in its own storage, and answers when the
   // game asks for its starters. The screen is src/menu/80-positions.js.
   // He stays the player he is: his own position's speed, strength and badges, at a new spot on the field.
   const LINEUP = [['RB', 2, 0], ['TE', 3, 0], ['TE', 3, 1], ['WR', 4, 0], ['WR', 4, 1]];      // name, position, and best or second best there
@@ -4034,7 +4034,11 @@
       if (!man) return { start: own, own, moved: null };
       const start = own.map(() => null);
       start[move.at] = man;
-      start.forEach((there, i) => { if (!there) start[i] = at(LINEUP[i][1]).find((map) => !start.includes(map)) || null; });
+      const sits = (map) => idOf(map) === move.sits;               // whose spot he took: he only plays if nobody else is left
+      start.forEach((there, i) => {
+        const left = at(LINEUP[i][1]).filter((map) => !start.includes(map));
+        if (!there) start[i] = left.find((map) => !sits(map)) || left[0] || null;
+      });
       return { start, own, moved: man };
     }
     const active = () => on('positions') && !!saved();
@@ -4088,6 +4092,8 @@
       mod.keepLineup(career, move);
       hooks.safe(retag);
     };
+    // A starter can only leave his spot for another man's if someone at his own position can start for him.
+    const spare = (map, own) => !own.includes(map) || movable().some((one) => homeOf(one) === homeOf(map) && fit(one) && !own.includes(one));
     const named = (map) => `${String(field(map, 'fname')).slice(0, 1)}.${field(map, 'lname')}`.toUpperCase();
     const movable = () => hooks.team().filter((map) => MOVABLE.includes(homeOf(map)));
     mod.positions = {
@@ -4095,26 +4101,26 @@
       now() {
         try {
           if (!on('positions') || !movable().length) return null;
-          const { start, moved } = lineup();
+          const { start, own, moved } = lineup();
           return {
             moved,
             men: movable().sort((a, b) => homeOf(a) - homeOf(b) || starsOf(b) - starsOf(a)).map((map) => {
               const i = start.indexOf(map);
-              return { id: map, name: named(map), home: POSITIONS[homeOf(map)], fit: fit(map), out: Number(field(map, 'condition')) < 0 ? 'INJURED' : Number(field(map, 'suspended')) ? 'SUSPENDED' : Number(field(map, 'resting')) ? 'BENCHED' : '', stars: starsOf(map) / 2, now: i < 0 ? '' : LINEUP[i][0], switched: i >= 0 && homeOf(map) !== LINEUP[i][1] };
+              return { id: map, name: named(map), home: POSITIONS[homeOf(map)], fit: fit(map), spare: spare(map, own), out: Number(field(map, 'condition')) < 0 ? 'INJURED' : Number(field(map, 'suspended')) ? 'SUSPENDED' : Number(field(map, 'resting')) ? 'BENCHED' : '', stars: starsOf(map) / 2, now: i < 0 ? '' : LINEUP[i][0], switched: i >= 0 && homeOf(map) !== LINEUP[i][1] };
             }),
             spots: start.map((map, i) => ({ label: LINEUP[i][0], id: map, who: map === null ? '' : named(map), home: map === null ? '' : POSITIONS[homeOf(map)] })),
           };
         } catch (e) { return null; }
       },
       // Puts a man at a spot of another position, in place of any switch before. Whoever had the spot sits.
-      // Only one man is ever out of position, so a starter can't trade places: he can only fill an open spot.
+      // Only one man is ever out of position, so two starters can't trade places.
       put(map, i) {
         const spot = LINEUP[i];
         if (!movable().includes(map) || !fit(map) || !spot || homeOf(map) === spot[1]) return false;
         const { own } = lineup(null);
-        if (own[i] !== null && own.includes(map)) return false;
-        if (!(Number(field(map, 'randnum')) >= 0)) window[hooks.set](map, 'randnum', Math.floor(Math.random() * 1000));    // the game gives it to him on his first play
-        keep({ id: idOf(map), at: i });
+        if (own[i] !== null && !spare(map, own)) return false;
+        for (const one of [map, own[i]]) if (one !== null && !(Number(field(one, 'randnum')) >= 0)) window[hooks.set](one, 'randnum', Math.floor(Math.random() * 1000));    // the game gives it to him on his first play
+        keep({ id: idOf(map), at: i, sits: own[i] === null ? '' : idOf(own[i]) });
         return true;
       },
       reset: () => keep(null),
