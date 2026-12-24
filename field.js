@@ -3168,16 +3168,19 @@
     '..........ccc...', '......gggcccdc..', '....gggggcccccc.', '...gggggggccbbe.', '...ggg?gggbbbee.', '..gggbbbbgggg...',
     '..hggbbbbbgg....', '..hhgaabbb......', '.hhhhaaab.......', '.hih.aa.........', 'hih.hhhh........', 'jj....hihj......',
     'll.....ijl......', 'kk......kkk.....'];
-  const STUMBLE = [                       // two steps to get his feet back under him
-    ['.........ccc....', '........cdccc...', '........ccbb....', '.bb.....cceb....', '.bbb..gggcbee...', '...bbggggg......',
-      '.....gggggbb....', '.....gggg.bbaa..', '.....gggg.baaaa.', '....hhgg...aa...', '....hhhhh.......', '...hhh.hih......',
-      '..hih...ihj.....', '.jj......jl.....', '.ll......kkk....', '.kkk............'],
-    ['................', '..........ccc...', '.........cdccc..', '.........ccbb...', '.........cceb...', '..bb..ggggcbee..',
-      '..bbbggggg......', '.....gggggbb....', '.....gggg.bbaa..', '....ggggg.baaaa.', '....hhhg...aa...', '....hhhhh.......',
-      '....ihhih.......', '.klljj.ihj......', '.kk.....ll......', '........kkk.....']];
+  const THROUGH = [                       // throws him off with the forearm, then high steps away
+    ['........ccc.....', '.......cdccc....', '.......ccbb..bb.', '.......cceb.bbb.', '.....gggcbebbb..', '....gggggggbb...', '...gggggggg.....', '..bggggg........', '..baabgg........', '...aahhh........', '...hhhhhhhh.....', '..hhhh.hhhih....', '.hhi.....ihj....', 'ihj.......jl....', 'jl........kkk...', 'kk..............'],
+    ['.........ccc....', '........cdccc...', '........ccbb....', '........cceb....', '......gggcbee...', '.....ggggggg....', '....ggggggbbb...', '....ggggg.aabb..', '....ggggg.aaa...', '....hhgg........', '....hhhhhhh.....', '....hhhhhhih....', '...hhh...ihj....', '...hih...jl.....', '...jj....kkk....', '...ll...........', '...kkk..........']];
   const BLOWN = [                         // off his feet and on his back
     '.............kk.', '............jlk.', '...........jj.kk', '..........ih.jlk', '.ccc.....hhiij..', 'cdccc..gghhhh...',
     'ccbb.gggggh.....', 'cceb?gggg.......', 'gcbeegggb.......', '...bbbb.bb......', '..bb.....bb.....', '..b.......b.....'];
+  const turned = (art) => [...art[0]].map((_, n) => art.map((line) => line[line.length - 1 - n]).join(''));      // a quarter turn backwards
+  const TUMBLE = [BLOWN];                 // heels over head
+  while (TUMBLE.length < 4) TUMBLE.push(turned(TUMBLE[TUMBLE.length - 1]));
+  const IMPACT = [                        // the flash where a TRUCK hits
+    ['..w..', '.wyw.', 'wyyyw', '.wyw.', '..w..'],
+    ['.....w.....', '.w...y...w.', '..y..y..y..', '...ywwwy...', '...wwwww...', 'wyywwwwwyyw', '...wwwww...', '...ywwwy...', '..y..y..y..', '.w...y...w.', '.....w.....'],
+    ['w.....y.....w', '.y.........y.', '.............', '...w.....w...', '.............', 'y...........y', '.............', '...w.....w...', '.............', '.y.........y.', 'w.....y.....w']];
   const INKS = {
     a: [76, 28, 16], b: [0, 0, 252], c: [252, 0, 0], d: [128, 0, 0], e: [156, 156, 156], g: [128, 128, 252],
     h: [252, 0, 252], i: [0, 0, 128], j: [0, 128, 0], k: [252, 252, 0], l: [0, 252, 0],
@@ -3188,23 +3191,26 @@
     reach: { time: 650, art: () => REACH, up: arc(9), middle: 13 },
     moss: { time: 850, art: (t) => (t < 0.38 ? MOSS_REACH : t < 0.56 ? MOSS_SNAG : t < 0.86 ? MOSS_TUCK : MOSS_LAND), up: (t) => (t < 0.86 ? Math.sin(t / 0.86 * Math.PI) ** 0.7 * 28 : 0), middle: 6 },
     swat: { time: 520, art: (t) => (t < 0.38 ? SWAT_UP : SWAT_DOWN), up: (t) => (t < 0.7 ? Math.sin(t / 0.7 * Math.PI) * 13 : 0), middle: 6 },
-    truck: { time: 760, art: (t) => (t < 0.36 ? LOWERED : STUMBLE[Math.floor((t - 0.36) / 0.16) % 2]), up: () => 0, middle: 7 },
+    truck: { time: 760, art: (t) => (t < 0.32 ? LOWERED : THROUGH[t < 0.66 ? 0 : 1]), up: () => 0, middle: 7 },
     hit: { time: 280, art: () => LOWERED, up: () => 0, middle: 7 },
     blown: { time: 420, art: () => BLOWN, up: arc(15), middle: 8 },
+    tumble: { time: 800, art: (t) => TUMBLE[Math.min(4, Math.floor(t / 0.17)) % 4], up: (t) => (t < 0.75 ? Math.sin(t / 0.75 * Math.PI) * 30 : Math.sin((t - 0.75) * 4 * Math.PI) * 5), middle: 7 },      // and one bounce
     spin: { time: 420 },
     dash: { time: 90 },
     blaze: { time: 90 },
   };
-  const KNOCKED = 22;                     // px a man who is run over lands farther back
+  const KNOCKED = 22, TRUCKED = 40;       // px a man who is run over lands farther back, and by a TRUCK
   const TURNS = 2;                        // of a spin
-  // What a badge leaves behind him while it makes him faster: a bolt for BURST, fire for DEEP THREAT. r o y w: red to white.
+  // What a badge leaves behind him while it makes him faster: a few small bolts for BURST, a few small flames for DEEP THREAT. r o y w: red to white.
   const TRAILS = {
-    dash: [['.....yyyy.', '....yywy..', '...yywy...', '..yywyyyy.', '..yyyywy..', '....ywy...', '...yyy....', '..yyy.....', '.yy.......', 'y.........'],
-      ['......yyyy', '.....yywy.', '....yywy..', '...yywyyyy', '...yyyywy.', '.....ywy..', '....yyy...', '...yyy....', '..yy......', '.y........']],
-    blaze: [['........r...', '...r...rr...', '......rror..', '.r..rrroor..', '..rrroooorr.', 'r.rrooyyyorr', '.rrooyywyyor', '..rrooyywyyo', '.r.rrooyyyoo', '....rrroooor'],
-      ['.....r......', '..r..rr..r..', '....rror.rr.', '...rroorrrr.', '.r.rrooooor.', '..rrooyyoorr', 'rrrooyywyyor', '.rrrooywwyyo', '...rrooyyyoo', '.r..rrroooor']],
+    dash: [['...............yy...', '..............yy....', '.............yyyy...', '......yy.......y....', '.....yy.......y.....', '....yyyy............', '......y........yy...', '.....y........yy....', '.............yyyy...', '.yy............y....', 'yyyy..........y.....', '.y..................'],
+      ['.................yy.', '......yy........yy..', '.....yy........yyyy.', '....yyyy.........y..', '......y.........y...', '.....y..............', '............yy......', '...........yy.......', '..yy......yyyy......', '.yy.........y.......', 'yyyy.......y........', '..y.................'],
+      ['..........yy........', '.........yy.........', '........yyyy........', '..yy......y.....yy..', '.yy......y.....yy...', 'yyyy..........yyyy..', '..y.............y...', '.y.............y....', '.........yy.........', '........yy..........', '.......yyyy.........', '.........y..........']],
+    blaze: [['...............r..', '..............rr..', '........r.....ror.', '.......rr....rooor', '.r.....ror...royor', 'rrr...royor..oyyo.'],
+      ['.............r....', '..............rr..', '.......r.....roor.', '.......rr....roor.', '..r...roor..royyor', '.rr...oyyo...oyyo.'],
+      ['................r.', '..............r...', '.........r...rror.', '.......rr....roor.', '.r.....oor..roooor', 'rro...royo...oyyo.']],
   };
-  const GLOW = { r: [224, 46, 40], o: [254, 146, 30], y: [255, 231, 62], w: [255, 255, 255] }, FLICKER = 80;      // and ms until it changes
+  const GLOW = { r: [224, 46, 40], o: [254, 146, 30], y: [255, 231, 62], w: [255, 255, 255] }, FLICKER = 90, SEE_THROUGH = 0.9;      // and ms until it changes
   function installPoses(N, hooks) {
     const mod = window.__brb, S = mod && mod.sprites && mod.sprites();
     if (!S || !hooks.setAnim) { console.warn('[brb] sprites not found: big plays look normal'); return; }
@@ -3275,19 +3281,20 @@
     mod.blaze = trail('blaze');
     // He runs into a man who is already going down. The man lands a yard back, and is shown flying there.
     mod.runOver = (p, man, carrier) => {
+      const far = carrier ? TRUCKED : KNOCKED;
       strike(p, carrier ? 'truck' : 'hit');
       if (!man || man === p) return;
       const vx = p[N.hspeed] || 0, vy = p[N.vspeed] || 0, speed = Math.hypot(vx, vy);
-      const [dx, dy] = speed > 0.2 ? [vx / speed * KNOCKED, vy / speed * KNOCKED] : [Math.sign(man.x - p.x || 1) * KNOCKED, 0];
+      const [dx, dy] = speed > 0.2 ? [vx / speed * far, vy / speed * far] : [Math.sign(man.x - p.x || 1) * far, 0];
       man.x += dx;
       man.y = clamp(man.y + dy, 125, 475);
-      strike(man, 'blown', { dx, dy, face: dx > 0 ? -1 : 1 });
+      strike(man, carrier ? 'tumble' : 'blown', { dx, dy, face: dx > 0 ? -1 : 1 });
     };
     mod.reachOf = (p) => {                              // what he is in the middle of and how far through it, or null
       const pose = p.brbPose;
       if (!pose) return null;
       const t = (performance.now() - pose.at) / POSES[pose.kind].time;
-      if (t >= 1 || (p[N.anim] === ANIM_DOWN && pose.kind !== 'blown')) { p.brbPose = null; return null; }
+      if (t >= 1 || (p[N.anim] === ANIM_DOWN && !['blown', 'tumble'].includes(pose.kind))) { p.brbPose = null; return null; }
       return { t, sprite: p[N.sprite_index], kind: pose.kind, dx: pose.dx, dy: pose.dy, face: pose.face };
     };
     const whole = window[S.draw];
@@ -3299,10 +3306,10 @@
       const { t, kind } = pose, how = POSES[kind];
       if (kind === 'spin') return whole.call(this, self, sprite, frame, x, y, sx * Math.cos(t * TURNS * 2 * Math.PI), sy, angle, colour, alpha);
       if (TRAILS[kind]) {
-        const art = TRAILS[kind][Math.floor(performance.now() / FLICKER) % 2], big = Math.abs(sx), wide = art[0].length;
-        const top = y + S.feet(sprite) * sy - (art.length + 1) * sy;
+        const art = TRAILS[kind][Math.floor(performance.now() / FLICKER) % TRAILS[kind].length], big = Math.abs(sx), wide = art[0].length;
+        const top = y + S.feet(sprite) * sy - art.length * sy;
         for (const [ink, at, row, long] of rowsOf(art)) {
-          if (glow[ink]) S.block(self, ...glow[ink].at, sx > 0 ? x + (at - wide - 2) * big : x + (2 + wide - at - long) * big, top + row * sy, long * big, sy, alpha);
+          if (glow[ink]) S.block(self, ...glow[ink].at, sx > 0 ? x + (at - wide - 2) * big : x + (2 + wide - at - long) * big, top + row * sy, long * big, sy, alpha * SEE_THROUGH);
         }
         return whole.apply(this, arguments);
       }
@@ -3317,6 +3324,10 @@
           const from = found[ink], px = left + (face > 0 ? at - how.middle : how.middle - at - wide) * scale, py = foot + (top - tall) * sy;
           if (from || ink !== 'a') S.block(self, sprite, ...(from || found.g), px, py, wide * scale, sy, alpha);
           else if (ballInk()) S.block(self, ...ball, px, py, wide * scale, sy, alpha);
+        }
+        if (kind === 'truck' && t < 0.3) {
+          const flash = IMPACT[Math.floor(t * 10)], half = flash[0].length / 2;
+          for (const [ink, at, top, wide] of rowsOf(flash)) if (glow[ink]) S.block(self, ...glow[ink].at, x + (face * 11 + at - half) * scale, foot + (top - 9 - flash.length / 2) * sy, wide * scale, sy, alpha);
         }
         return undefined;
       } catch (e) { return whole.apply(this, arguments); }
