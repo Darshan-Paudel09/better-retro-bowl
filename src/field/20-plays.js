@@ -172,9 +172,42 @@
 
     function openHole(rb) { hole = findHole(rb); handoffAt = performance.now(); stats.hole = Math.round(hole.y); }
 
+    // The blocking path drawn on the field, noted before anything takes it off the player. He stays on it to the end.
+    const lanes = new WeakMap();     // blocker -> { route, x, y, points, next }
+    function laneOf(self) {
+      const had = lanes.get(self), x = self[N.my_route_startx], y = self[N.my_route_starty];
+      if (!self[N.te_blocking]) return null;
+      if (!hasRoute(self) || (had && had.route === self[N.my_route] && had.x === x && had.y === y && Math.hypot(self.x - x, self.y - y) > 4)) return had || null;
+      const points = readPath(self);
+      if (points) lanes.set(self, { route: self[N.my_route], x, y, points, next: 1 });
+      return lanes.get(self) || null;
+    }
+    // Where his path goes next, or null at the end of it.
+    function nextOn(self, lane) {
+      while (lane.next < lane.points.length && Math.hypot(lane.points[lane.next].x - self.x, lane.points[lane.next].y - self.y) < 14) lane.next++;
+      return lane.points[lane.next] || null;
+    }
+    // The handoff takes most of a second, and the quarterback still holds the ball then.
+    const handing = () => inst(window.global[N.master_ball])[N.state] === BALL_HANDOFF;
+
+    // Before the back has the ball: run the path that is drawn, then wait there, and only take on a man who comes close.
+    function leadOut(self, lane) {
+      self[N.my_route] = NO_ROUTE;
+      brace(self, true);
+      if (!CAN_MOVE.includes(self[N.anim])) return;
+      const to = nextOn(self, lane);
+      if (to) { run(self, to, 1); return; }
+      let man = null, best = LEAD_GUARD;
+      for (const d of tacklers()) {
+        const gap = Math.hypot(d.x - self.x, d.y - self.y);
+        if (gap < best && !(d[N.tackling] > 0) && CAN_MOVE.includes(d[N.anim])) { man = d; best = gap; }
+      }
+      if (man) run(self, man, 1); else self[N.jforce] = 0;
+    }
+
     // A lead blocker runs ahead of the ball carrier at whoever can stop him. His first hit puts the man on the
     // ground, once a play. After that he locks up with the next one and drives him away from the runner.
-    function leadBlock(self, rb) {
+    function leadBlock(self, rb, lane) {
       const f = field(), dir = inst(controllerId)[N.drivedir], lead = self.brbLead;
       if (!hole) openHole(rb);
       brace(self, true);
@@ -194,14 +227,17 @@
         return;
       }
       if (!CAN_MOVE.includes(self[N.anim])) return;
+      const to = lane && f.depthOf(rb) > f.depthOf(self) - 10 ? nextOn(self, lane) : null;      // done with his path once the runner is past him
       let man = null, best = 260;
       for (const d of tacklers()) {
         if (d[N.tackling] > 0 || !CAN_MOVE.includes(d[N.anim]) || f.depthOf(d) > f.depthOf(rb) + 5) continue;    // the runner is already past him
         const run = Math.hypot(d.x - self.x, d.y - self.y), threat = Math.hypot(d.x - rb.x, d.y - rb.y);
         if (threat > 130 && run > 45) continue;                                 // no danger yet: stay with the runner
+        if (run > LEAD_REACH + 14 && (to || (Number(d[N.position]) === POS_LINE_RUSHER && threat > 55))) continue;      // stay on the path, and leave the linemen to the line
         const cost = run * 0.5 + threat;
         if (cost < best) { man = d; best = cost; }
       }
+      if (!man && to) { run(self, to, LEAD_SPEED); return; }
       if (!man) { run(self, { x: rb.x + dir * 50, y: rb.y + clamp(f.depthOf(rb) > 0 ? hole.y - rb.y : 0, -30, 30) }, 1); return; }
       const gap = Math.hypot(man.x - self.x, man.y - self.y);
       if (gap < LEAD_REACH && !lead.hit && setAnim) { flatten(man); return; }
@@ -260,17 +296,22 @@
       brace(self, false);
       if (!CAN_MOVE.includes(self[N.anim])) return true;
       const wide = isWide(self), mine = wide ? manAcross(self) : null;
-      const open = (d) => !(d[N.tackling] > 0) && CAN_MOVE.includes(d[N.anim]) && !past(d);
+      // Told to block next to the line: the man ahead of him, not one further inside. His path is drawn straight.
+      const lane = wide ? null : laneOf(self);
+      const inLane = (d) => !lane || Math.abs(d.y - lane.y) < (Number(d[N.position]) === POS_LINE_RUSHER ? LANE_LINE : LANE);
+      const open = (d) => !(d[N.tackling] > 0) && CAN_MOVE.includes(d[N.anim]) && !past(d) && inLane(d);
+      const to = lane && nextOn(self, lane), near = (d) => !to || Math.hypot(d.x - self.x, d.y - self.y) < LEAD_REACH;      // up his path first
       let man = mine && open(mine) ? mine : null, best = Infinity;
       if (!man) for (const d of tacklers()) {
         if (wide ? Number(d[N.position]) === POS_LINE_RUSHER : [...across.values()].includes(d)) continue;      // the line is not a receiver's job
         const claim = claims.get(d);
-        if (!open(d) || (claim && claim.by !== self && now - claim.at < 120)) continue;
+        if (!open(d) || !near(d) || (claim && claim.by !== self && now - claim.at < 120)) continue;
         const far = Math.hypot(d.x - self.x, d.y - self.y);
         if (far > (wide ? NEXT_MAN : reachOut)) continue;
         const cost = far + Math.hypot(d.x - ballman.x, d.y - ballman.y) * 0.4 - (claim && claim.by === self ? 25 : 0);      // he keeps the man he picked
         if (cost < best) { man = d; best = cost; }
       }
+      if (!man && to) { run(self, to, 1); return true; }
       if (!man) return false;
       claims.set(man, { by: self, at: now });
       // Get between him and the runner, where the two of them can meet.
@@ -551,8 +592,9 @@
       hooks.safe(() => getOpen(self));
       if (self.brbBadges) badges.tick(self, field().depthOf(self), runner(), field().depthOf, fastestOf, legend.active());
       if (self[N.position] === POS_RB && !runner()) notePath(self);
+      const lane = laneOf(self);
       const inLine = self[N.position] === POS_BLOCKER && SLOTS[self[N.inum]] && !isWide(self);
-      if (on('runBlock') && canStalk(self) && (!inLine || runner())) {
+      if (on('runBlock') && canStalk(self) && (!inLine || runner() || handing())) {
         if (isWide(self)) split.set(self, performance.now());
         const ballman = carrier(self);
         if (ballman) {
@@ -567,8 +609,8 @@
       const lead = !sevenOnSeven() && self.brbLead, slot = SLOTS[self[N.inum]] || (lead && ['tightEnd', 1]), qb = passer();
       if (!slot) return;
       const rb = runner();
-      if (lead && rb) { leadBlock(self, rb); return; }
-      if (lead && lead.run && qb && elapsed < LEAD_WAIT) return;                // on his way to the hole
+      if (lead && rb) { leadBlock(self, rb, lane); return; }
+      if (lead && lane && (qb || handing())) { leadOut(self, lane); return; }
       if (rb) { brace(self, false); if (on('runBlock')) runBlock(self, rb); return; }
       const seven = sevenOnSeven();                // here the center blocks alone, with or without the pocket option
       if (!on('pocket') && !seven) { brace(self, false); return; }
@@ -702,6 +744,7 @@
     installQuickLevels(N, hooks, team);
     installSeasonStats(N, hooks, team);
     installBetterAwards(N, hooks, team);
+    installSeasonRushing(N, hooks, team);              // around the awards, so both count the same
     installOneHand(N, hooks);
     installCatching(N, inst, hooks, legend, badges, weather);
     installSnap();

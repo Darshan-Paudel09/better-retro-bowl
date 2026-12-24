@@ -200,7 +200,7 @@
       put(depth, width);
       player[N.te_blocking] = BLOCKS.includes(route);
       // A lead blocker goes through the hole ahead of the runner (see leadBlock in 20-plays.js).
-      player.brbLead = route.startsWith('lead') ? { run: RUNS.includes(routes[0]), hit: false } : null;
+      player.brbLead = route.startsWith('lead') ? { hit: false } : null;
       if (N.my_route_name) player[N.my_route_name] = DEEP[route] ? `route_${DEEP[route]}` : 'route_hitch';
       const outside = (Math.sign(width) || 1) * side;                  // which way his sideline is
       draw(player, ROUTES[route], -outside, dir);

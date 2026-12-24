@@ -30,7 +30,8 @@
   const RUN_PUSH = 0.5;          // px per tick a run blocker drives his man
   const HOLE = 28;               // how far to each side of the running path defenders are driven
   const RUN_HOLD = 1200;         // ms after the handoff that run blockers can't be knocked down
-  const LEAD_WAIT = 1000;        // ms after the snap a lead blocker heads for the hole, then he stays home and protects the QB
+  const LEAD_GUARD = 60;         // px: at the end of his path, a lead blocker takes on whoever comes this close before the handoff
+  const LANE = 60, LANE_LINE = 18;   // px to each side of his path a man blocking next to the line takes someone, and a lineman
   const LEAD_REACH = 26, LEAD_SPEED = 1.3, LEAD_PUSH = 1.1, LEASH = 60;   // how close his big hit lands, his run at his man, his push on the next one, how far ahead he gets
   // Receivers and tight ends blocking for a run: their line-up numbers, how far away they pick a man (px; before the ball is
   // handed off or thrown too). hold: how long a block is sure to last (ms). push: px per tick he moves his man off the runner's path.

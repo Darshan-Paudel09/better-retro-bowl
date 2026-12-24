@@ -59,3 +59,47 @@
       if (!onPage) { shown = null; tabs = []; }
     };
   }
+
+  // The end of a season. The game rates everyone on receiving and rushing yards, but only on the touchdowns they caught or threw,
+  // and its table of the season only shows what tight ends and receivers caught. Here the runs count, and show the way a back's do.
+  const RUN_ROWS = { l_attcmp: ['attempts', 'rush_attempts'], l_yards: ['yards', 'rush_yards'], l_tds: ['touchdowns', 'rush_touchdowns'] };
+  function installSeasonRushing(N, hooks, team) {
+    const of = (map, key) => Number(window[team.read](map, `season_${key}`)) || 0;
+    const rate = hooks.awards && window[hooks.awards];
+    if (rate && hooks.set && team.read) window[hooks.awards] = function () {
+      const men = hooks.safe(() => hooks.team().map((map) => [map, of(map, 'touchdowns'), of(map, 'rush_touchdowns')]).filter(([, , runs]) => runs > 0), []);
+      const put = (sum) => { for (const [map, caught, runs] of men) window[hooks.set](map, 'season_touchdowns', caught + (sum ? runs : 0)); };
+      put(true);
+      try { return rate.apply(this, arguments); } finally { put(false); }                 // only while it does the ratings
+    };
+    else console.warn('[brb] season ratings not found: rushing touchdowns do not count');
+
+    const write = hooks.text && window[hooks.text], names = Object.keys(RUN_ROWS);
+    if (!write || !hooks.newList || !hooks.addRow || !team.read || ![...names, 'l_pname', 'l_pos'].every((name) => typeof N[name] === 'string')) {
+      console.warn('[brb] season table not found: no rushing stats for receivers there');
+      return;
+    }
+    const done = new WeakSet();
+    const fill = (self) => {
+      const at = (name, i) => window[hooks.at](self[N[name]], i), men = hooks.team().filter((map) => [3, 4].includes(Number(window[team.read](map, 'position'))));
+      const lists = names.map(() => window[hooks.newList]());
+      for (let i = 0; i < 40 && typeof at('l_pname', i) === 'string'; i++) {
+        const his = [3, 4].includes(Number(at('l_pos', i))) && window[team.read](men[0], 'lname') === at('l_pname', i) ? men.shift() : null;
+        names.forEach((name, n) => window[hooks.addRow](lists[n], his === null ? at(name, i) : RUN_ROWS[name].map((key) => Math.round(of(his, key))).join('/')));
+      }
+      names.forEach((name, n) => { self[N[name]] = lists[n]; });
+    };
+    window[hooks.text] = function (self) {
+      if (self && self[N.l_attcmp] >= 0 && !done.has(self)) { done.add(self); hooks.safe(() => fill(self)); }
+      return write.apply(this, arguments);
+    };
+    // The names over their columns, the ones a back has. The kicker's yards share a name with theirs, so only between these two.
+    const HEADS = { short_Receptions: 'short_RecepCarries', tla_Yards: 'short_YardsRush', short_Touchdowns: 'short_TdsRush' };
+    const words = hooks.words && window[hooks.words];
+    let theirs = false;
+    if (words) window[hooks.words] = function (self, other, key) {
+      if (!self || !(self[N.l_attcmp] >= 0)) return words.apply(this, arguments);
+      if (key === 'short_Receptions') theirs = true; else if (key === 'short_Average') theirs = false;
+      return words.call(this, self, other, theirs && HEADS[key] || key);
+    };
+  }

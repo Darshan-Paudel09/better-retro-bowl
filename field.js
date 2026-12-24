@@ -33,7 +33,8 @@
   const RUN_PUSH = 0.5;          // px per tick a run blocker drives his man
   const HOLE = 28;               // how far to each side of the running path defenders are driven
   const RUN_HOLD = 1200;         // ms after the handoff that run blockers can't be knocked down
-  const LEAD_WAIT = 1000;        // ms after the snap a lead blocker heads for the hole, then he stays home and protects the QB
+  const LEAD_GUARD = 60;         // px: at the end of his path, a lead blocker takes on whoever comes this close before the handoff
+  const LANE = 60, LANE_LINE = 18;   // px to each side of his path a man blocking next to the line takes someone, and a lineman
   const LEAD_REACH = 26, LEAD_SPEED = 1.3, LEAD_PUSH = 1.1, LEASH = 60;   // how close his big hit lands, his run at his man, his push on the next one, how far ahead he gets
   // Receivers and tight ends blocking for a run: their line-up numbers, how far away they pick a man (px; before the ball is
   // handed off or thrown too). hold: how long a block is sure to last (ms). push: px per tick he moves his man off the runner's path.
@@ -349,9 +350,42 @@
 
     function openHole(rb) { hole = findHole(rb); handoffAt = performance.now(); stats.hole = Math.round(hole.y); }
 
+    // The blocking path drawn on the field, noted before anything takes it off the player. He stays on it to the end.
+    const lanes = new WeakMap();     // blocker -> { route, x, y, points, next }
+    function laneOf(self) {
+      const had = lanes.get(self), x = self[N.my_route_startx], y = self[N.my_route_starty];
+      if (!self[N.te_blocking]) return null;
+      if (!hasRoute(self) || (had && had.route === self[N.my_route] && had.x === x && had.y === y && Math.hypot(self.x - x, self.y - y) > 4)) return had || null;
+      const points = readPath(self);
+      if (points) lanes.set(self, { route: self[N.my_route], x, y, points, next: 1 });
+      return lanes.get(self) || null;
+    }
+    // Where his path goes next, or null at the end of it.
+    function nextOn(self, lane) {
+      while (lane.next < lane.points.length && Math.hypot(lane.points[lane.next].x - self.x, lane.points[lane.next].y - self.y) < 14) lane.next++;
+      return lane.points[lane.next] || null;
+    }
+    // The handoff takes most of a second, and the quarterback still holds the ball then.
+    const handing = () => inst(window.global[N.master_ball])[N.state] === BALL_HANDOFF;
+
+    // Before the back has the ball: run the path that is drawn, then wait there, and only take on a man who comes close.
+    function leadOut(self, lane) {
+      self[N.my_route] = NO_ROUTE;
+      brace(self, true);
+      if (!CAN_MOVE.includes(self[N.anim])) return;
+      const to = nextOn(self, lane);
+      if (to) { run(self, to, 1); return; }
+      let man = null, best = LEAD_GUARD;
+      for (const d of tacklers()) {
+        const gap = Math.hypot(d.x - self.x, d.y - self.y);
+        if (gap < best && !(d[N.tackling] > 0) && CAN_MOVE.includes(d[N.anim])) { man = d; best = gap; }
+      }
+      if (man) run(self, man, 1); else self[N.jforce] = 0;
+    }
+
     // A lead blocker runs ahead of the ball carrier at whoever can stop him. His first hit puts the man on the
     // ground, once a play. After that he locks up with the next one and drives him away from the runner.
-    function leadBlock(self, rb) {
+    function leadBlock(self, rb, lane) {
       const f = field(), dir = inst(controllerId)[N.drivedir], lead = self.brbLead;
       if (!hole) openHole(rb);
       brace(self, true);
@@ -371,14 +405,17 @@
         return;
       }
       if (!CAN_MOVE.includes(self[N.anim])) return;
+      const to = lane && f.depthOf(rb) > f.depthOf(self) - 10 ? nextOn(self, lane) : null;      // done with his path once the runner is past him
       let man = null, best = 260;
       for (const d of tacklers()) {
         if (d[N.tackling] > 0 || !CAN_MOVE.includes(d[N.anim]) || f.depthOf(d) > f.depthOf(rb) + 5) continue;    // the runner is already past him
         const run = Math.hypot(d.x - self.x, d.y - self.y), threat = Math.hypot(d.x - rb.x, d.y - rb.y);
         if (threat > 130 && run > 45) continue;                                 // no danger yet: stay with the runner
+        if (run > LEAD_REACH + 14 && (to || (Number(d[N.position]) === POS_LINE_RUSHER && threat > 55))) continue;      // stay on the path, and leave the linemen to the line
         const cost = run * 0.5 + threat;
         if (cost < best) { man = d; best = cost; }
       }
+      if (!man && to) { run(self, to, LEAD_SPEED); return; }
       if (!man) { run(self, { x: rb.x + dir * 50, y: rb.y + clamp(f.depthOf(rb) > 0 ? hole.y - rb.y : 0, -30, 30) }, 1); return; }
       const gap = Math.hypot(man.x - self.x, man.y - self.y);
       if (gap < LEAD_REACH && !lead.hit && setAnim) { flatten(man); return; }
@@ -437,17 +474,22 @@
       brace(self, false);
       if (!CAN_MOVE.includes(self[N.anim])) return true;
       const wide = isWide(self), mine = wide ? manAcross(self) : null;
-      const open = (d) => !(d[N.tackling] > 0) && CAN_MOVE.includes(d[N.anim]) && !past(d);
+      // Told to block next to the line: the man ahead of him, not one further inside. His path is drawn straight.
+      const lane = wide ? null : laneOf(self);
+      const inLane = (d) => !lane || Math.abs(d.y - lane.y) < (Number(d[N.position]) === POS_LINE_RUSHER ? LANE_LINE : LANE);
+      const open = (d) => !(d[N.tackling] > 0) && CAN_MOVE.includes(d[N.anim]) && !past(d) && inLane(d);
+      const to = lane && nextOn(self, lane), near = (d) => !to || Math.hypot(d.x - self.x, d.y - self.y) < LEAD_REACH;      // up his path first
       let man = mine && open(mine) ? mine : null, best = Infinity;
       if (!man) for (const d of tacklers()) {
         if (wide ? Number(d[N.position]) === POS_LINE_RUSHER : [...across.values()].includes(d)) continue;      // the line is not a receiver's job
         const claim = claims.get(d);
-        if (!open(d) || (claim && claim.by !== self && now - claim.at < 120)) continue;
+        if (!open(d) || !near(d) || (claim && claim.by !== self && now - claim.at < 120)) continue;
         const far = Math.hypot(d.x - self.x, d.y - self.y);
         if (far > (wide ? NEXT_MAN : reachOut)) continue;
         const cost = far + Math.hypot(d.x - ballman.x, d.y - ballman.y) * 0.4 - (claim && claim.by === self ? 25 : 0);      // he keeps the man he picked
         if (cost < best) { man = d; best = cost; }
       }
+      if (!man && to) { run(self, to, 1); return true; }
       if (!man) return false;
       claims.set(man, { by: self, at: now });
       // Get between him and the runner, where the two of them can meet.
@@ -728,8 +770,9 @@
       hooks.safe(() => getOpen(self));
       if (self.brbBadges) badges.tick(self, field().depthOf(self), runner(), field().depthOf, fastestOf, legend.active());
       if (self[N.position] === POS_RB && !runner()) notePath(self);
+      const lane = laneOf(self);
       const inLine = self[N.position] === POS_BLOCKER && SLOTS[self[N.inum]] && !isWide(self);
-      if (on('runBlock') && canStalk(self) && (!inLine || runner())) {
+      if (on('runBlock') && canStalk(self) && (!inLine || runner() || handing())) {
         if (isWide(self)) split.set(self, performance.now());
         const ballman = carrier(self);
         if (ballman) {
@@ -744,8 +787,8 @@
       const lead = !sevenOnSeven() && self.brbLead, slot = SLOTS[self[N.inum]] || (lead && ['tightEnd', 1]), qb = passer();
       if (!slot) return;
       const rb = runner();
-      if (lead && rb) { leadBlock(self, rb); return; }
-      if (lead && lead.run && qb && elapsed < LEAD_WAIT) return;                // on his way to the hole
+      if (lead && rb) { leadBlock(self, rb, lane); return; }
+      if (lead && lane && (qb || handing())) { leadOut(self, lane); return; }
       if (rb) { brace(self, false); if (on('runBlock')) runBlock(self, rb); return; }
       const seven = sevenOnSeven();                // here the center blocks alone, with or without the pocket option
       if (!on('pocket') && !seven) { brace(self, false); return; }
@@ -879,6 +922,7 @@
     installQuickLevels(N, hooks, team);
     installSeasonStats(N, hooks, team);
     installBetterAwards(N, hooks, team);
+    installSeasonRushing(N, hooks, team);              // around the awards, so both count the same
     installOneHand(N, hooks);
     installCatching(N, inst, hooks, legend, badges, weather);
     installSnap();
@@ -1266,7 +1310,7 @@
       put(depth, width);
       player[N.te_blocking] = BLOCKS.includes(route);
       // A lead blocker goes through the hole ahead of the runner (see leadBlock in 20-plays.js).
-      player.brbLead = route.startsWith('lead') ? { run: RUNS.includes(routes[0]), hit: false } : null;
+      player.brbLead = route.startsWith('lead') ? { hit: false } : null;
       if (N.my_route_name) player[N.my_route_name] = DEEP[route] ? `route_${DEEP[route]}` : 'route_hitch';
       const outside = (Math.sign(width) || 1) * side;                  // which way his sideline is
       draw(player, ROUTES[route], -outside, dir);
@@ -3457,6 +3501,50 @@
     mod.statTabs = (onPage) => {
       if (onPage && receiver()) for (const t of tabs) t[hooks.shownKey] = true;
       if (!onPage) { shown = null; tabs = []; }
+    };
+  }
+
+  // The end of a season. The game rates everyone on receiving and rushing yards, but only on the touchdowns they caught or threw,
+  // and its table of the season only shows what tight ends and receivers caught. Here the runs count, and show the way a back's do.
+  const RUN_ROWS = { l_attcmp: ['attempts', 'rush_attempts'], l_yards: ['yards', 'rush_yards'], l_tds: ['touchdowns', 'rush_touchdowns'] };
+  function installSeasonRushing(N, hooks, team) {
+    const of = (map, key) => Number(window[team.read](map, `season_${key}`)) || 0;
+    const rate = hooks.awards && window[hooks.awards];
+    if (rate && hooks.set && team.read) window[hooks.awards] = function () {
+      const men = hooks.safe(() => hooks.team().map((map) => [map, of(map, 'touchdowns'), of(map, 'rush_touchdowns')]).filter(([, , runs]) => runs > 0), []);
+      const put = (sum) => { for (const [map, caught, runs] of men) window[hooks.set](map, 'season_touchdowns', caught + (sum ? runs : 0)); };
+      put(true);
+      try { return rate.apply(this, arguments); } finally { put(false); }                 // only while it does the ratings
+    };
+    else console.warn('[brb] season ratings not found: rushing touchdowns do not count');
+
+    const write = hooks.text && window[hooks.text], names = Object.keys(RUN_ROWS);
+    if (!write || !hooks.newList || !hooks.addRow || !team.read || ![...names, 'l_pname', 'l_pos'].every((name) => typeof N[name] === 'string')) {
+      console.warn('[brb] season table not found: no rushing stats for receivers there');
+      return;
+    }
+    const done = new WeakSet();
+    const fill = (self) => {
+      const at = (name, i) => window[hooks.at](self[N[name]], i), men = hooks.team().filter((map) => [3, 4].includes(Number(window[team.read](map, 'position'))));
+      const lists = names.map(() => window[hooks.newList]());
+      for (let i = 0; i < 40 && typeof at('l_pname', i) === 'string'; i++) {
+        const his = [3, 4].includes(Number(at('l_pos', i))) && window[team.read](men[0], 'lname') === at('l_pname', i) ? men.shift() : null;
+        names.forEach((name, n) => window[hooks.addRow](lists[n], his === null ? at(name, i) : RUN_ROWS[name].map((key) => Math.round(of(his, key))).join('/')));
+      }
+      names.forEach((name, n) => { self[N[name]] = lists[n]; });
+    };
+    window[hooks.text] = function (self) {
+      if (self && self[N.l_attcmp] >= 0 && !done.has(self)) { done.add(self); hooks.safe(() => fill(self)); }
+      return write.apply(this, arguments);
+    };
+    // The names over their columns, the ones a back has. The kicker's yards share a name with theirs, so only between these two.
+    const HEADS = { short_Receptions: 'short_RecepCarries', tla_Yards: 'short_YardsRush', short_Touchdowns: 'short_TdsRush' };
+    const words = hooks.words && window[hooks.words];
+    let theirs = false;
+    if (words) window[hooks.words] = function (self, other, key) {
+      if (!self || !(self[N.l_attcmp] >= 0)) return words.apply(this, arguments);
+      if (key === 'short_Receptions') theirs = true; else if (key === 'short_Average') theirs = false;
+      return words.call(this, self, other, theirs && HEADS[key] || key);
     };
   }
 
