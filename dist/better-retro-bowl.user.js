@@ -22,7 +22,7 @@
     ['myPlays', 'MY PLAYS', 'DRAW UP TO 3 PLAYS AND CALL EACH ONCE A GAME. UNLOCKED BY A 4 STAR OFFENSE COACH, A 4 STAR QB, AND BOTH AT 5 STARS.'],
     ['legend', 'LEGEND', 'A LEVEL HARDER THAN EXTREME, WITH A DEFENSE THAT LEARNS. TURN THIS ON, THEN PICK LEGEND UNDER DIFFICULTY.'],
     ['weather', 'WEATHER', 'RAIN: SHORTER THROWS AND MORE MISTAKES. SNOW: EVERYONE IS SLOWER. WIND PUSHES PASSES. IT ONLY SWITCHES ON YOU WITH DRIVE DIRECTION ON BOTH. STARTS NEXT GAME.'],
-    ['badges', 'BADGES', '1 BADGE AT 5 STARS, 2 AT 6, FOR OFFENSE AND KICKERS. PICK THEM ON HIS PAGE. 6 STARS NEEDS A TALENT SPOTTER ON OFFENSE AND TAKES A FEW SEASONS.'],
+    ['badges', 'BADGES', '1 BADGE AT 5 STARS, 2 AT 6, FOR OFFENSE AND KICKERS. PICK THEM ON HIS PAGE. CHANGING ONE COSTS 25 CREDITS. 6 STARS NEEDS A TALENT SPOTTER ON OFFENSE AND TAKES A FEW SEASONS.'],
     ['positions', 'POSITIONS', 'PLAY ONE RB, TE OR WR AT ANOTHER OF THOSE SPOTS. PRESS SWITCH ON THE ROSTER.'],
     ['bonus', 'BONUS', 'EARN DOUBLE ON EXTREME AND TRIPLE ON LEGEND. PICK COACHING CREDITS, XP OR BOTH. NO EXTRA XP PAST 5 STARS.'],
     ['awards', 'AWARDS', 'NO DIVISION TITLE NEEDED FOR OPOY, DPOY AND ROTY. ADDS PRO BOWL, ALL PRO AND MOST IMPROVED, WHICH TAKES A BIG JUMP AND 13+ GAMES.'],
@@ -1134,7 +1134,8 @@
   const badgePage = surface(960, 540, 'cursor:pointer;');
   const PICKS = [0, 1, 2].map((i) => [40 + i * 300, 112, 280, 330]);
   const pickOf = ([x, y, w]) => [x + (w - 180) / 2, y + 264, 180, 54];
-  let badgesOpen = false;
+  let badgesOpen = false, sureOf = null;           // sureOf: the badge that costs credits if it is pressed once more
+  const costOf = (p, id) => (p.picked.includes(id) || p.picked.length >= p.slots ? p.cost : 0);
   const profileOf = () => (window.__brb.badges ? window.__brb.badges.profile() : null);
   // The button in the row under a player's page.
   function drawBadgeOpen() { const g = badgeOpen.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, 148, 68); button(g, [0, 0, 148, 68], RED, 'BADGES'); }
@@ -1169,7 +1170,7 @@
     g.fillStyle = BLUE;
     g.fillRect(0, 0, 960, 540);
     text(g, p.name, 480, 19, 0.5, 2);
-    text(g, !p.slots ? 'BADGES OPEN AT 5 STARS.' : p.slots === 1 ? 'PICK 1. YOU CAN CHANGE IT ANY TIME.' : 'PICK 2. YOU CAN CHANGE THEM ANY TIME.', 480, 88, 0.5);
+    text(g, !p.slots ? 'BADGES OPEN AT 5 STARS.' : `PICK ${p.slots}.${p.cost ? ` A CHANGE COSTS ${p.cost} CREDITS. YOU HAVE ${p.credits}.` : ''}`, 480, 88, 0.5);
     p.list.forEach(([id, name, about], i) => {
       const [x, y, w, h] = PICKS[i], has = p.picked.includes(id);
       box(g, x, y, w, h, has ? RED : NAVY);
@@ -1177,18 +1178,22 @@
       text(g, name, x + w / 2, y + 84, 0.5);
       const lines = wrap(about, w - 30), step = Math.min(24, 148 / lines.length);          // all of it above the button
       lines.forEach((line, n) => text(g, line, x + w / 2, Math.round(y + 112 + n * step), 0.5));
-      if (p.slots) button(g, pickOf(PICKS[i]), has ? NAVY : BLUE, has ? 'ON' : 'PICK');
+      if (p.slots) button(g, pickOf(PICKS[i]), sureOf === id ? YELLOW : has ? NAVY : BLUE, sureOf === id ? `PAY ${p.cost}?` : has ? 'ON' : p.picked.length >= p.slots ? 'SWAP' : 'PICK');
     });
-    if (p.slots === 1) text(g, 'A SECOND BADGE OPENS AT 6 STARS.', 480, 454, 0.5);
+    const nameOf = (id) => p.list.find(([one]) => one === id)[1];
+    if (sureOf) text(g, p.credits < p.cost ? `YOU NEED ${p.cost} COACHING CREDITS.` : `${nameOf(p.picked.includes(sureOf) ? sureOf : p.picked[0])} COMES OFF. PRESS AGAIN TO PAY.`, 480, 454, 0.5, 1, '#ffe14d');
+    else if (p.slots === 1) text(g, 'A SECOND BADGE OPENS AT 6 STARS.', 480, 454, 0.5);
     button(g, BACK, RED, '<');
   }
-  badgeOpen.addEventListener('click', () => { badgesOpen = true; drawBadges(); });
+  badgeOpen.addEventListener('click', () => { badgesOpen = true; sureOf = null; drawBadges(); });
   badgePage.addEventListener('click', (e) => {
     const r = badgePage.getBoundingClientRect(), px = (e.clientX - r.left) * 960 / r.width, py = (e.clientY - r.top) * 540 / r.height;
     const hit = ([x, y, w, h]) => px >= x && px <= x + w && py >= y && py <= y + h, p = profileOf();
     if (!p || hit(BACK)) { badgesOpen = false; return; }
     const at = PICKS.findIndex((card) => hit(pickOf(card)));
-    if (at >= 0) window.__brb.badges.pick(p.list[at][0]);
+    const id = at >= 0 && p.slots ? p.list[at][0] : null, again = id !== null && sureOf === id;
+    sureOf = id && !again && costOf(p, id) ? id : null;
+    if (id && !sureOf) window.__brb.badges.pick(id);
     drawBadges();
   });
 
@@ -5585,7 +5590,7 @@
   }
 
   // BADGES, for your own offense and kicker: one at 5 stars, a second at 6 (31-six-stars.js). The picks are kept in the mod's
-  // own storage and can be changed at any time (src/menu/74-badges.js).
+  // own storage (src/menu/74-badges.js). Filling an open spot is free, taking a badge off or swapping it costs credits.
   // Every badge is good at one thing, so there is no single right pick.
   const BADGES = {                      // by position: id, name, what it says
     1: [['run', 'ON THE RUN', 'FULL POWER THROWS WHILE MOVING. RUNS 15% FASTER'], ['dime', 'DIME', 'SHOWS WHERE THE BALL LANDS. WEATHER NEVER MOVES IT'], ['escape', 'ESCAPE ARTIST', 'ESCAPES 1 IN 3 SACKS']],
@@ -5610,6 +5615,7 @@
   const ONE_HAND_REACH = 1.5;
   const FIVE_STARS = 10;                 // in half stars
   const NOBODY = -4;
+  const CHANGE_COST = 25;                // coaching credits to take a badge off or swap it
 
   const BADGE_NAME = {};
   for (const all of Object.values(BADGES)) for (const [id, name] of all) BADGE_NAME[id] = name;
@@ -5803,6 +5809,8 @@
       return result;
     };
 
+    const canCharge = typeof N.coach_credit === 'string' && !!hooks.save;
+    if (!canCharge) console.warn('[brb] coaching credits not found: changing badges is free');
     // For the badge screen: the player whose profile is open, or null.
     mod.badges = {
       profile() {
@@ -5810,18 +5818,24 @@
           const map = hooks.game()[N.player_profile];
           if (!on('badges') || !(map >= 0) || !hooks.team().includes(map)) return null;
           const list = listOf(map);
-          return list ? { name: `${field(map, 'fname')} ${field(map, 'lname')}`.toUpperCase(), list, picked: picksOf(map), slots: slotsOf(map), id: map, upgrading: Number(field(map, 'xp_gain')) > 0 || Number(field(map, 'skill_points')) > 0 } : null;
+          return list ? { name: `${field(map, 'fname')} ${field(map, 'lname')}`.toUpperCase(), list, picked: picksOf(map), slots: slotsOf(map), cost: canCharge ? CHANGE_COST : 0, credits: Math.floor(Number(hooks.game()[N.coach_credit]) || 0), id: map, upgrading: Number(field(map, 'xp_gain')) > 0 || Number(field(map, 'skill_points')) > 0 } : null;
         } catch (e) { return null; }
       },
-      // Puts a badge on, or takes it off. With no room left the older one makes way.
+      // Puts a badge on, or takes it off. With no room left the older one makes way. An open spot is free, the rest costs credits.
       pick(id) {
         const now = this.profile();
         if (!now || !now.slots || !now.list.some(([b]) => b === id)) return false;
         const badges = now.picked.includes(id) ? now.picked.filter((b) => b !== id) : [...now.picked, id].slice(-now.slots);
-        const map = hooks.game()[N.player_profile];
+        const game = hooks.game(), map = game[N.player_profile];
+        const cost = now.picked.includes(id) || now.picked.length >= now.slots ? now.cost : 0;
+        if (now.credits < cost) return false;
         // The game can be late with a player's number. Without one he would share his badges with anyone who looks like him.
         if (hooks.set && !(Number(field(map, 'randnum')) >= 0)) window[hooks.set](map, 'randnum', Math.floor(Math.random() * 1000));
         mod.keepCareer(idOf(map), { badges });
+        if (cost) {
+          game[N.coach_credit] = now.credits - cost;
+          window[hooks.save](game, game);
+        }
         return true;
       },
     };

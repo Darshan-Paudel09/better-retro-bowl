@@ -2653,7 +2653,7 @@
   }
 
   // BADGES, for your own offense and kicker: one at 5 stars, a second at 6 (31-six-stars.js). The picks are kept in the mod's
-  // own storage and can be changed at any time (src/menu/74-badges.js).
+  // own storage (src/menu/74-badges.js). Filling an open spot is free, taking a badge off or swapping it costs credits.
   // Every badge is good at one thing, so there is no single right pick.
   const BADGES = {                      // by position: id, name, what it says
     1: [['run', 'ON THE RUN', 'FULL POWER THROWS WHILE MOVING. RUNS 15% FASTER'], ['dime', 'DIME', 'SHOWS WHERE THE BALL LANDS. WEATHER NEVER MOVES IT'], ['escape', 'ESCAPE ARTIST', 'ESCAPES 1 IN 3 SACKS']],
@@ -2678,6 +2678,7 @@
   const ONE_HAND_REACH = 1.5;
   const FIVE_STARS = 10;                 // in half stars
   const NOBODY = -4;
+  const CHANGE_COST = 25;                // coaching credits to take a badge off or swap it
 
   const BADGE_NAME = {};
   for (const all of Object.values(BADGES)) for (const [id, name] of all) BADGE_NAME[id] = name;
@@ -2871,6 +2872,8 @@
       return result;
     };
 
+    const canCharge = typeof N.coach_credit === 'string' && !!hooks.save;
+    if (!canCharge) console.warn('[brb] coaching credits not found: changing badges is free');
     // For the badge screen: the player whose profile is open, or null.
     mod.badges = {
       profile() {
@@ -2878,18 +2881,24 @@
           const map = hooks.game()[N.player_profile];
           if (!on('badges') || !(map >= 0) || !hooks.team().includes(map)) return null;
           const list = listOf(map);
-          return list ? { name: `${field(map, 'fname')} ${field(map, 'lname')}`.toUpperCase(), list, picked: picksOf(map), slots: slotsOf(map), id: map, upgrading: Number(field(map, 'xp_gain')) > 0 || Number(field(map, 'skill_points')) > 0 } : null;
+          return list ? { name: `${field(map, 'fname')} ${field(map, 'lname')}`.toUpperCase(), list, picked: picksOf(map), slots: slotsOf(map), cost: canCharge ? CHANGE_COST : 0, credits: Math.floor(Number(hooks.game()[N.coach_credit]) || 0), id: map, upgrading: Number(field(map, 'xp_gain')) > 0 || Number(field(map, 'skill_points')) > 0 } : null;
         } catch (e) { return null; }
       },
-      // Puts a badge on, or takes it off. With no room left the older one makes way.
+      // Puts a badge on, or takes it off. With no room left the older one makes way. An open spot is free, the rest costs credits.
       pick(id) {
         const now = this.profile();
         if (!now || !now.slots || !now.list.some(([b]) => b === id)) return false;
         const badges = now.picked.includes(id) ? now.picked.filter((b) => b !== id) : [...now.picked, id].slice(-now.slots);
-        const map = hooks.game()[N.player_profile];
+        const game = hooks.game(), map = game[N.player_profile];
+        const cost = now.picked.includes(id) || now.picked.length >= now.slots ? now.cost : 0;
+        if (now.credits < cost) return false;
         // The game can be late with a player's number. Without one he would share his badges with anyone who looks like him.
         if (hooks.set && !(Number(field(map, 'randnum')) >= 0)) window[hooks.set](map, 'randnum', Math.floor(Math.random() * 1000));
         mod.keepCareer(idOf(map), { badges });
+        if (cost) {
+          game[N.coach_credit] = now.credits - cost;
+          window[hooks.save](game, game);
+        }
         return true;
       },
     };

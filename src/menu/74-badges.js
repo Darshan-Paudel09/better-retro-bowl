@@ -4,7 +4,8 @@
   const badgePage = surface(960, 540, 'cursor:pointer;');
   const PICKS = [0, 1, 2].map((i) => [40 + i * 300, 112, 280, 330]);
   const pickOf = ([x, y, w]) => [x + (w - 180) / 2, y + 264, 180, 54];
-  let badgesOpen = false;
+  let badgesOpen = false, sureOf = null;           // sureOf: the badge that costs credits if it is pressed once more
+  const costOf = (p, id) => (p.picked.includes(id) || p.picked.length >= p.slots ? p.cost : 0);
   const profileOf = () => (window.__brb.badges ? window.__brb.badges.profile() : null);
   // The button in the row under a player's page.
   function drawBadgeOpen() { const g = badgeOpen.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, 148, 68); button(g, [0, 0, 148, 68], RED, 'BADGES'); }
@@ -39,7 +40,7 @@
     g.fillStyle = BLUE;
     g.fillRect(0, 0, 960, 540);
     text(g, p.name, 480, 19, 0.5, 2);
-    text(g, !p.slots ? 'BADGES OPEN AT 5 STARS.' : p.slots === 1 ? 'PICK 1. YOU CAN CHANGE IT ANY TIME.' : 'PICK 2. YOU CAN CHANGE THEM ANY TIME.', 480, 88, 0.5);
+    text(g, !p.slots ? 'BADGES OPEN AT 5 STARS.' : `PICK ${p.slots}.${p.cost ? ` A CHANGE COSTS ${p.cost} CREDITS. YOU HAVE ${p.credits}.` : ''}`, 480, 88, 0.5);
     p.list.forEach(([id, name, about], i) => {
       const [x, y, w, h] = PICKS[i], has = p.picked.includes(id);
       box(g, x, y, w, h, has ? RED : NAVY);
@@ -47,18 +48,22 @@
       text(g, name, x + w / 2, y + 84, 0.5);
       const lines = wrap(about, w - 30), step = Math.min(24, 148 / lines.length);          // all of it above the button
       lines.forEach((line, n) => text(g, line, x + w / 2, Math.round(y + 112 + n * step), 0.5));
-      if (p.slots) button(g, pickOf(PICKS[i]), has ? NAVY : BLUE, has ? 'ON' : 'PICK');
+      if (p.slots) button(g, pickOf(PICKS[i]), sureOf === id ? YELLOW : has ? NAVY : BLUE, sureOf === id ? `PAY ${p.cost}?` : has ? 'ON' : p.picked.length >= p.slots ? 'SWAP' : 'PICK');
     });
-    if (p.slots === 1) text(g, 'A SECOND BADGE OPENS AT 6 STARS.', 480, 454, 0.5);
+    const nameOf = (id) => p.list.find(([one]) => one === id)[1];
+    if (sureOf) text(g, p.credits < p.cost ? `YOU NEED ${p.cost} COACHING CREDITS.` : `${nameOf(p.picked.includes(sureOf) ? sureOf : p.picked[0])} COMES OFF. PRESS AGAIN TO PAY.`, 480, 454, 0.5, 1, '#ffe14d');
+    else if (p.slots === 1) text(g, 'A SECOND BADGE OPENS AT 6 STARS.', 480, 454, 0.5);
     button(g, BACK, RED, '<');
   }
-  badgeOpen.addEventListener('click', () => { badgesOpen = true; drawBadges(); });
+  badgeOpen.addEventListener('click', () => { badgesOpen = true; sureOf = null; drawBadges(); });
   badgePage.addEventListener('click', (e) => {
     const r = badgePage.getBoundingClientRect(), px = (e.clientX - r.left) * 960 / r.width, py = (e.clientY - r.top) * 540 / r.height;
     const hit = ([x, y, w, h]) => px >= x && px <= x + w && py >= y && py <= y + h, p = profileOf();
     if (!p || hit(BACK)) { badgesOpen = false; return; }
     const at = PICKS.findIndex((card) => hit(pickOf(card)));
-    if (at >= 0) window.__brb.badges.pick(p.list[at][0]);
+    const id = at >= 0 && p.slots ? p.list[at][0] : null, again = id !== null && sureOf === id;
+    sureOf = id && !again && costOf(p, id) ? id : null;
+    if (id && !sureOf) window.__brb.badges.pick(id);
     drawBadges();
   });
 
