@@ -33,7 +33,7 @@ Don't edit `menu.js`, `qb.js`, `field.js` or anything in `dist/`: the build over
 | `src/field/31-six-stars.js` | The 6th star: limits 2 higher with a talent spotter, saving them, and losing them after 30 |
 | `src/field/32-badges.js` | Badges: the list and what each one does |
 | `src/menu/55-badge-art.js` | A picture for each badge, one letter per pixel |
-| `src/field/34-catch-poses.js` | The one-handed catch and the MOSS leap |
+| `src/field/34-poses.js` | Player animations: one-handed catch, MOSS, breakups, TRUCK, big blocks, the ESCAPE ARTIST spin, and the bolt and fire trails |
 | `src/field/35-weather-looks.js` | What weather looks like on a play: curling wind, a wet or frosted ball, snow at the feet |
 | `src/field/37-clutch.js` | CLUTCH: late in close games the other team's drives leave the result up to you |
 | `src/field/41-exit-game.js` | EXIT GAME saves and goes back to the saves instead of wiping the career |
@@ -43,7 +43,7 @@ Don't edit `menu.js`, `qb.js`, `field.js` or anything in `dist/`: the build over
 | `38-receiver-rushing.js` | The RUSHING page for tight ends and receivers |
 | `src/field/43-button-rows.js` | Room for BADGES and BY SEASON in the bottom row of a player's pages |
 | `src/field/44-route-colors.js` | A color for each receiver's route and initials |
-| `src/field/47-better-awards.js` | AWARDS: OPOY, DPOY and ROTY without a division title, PRO BOWL and ALL PRO |
+| `src/field/47-better-awards.js` | AWARDS: OPOY, DPOY and ROTY without a division title, PRO BOWL, ALL PRO and MOST IMPROVED |
 | `src/field/38-season-stats.js` | BY SEASON: writes down every player's season after each game, and the tables |
 | `src/menu/78-season-stats.js` | The BY SEASON page, on a player's stats and in the hall of fame |
 | `src/field/36-bonus-credits.js` | BONUS CC and BONUS XP: what you earn counts 2x on Extreme, 3x on LEGEND; the Retro Bowl credits go by the easiest game of the season |
