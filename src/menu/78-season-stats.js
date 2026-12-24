@@ -24,6 +24,19 @@
     g.fillStyle = WHITE;
     for (let i = 0; i < 4; i++) g.fillRect(box[0] + 36 - 4 * (i + 1), box[1] + 22 + (way < 0 ? i : 3 - i) * 4, 8 * (i + 1), 4);
   }
+  // His awards on one line: the picture, the name and how many, so this also tells what the pictures in the rows are.
+  const AWARD_STEP = 28;
+  function drawAwards(g, awards, left, y) {
+    if (!awards.length) { text(g, 'NONE', left, y + 4); return; }
+    const many = (n) => (n > 1 ? `X${n}` : ''), wide = (names) => awards.reduce((sum, { name, n }) => sum + AWARD_STEP + measure(names ? [name, many(n)].join(' ').trim() : many(n), 1) + 14, 0);
+    const names = left + wide(true) <= 954;                     // without the names if he won everything
+    awards.reduce((x, { key, name, n }) => {
+      const words = names ? [name, many(n)].join(' ').trim() : many(n);
+      drawIcon(g, AWARD_ART[key], x, y, 2);
+      text(g, words, x + AWARD_STEP, y + 4);
+      return x + AWARD_STEP + measure(words, 1) + 14;
+    }, left);
+  }
   // How far the seasons can scroll.
   const seasonsAway = (his) => Math.max(0, his.tables[0].rows.length - SEASON_ROWS);
   function scrollSeasons(to) {
@@ -49,18 +62,19 @@
       text(g, value, x, 86);
       return x + wides[i] + between;
     }, 24);
-    [['BADGES', his.badges], ['AWARDS', his.awards]].forEach(([what, value], i) => {
-      text(g, what, 24, 110 + i * 22, 0, 1, FACT);
-      text(g, value, 134, 110 + i * 22);
-    });
+    text(g, 'BADGES', 24, 108, 0, 1, FACT);
+    text(g, his.badges, 134, 108);
+    text(g, 'AWARDS', 24, 132, 0, 1, FACT);
+    drawAwards(g, his.awards, 134, 128);
     // Every column as wide as its widest number, and the room that is left shared out.
-    const all = [table.heads, ...table.rows, table.total], wide = table.heads.map((_, i) => Math.max(...all.map((row) => measure(row[i], 1))));
+    const all = [table.heads, ...table.rows, table.total], wide = table.heads.map((_, i) => Math.max(...all.map((row) => (Array.isArray(row[i]) ? row[i].length * AWARD_STEP : measure(row[i], 1)))));
     const gap = Math.min(90, (904 - wide.reduce((a, b) => a + b, 0)) / (wide.length - 1));
     const line = (row, y) => {
       let x = 24;
       row.forEach((cell, i) => {
         const last = i === row.length - 1;                     // the season and the awards start at the left, numbers end at the right
-        text(g, cell, i && !last ? x + wide[i] : x, y, i && !last ? 1 : 0);
+        if (Array.isArray(cell)) cell.forEach(({ key }, n) => drawIcon(g, AWARD_ART[key], x + n * AWARD_STEP, y - 4, 2));
+        else text(g, cell, i && !last ? x + wide[i] : x, y, i && !last ? 1 : 0);
         x += wide[i] + gap;
       });
     };

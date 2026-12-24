@@ -25,7 +25,7 @@
     ['badges', 'BADGES', 'A 5 STAR PLAYER ON OFFENSE, OR A KICKER, WEARS 1 OF 3 BADGES, AND 2 AT 6 STARS. CHANGE THEM ANY TIME ON HIS PAGE. WITH A TALENT SPOTTER ON OFFENSE, A 5 STAR POTENTIAL PLAYER CAN GO 2 PAST EVERY LIMIT. MAX THEM ALL FOR 6 STARS. STAMINA PAST 10: HE GETS STRONGER EVERY QUARTER.'],
     ['positions', 'POSITIONS', 'PLAY ONE BACK, TIGHT END OR RECEIVER AT ANOTHER OF THOSE SPOTS. PRESS SWITCH ON THE ROSTER BETWEEN GAMES. WHOEVER HE REPLACES SITS. IF HE WAS A STARTER, THE NEXT MAN AT HIS OWN POSITION STARTS FOR HIM. HE KEEPS HIS OWN RATINGS, SPEED, BADGES AND STATS.'],
     ['bonus', 'BONUS', 'HARDER GAMES PAY MORE: DOUBLE ON EXTREME, TRIPLE ON LEGEND. CC IS THE COACHING CREDITS YOU EARN. FOR THE RETRO BOWL CREDITS, EVERY GAME OF THE SEASON HAS TO BE THAT HARD. XP IS WHAT YOUR PLAYERS AND COORDINATORS LEARN FROM A GAME. PICK ONE OR BOTH.'],
-    ['awards', 'AWARDS', 'OPOY, DPOY AND ROTY NO LONGER NEED A DIVISION TITLE. MVP STILL DOES, UNLESS THE SEASON IS RIDICULOUS, LIKE 5000 YARDS AND 40 TOUCHDOWNS FOR A QB. ADDS PRO BOWL AND ALL PRO. A PLAYER NEEDS 13 GAMES. SEE THEM IN THE NEWS AND UNDER BY SEASON.'],
+    ['awards', 'AWARDS', 'OPOY, DPOY AND ROTY NO LONGER NEED A DIVISION TITLE. MVP STILL DOES, UNLESS THE SEASON IS RIDICULOUS, LIKE 5000 YARDS AND 40 TOUCHDOWNS FOR A QB. ADDS PRO BOWL AND ALL PRO, FIRST AND SECOND TEAM. A PLAYER NEEDS 13 GAMES. SEE THEM IN THE NEWS AND UNDER BY SEASON.'],
     ['nflOt', 'NFL OT', 'OVERTIME BY THE NFL RULES. CALL THE COIN TOSS. BOTH TEAMS GET THE BALL, EVEN AFTER A TOUCHDOWN. STILL TIED AFTER THAT, THE NEXT SCORE WINS. A SEASON GAME CAN END IN A TIE, A PLAYOFF GAME PLAYS ON.'],
     ['clutch', 'CLUTCH', 'CLOSE GAMES COME DOWN TO YOU. LATE IN THE 4TH AND IN OVERTIME THE OTHER TEAM IS LESS LIKELY TO PUT IT OUT OF REACH OR RUN OUT THE CLOCK. IF YOU LEAD BY ONE SCORE THEY SCORE MORE, BUT LEAVE YOU TIME: ABOUT 45 SECONDS, 35 ON EXTREME, 30 ON LEGEND. HAPPENS ABOUT 2 TIMES IN 3. PICK PLAYOFFS, SEASON OR BOTH.'],
   ];
@@ -492,6 +492,36 @@
     ice: [                      // a snowflake
       '.......LL.......', '....L..LL..L....', '.....L.LL.L.....', '..L...LLLL...L..', '..LL...LL...LL..', '...LLL.LL.LLL...', '.LL..LLLLLL..LL.', '...LLLLWWLLLL...',
       '...LLLLWWLLLL...', '.LL..LLLLLL..LL.', '...LLL.LL.LLL...', '..LL...LL...LL..', '..L...LLLL...L..', '.....L.LL.L.....', '....L..LL..L....', '.......LL.......'],
+  };
+  // The awards under BY SEASON, 12 by 12.
+  const AWARD_ART = {
+    rings: [                    // a championship ring
+      '....KKKK....', '...KLWLLK...', '...KLLLlK...', '..KKKllKKK..', '.KYYYKKYYYK.', '.KYYKKKKYYK.',
+      'KYYK....KYYK', 'KYYK....KYYK', 'KYYK....KYOK', '.KYYKKKKYOK.', '.KYYYYYYOOK.', '..KKKKKKKK..'],
+    mvp: [                      // a gold cup
+      '.KKKKKKKKKK.', 'KYKYYWYYYKYK', 'KYKYWYYYOKYK', 'KYKYWYYYOKYK', '.KKYYYYYOKK.', '..KYYYYOOK..',
+      '...KYYOOK...', '....KYOK....', '....KYOK....', '...KYYOOK...', '..KYYYOOOK..', '..KKKKKKKK..'],
+    opoy: [                     // a football
+      '......KKKKK.', '....KKBBBWK.', '...KBBBBWWK.', '..KBBBWBBBK.', '.KBBBWBWBBK.', '.KBBWBWBBBK.',
+      '.KBBBWBBBK..', '.KBBWBBBBK..', '.KWWBBBBK...', '.KWBBBKK....', '.KKKKK......', '............'],
+    dpoy: [                     // a shield
+      'KKKKKKKKKKKK', 'KWWWWWWWWWWK', 'KWRRRRNNNNWK', 'KWRRRRNNNNWK', 'KWRRRRNNNNWK', 'KWRRRRNNNNWK',
+      'KWWRRRNNNWWK', '.KWRRRNNNWK.', '.KWWRRNNWWK.', '..KWWRNWWK..', '...KKWWKK...', '.....KK.....'],
+    roty: [                     // a sprout
+      '............', '.KKK....KKK.', 'KGGGK..KGGGK', 'KGGGGKKGGGGK', '.KGGGKKGGGK.', '..KKKGGKKK..',
+      '....KGGK....', '....KGGK....', '..KKKGGKKK..', '.KBBBBBBBBK.', '.KbbbbbbbbK.', '..KKKKKKKK..'],
+    rbmvp: [                    // the silver ball of the big game
+      '.....KKKK...', '...KKCCCWK..', '..KCCCCWCK..', '..KCCCWCCK..', '..KCCCCKK...', '...KKKCK....',
+      '....KCCK....', '....KCcK....', '...KCCcK....', '...KCCccK...', '..KCCCcccK..', '..KKKKKKKK..'],
+    pro_bowl: [                 // a blue star
+      '.....KK.....', '....KLlK....', '....KLlK....', 'KKKKLLllKKKK', 'KLLLLLlllllK', '.KLLLLllllK.',
+      '..KLLLlllK..', '..KLLLlllK..', '.KLLLLllllK.', '.KLLKKKKllK.', 'KLKK....KKlK', 'KK........KK'],
+    all_pro: [                  // first team: a gold medal
+      '.KRRK..KRRK.', '.KRRK..KRRK.', '..KRRKKRRK..', '...KKKKKK...', '..KYYYYYYK..', '.KYYYKKYYYK.',
+      '.KYYKKKYYYK.', '.KYYYKKYYOK.', '.KYYYKKYYOK.', '.KYYKKKKYOK.', '..KYYYYOOK..', '...KKKKKK...'],
+    all_pro2: [                 // second team: a silver one
+      '.KNNK..KNNK.', '.KNNK..KNNK.', '..KNNKKNNK..', '...KKKKKK...', '..KCCCCCCK..', '.KCCKKKCCCK.',
+      '.KCCCCKKCCK.', '.KCCCKKCCcK.', '.KCCKKCCCcK.', '.KCCKKKKCcK.', '..KCCCCccK..', '...KKKKKK...'],
   };
   function drawIcon(g, rows, x, y, size) {
     rows.forEach((row, r) => {
@@ -1419,6 +1449,19 @@
     g.fillStyle = WHITE;
     for (let i = 0; i < 4; i++) g.fillRect(box[0] + 36 - 4 * (i + 1), box[1] + 22 + (way < 0 ? i : 3 - i) * 4, 8 * (i + 1), 4);
   }
+  // His awards on one line: the picture, the name and how many, so this also tells what the pictures in the rows are.
+  const AWARD_STEP = 28;
+  function drawAwards(g, awards, left, y) {
+    if (!awards.length) { text(g, 'NONE', left, y + 4); return; }
+    const many = (n) => (n > 1 ? `X${n}` : ''), wide = (names) => awards.reduce((sum, { name, n }) => sum + AWARD_STEP + measure(names ? [name, many(n)].join(' ').trim() : many(n), 1) + 14, 0);
+    const names = left + wide(true) <= 954;                     // without the names if he won everything
+    awards.reduce((x, { key, name, n }) => {
+      const words = names ? [name, many(n)].join(' ').trim() : many(n);
+      drawIcon(g, AWARD_ART[key], x, y, 2);
+      text(g, words, x + AWARD_STEP, y + 4);
+      return x + AWARD_STEP + measure(words, 1) + 14;
+    }, left);
+  }
   // How far the seasons can scroll.
   const seasonsAway = (his) => Math.max(0, his.tables[0].rows.length - SEASON_ROWS);
   function scrollSeasons(to) {
@@ -1444,18 +1487,19 @@
       text(g, value, x, 86);
       return x + wides[i] + between;
     }, 24);
-    [['BADGES', his.badges], ['AWARDS', his.awards]].forEach(([what, value], i) => {
-      text(g, what, 24, 110 + i * 22, 0, 1, FACT);
-      text(g, value, 134, 110 + i * 22);
-    });
+    text(g, 'BADGES', 24, 108, 0, 1, FACT);
+    text(g, his.badges, 134, 108);
+    text(g, 'AWARDS', 24, 132, 0, 1, FACT);
+    drawAwards(g, his.awards, 134, 128);
     // Every column as wide as its widest number, and the room that is left shared out.
-    const all = [table.heads, ...table.rows, table.total], wide = table.heads.map((_, i) => Math.max(...all.map((row) => measure(row[i], 1))));
+    const all = [table.heads, ...table.rows, table.total], wide = table.heads.map((_, i) => Math.max(...all.map((row) => (Array.isArray(row[i]) ? row[i].length * AWARD_STEP : measure(row[i], 1)))));
     const gap = Math.min(90, (904 - wide.reduce((a, b) => a + b, 0)) / (wide.length - 1));
     const line = (row, y) => {
       let x = 24;
       row.forEach((cell, i) => {
         const last = i === row.length - 1;                     // the season and the awards start at the left, numbers end at the right
-        text(g, cell, i && !last ? x + wide[i] : x, y, i && !last ? 1 : 0);
+        if (Array.isArray(cell)) cell.forEach(({ key }, n) => drawIcon(g, AWARD_ART[key], x + n * AWARD_STEP, y - 4, 2));
+        else text(g, cell, i && !last ? x + wide[i] : x, y, i && !last ? 1 : 0);
         x += wide[i] + gap;
       });
     };
@@ -6386,7 +6430,7 @@
     'attempts', 'complete', 'yards', 'longest', 'touchdowns', 'fumbles', 'int', 'sacks', 'tackles', 'rush_attempts', 'rush_yards', 'rush_longest',
     'rush_touchdowns', 'return_attempts', 'return_yards', 'return_longest', 'return_tds', 'attempts_XP', 'complete_XP',
   ];
-  const AWARDS = [['rings', 'RING'], ['mvp', 'MVP'], ['opoy', 'OPOY'], ['dpoy', 'DPOY'], ['roty', 'ROTY'], ['rbmvp', 'RBMVP'], ['pro_bowl', 'PRO BOWL'], ['all_pro', 'ALL PRO']];       // the last two: 47-better-awards.js
+  const AWARDS = [['rings', 'RING'], ['mvp', 'MVP'], ['opoy', 'OPOY'], ['dpoy', 'DPOY'], ['roty', 'ROTY'], ['rbmvp', 'RBMVP'], ['pro_bowl', 'PRO BOWL'], ['all_pro', '1ST AP'], ['all_pro2', '2ND AP']];       // the last three: 47-better-awards.js. Add new ones at the end
   const rate = (part, all, digits, times = 1) => (all ? (part * times / all).toFixed(digits) : '-');
   // The tables: a heading, and what goes under it.
   const TABLES = {
@@ -6466,16 +6510,16 @@
         const rows = mine && !mod.practice.active ? writeDown((mod.seasons(career)[id] || []), map, Number(game[N.year])) : mod.seasons(career)[id] || [];
         const named = (values) => Object.fromEntries(STAT_KEYS.map((key, i) => [key, values[i] || 0]));
         const total = named(statsOf(map, 'career_')), games = number(map, 'career_games'), awards = awardsOf(map);
-        const won = (from, to) => AWARDS.map(([, name], i) => [name, to[i] - (from[i] || 0)]).filter(([, n]) => n > 0).map(([name, n]) => (n > 1 ? `${n} ${name}` : name)).join(' ');
+        const won = (from, to) => AWARDS.map(([key, name], i) => ({ key, name, n: to[i] - (from[i] || 0) })).filter(({ n }) => n > 0);        // the page draws them as pictures
         const missing = games - rows.reduce((n, row) => n + row.games, 0);
         // His first year here, after as many as it takes to play the games from before.
         const first = rows.length ? rows[0].year - Math.ceil(Math.max(0, missing) / mod.seasonGames()) : 0, began = Number(game[N.start_year]) || 2022;
-        const lines = rows.map((row, i) => ({ name: `${row.year - first + 1} (${began + row.year})`, age: row.age, games: row.games, stats: named(row.stats), won: won(row.had, i + 1 < rows.length ? rows[i + 1].had : awards).replace(/PRO BOWL ALL PRO|ALL PRO/, 'AP').replace('PRO BOWL', 'PB') }));      // little room in a row
+        const lines = rows.map((row, i) => ({ name: `${row.year - first + 1} (${began + row.year})`, age: row.age, games: row.games, stats: named(row.stats), won: won(row.had, i + 1 < rows.length ? rows[i + 1].had : awards) }));
         if (missing > 0) {                                      // from before the mod kept count: the rest of his career in one row
           const rest = { ...total };
           for (const line of lines) for (const key of STAT_KEYS) rest[key] = /longest/.test(key) ? -1 : Math.max(0, rest[key] - line.stats[key]);
           if (!lines.length) for (const key of STAT_KEYS) rest[key] = total[key];
-          lines.unshift({ name: 'EARLIER', age: '-', games: missing, stats: rest, won: '' });      // his awards from then are in the line above the table
+          lines.unshift({ name: 'EARLIER', age: '-', games: missing, stats: rest, won: [] });      // his awards from then are in the line above the table
         }
         const season = rows.length ? rows[rows.length - 1].year - first + 1 : Math.max(1, Math.ceil(missing / mod.seasonGames()));
         const badges = mod.badges && mod.badges.profile(), worn = badges ? badges.list.filter(([badge]) => badges.picked.includes(badge)).map(([, badge]) => badge) : [];
@@ -6483,13 +6527,13 @@
         const cells = (line, table) => [line.name, line.age, per || line.games, ...TABLES[table].map(([head, of]) => {
           const v = of(line.stats);
           return v === -1 ? '-' : per && !NOT_PER_GAME.includes(head) ? rate(v, line.games, per === 1 ? 1 : 0, per) : v;
-        }), line.won].map(String);
+        })].map(String).concat([line.won]);
         return {
-          facts: factsOf(map, mine, season), badges: worn.join(', ') || 'NONE', awards: won(AWARDS.map(() => 0), awards) || 'NONE',
+          facts: factsOf(map, mine, season), badges: worn.join(', ') || 'NONE', awards: won([], awards),
           id, name: `${POSITIONS[position] || ''} - ${window[team.read](map, 'fname')} ${window[team.read](map, 'lname')}`.toUpperCase(), earlier: missing > 0,
           tables: tables.map((table) => ({
             title: table, heads: ['YEAR', 'AGE', 'G', ...TABLES[table].map(([head]) => head), ''], rows: lines.map((line) => cells(line, table)),
-            total: cells({ name: 'CAREER', age: '', games, stats: total, won: '' }, table),
+            total: cells({ name: 'CAREER', age: '', games, stats: total, won: [] }, table),
           })),
         };
       } catch (e) { return null; }
@@ -7006,7 +7050,8 @@
   // BETTER AWARDS. The game only gives awards to a team that won its division, and never in a career's first year. With this
   // on, OPOY, DPOY and ROTY only take the numbers, and an MVP without a division title takes ridiculous ones. It also adds
   // PRO BOWL and ALL PRO. The game gives its own awards first, and this only fills in what is missing.
-  const PRO_BOWL = 75, ALL_PRO = 90;                               // where the game starts to call a season great, and incredible
+  // PRO BOWL is the easiest, then the second ALL PRO team, then the first. 75 is where the game starts to call a season great, 90 incredible.
+  const PRO_BOWL = 70, ALL_PRO_SECOND = 80, ALL_PRO = 90;
   const MVP_NEEDS = 90, OPOY_NEEDS = 90, ROOKIE_NEEDS = 85, DPOY_NEEDS = 85, FULL_SEASON = 12;       // the game's own: more than 12 games
   const MVP_ALONE = { 1: 180, 2: 170, 3: 130, 4: 120 };            // by position. About 5000 yards and 40 touchdowns for a QB, 2000 and 20 for a back or receiver, 1500 and 15 for a tight end
   const FULL_YARDS = { 1: 3300, 2: 1750, 3: 1350, 4: 2100 };       // the game's own: worth 100 points
@@ -7057,9 +7102,9 @@
       hand('mvp', others, (man) => (titled ? MVP_NEEDS : MVP_ALONE[man.job]));
       hand('opoy', others.filter((man) => man.job !== 1 && man !== winner.mvp), () => OPOY_NEEDS);
       hand('dpoy', full.filter((man) => man.job >= 6 && man.job <= 9), () => DPOY_NEEDS);
-      // An ALL PRO is always in the PRO BOWL too.
-      for (const [key, title, needs] of [['pro_bowl', 'PRO BOWL', PRO_BOWL], ['all_pro', 'ALL PRO', ALL_PRO]]) {
-        const named = full.filter((man) => man.rating >= needs).sort((a, b) => b.rating - a.rating);
+      // An ALL PRO is always in the PRO BOWL too, but only on one of the two teams.
+      for (const [key, title, needs, under] of [['pro_bowl', 'PRO BOWL', PRO_BOWL, Infinity], ['all_pro', 'ALL PRO FIRST TEAM', ALL_PRO, Infinity], ['all_pro2', 'ALL PRO SECOND TEAM', ALL_PRO_SECOND, ALL_PRO]]) {
+        const named = full.filter((man) => man.rating >= needs && man.rating < under).sort((a, b) => b.rating - a.rating);
         for (const man of named) add(man, key);
         if (named.length) call('addNews', `${title}: ${named.map((man) => call('shortName', man.map, true)).join(', ')}`);
       }

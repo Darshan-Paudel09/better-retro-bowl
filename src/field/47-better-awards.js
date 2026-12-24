@@ -1,7 +1,8 @@
   // BETTER AWARDS. The game only gives awards to a team that won its division, and never in a career's first year. With this
   // on, OPOY, DPOY and ROTY only take the numbers, and an MVP without a division title takes ridiculous ones. It also adds
   // PRO BOWL and ALL PRO. The game gives its own awards first, and this only fills in what is missing.
-  const PRO_BOWL = 75, ALL_PRO = 90;                               // where the game starts to call a season great, and incredible
+  // PRO BOWL is the easiest, then the second ALL PRO team, then the first. 75 is where the game starts to call a season great, 90 incredible.
+  const PRO_BOWL = 70, ALL_PRO_SECOND = 80, ALL_PRO = 90;
   const MVP_NEEDS = 90, OPOY_NEEDS = 90, ROOKIE_NEEDS = 85, DPOY_NEEDS = 85, FULL_SEASON = 12;       // the game's own: more than 12 games
   const MVP_ALONE = { 1: 180, 2: 170, 3: 130, 4: 120 };            // by position. About 5000 yards and 40 touchdowns for a QB, 2000 and 20 for a back or receiver, 1500 and 15 for a tight end
   const FULL_YARDS = { 1: 3300, 2: 1750, 3: 1350, 4: 2100 };       // the game's own: worth 100 points
@@ -52,9 +53,9 @@
       hand('mvp', others, (man) => (titled ? MVP_NEEDS : MVP_ALONE[man.job]));
       hand('opoy', others.filter((man) => man.job !== 1 && man !== winner.mvp), () => OPOY_NEEDS);
       hand('dpoy', full.filter((man) => man.job >= 6 && man.job <= 9), () => DPOY_NEEDS);
-      // An ALL PRO is always in the PRO BOWL too.
-      for (const [key, title, needs] of [['pro_bowl', 'PRO BOWL', PRO_BOWL], ['all_pro', 'ALL PRO', ALL_PRO]]) {
-        const named = full.filter((man) => man.rating >= needs).sort((a, b) => b.rating - a.rating);
+      // An ALL PRO is always in the PRO BOWL too, but only on one of the two teams.
+      for (const [key, title, needs, under] of [['pro_bowl', 'PRO BOWL', PRO_BOWL, Infinity], ['all_pro', 'ALL PRO FIRST TEAM', ALL_PRO, Infinity], ['all_pro2', 'ALL PRO SECOND TEAM', ALL_PRO_SECOND, ALL_PRO]]) {
+        const named = full.filter((man) => man.rating >= needs && man.rating < under).sort((a, b) => b.rating - a.rating);
         for (const man of named) add(man, key);
         if (named.length) call('addNews', `${title}: ${named.map((man) => call('shortName', man.map, true)).join(', ')}`);
       }
