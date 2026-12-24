@@ -47,7 +47,7 @@
 
   // The game's font and star art, read at run time from the game this page already loaded.
   // Nothing of the game's is shipped with the mod. Until it arrives, the mod's own font is used.
-  const art = { fonts: {}, stars: null };
+  const art = { fonts: {}, stars: null, credit: null };
   async function loadArt(redraw) {
     try {
       const script = document.querySelector('script[src*="RetroBowl.js"]');
@@ -79,9 +79,10 @@
         c.remove();
         art.fonts[name] = font;
       }
-      const at = src.indexOf('"spr_star"');
-      const frame = entries[+src.slice(at, at + 600).match(/\[\s*(\d+)/)[1]];
-      art.stars = { img: await image(frame.page), frame };
+      for (const [name, sprite] of [['stars', '"spr_star"'], ['credit', '"spr_credit"']]) {
+        const at = src.indexOf(sprite), frame = entries[+src.slice(at, at + 600).match(/\[\s*(\d+)/)[1]];
+        art[name] = { img: await image(frame.page), frame };
+      }
       redraw();
     } catch (e) { console.warn('[brb] could not read the game art, using the plain font', e); }
   }
@@ -118,6 +119,18 @@
         pen + c.offset * size, y - font.top * size, c.w * size, c.h * size);
       pen += c.shift * size;
     }
+  }
+  // Text with the game's coaching credit in it, wherever there is a $. Without the game's art it says CC.
+  function creditText(g, str, x, y, align = 0, color = WHITE) {
+    const parts = str.split('$'), coin = art.credit, wide = coin ? coin.frame.size[0] * 2 + 6 : measure('CC', 1);
+    let pen = Math.round(x - (parts.reduce((sum, part) => sum + measure(part, 1), 0) + wide * (parts.length - 1)) * align);
+    parts.forEach((part, i) => {
+      text(g, part, pen, y, 0, 1, color);
+      pen += measure(part, 1);
+      if (i === parts.length - 1) return;
+      if (coin) { const { x: sx, y: sy, size: [w, h] } = coin.frame; g.imageSmoothingEnabled = false; g.drawImage(coin.img, sx, sy, w, h, pen + 2, y - 2, w * 2, h * 2); } else text(g, 'CC', pen, y, 0, 1, color);
+      pen += wide;
+    });
   }
   // The game's button, to the pixel (one of its pixels is 2 here): a white outline with stepped corners, and the same
   // shape in dark gray behind it, a little down and to the left. Its usual size is 148 by 68.

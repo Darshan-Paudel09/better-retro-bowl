@@ -2,6 +2,7 @@
   // What each badge does is in src/field/32-badges.js.
   const badgeOpen = surface(148, 68, 'cursor:pointer;');
   const badgePage = surface(960, 540, 'cursor:pointer;');
+  const PAY_COLOR = '#1f8f3a';
   const PICKS = [0, 1, 2].map((i) => [40 + i * 300, 112, 280, 330]);
   const pickOf = ([x, y, w]) => [x + (w - 180) / 2, y + 264, 180, 54];
   let badgesOpen = false, sureOf = null;           // sureOf: the badge that costs credits if it is pressed once more
@@ -40,7 +41,8 @@
     g.fillStyle = BLUE;
     g.fillRect(0, 0, 960, 540);
     text(g, p.name, 480, 19, 0.5, 2);
-    text(g, !p.slots ? 'BADGES OPEN AT 5 STARS.' : `PICK ${p.slots}.${p.cost ? ` A CHANGE COSTS ${p.cost} CREDITS. YOU HAVE ${p.credits}.` : ''}`, 480, 88, 0.5);
+    text(g, !p.slots ? 'BADGES OPEN AT 5 STARS.' : `PICK ${p.slots}.`, 480, 88, 0.5);
+    if (p.slots && p.cost) creditText(g, `${p.credits}$`, 40, 28);
     p.list.forEach(([id, name, about], i) => {
       const [x, y, w, h] = PICKS[i], has = p.picked.includes(id);
       box(g, x, y, w, h, has ? RED : NAVY);
@@ -48,10 +50,13 @@
       text(g, name, x + w / 2, y + 84, 0.5);
       const lines = wrap(about, w - 30), step = Math.min(24, 148 / lines.length);          // all of it above the button
       lines.forEach((line, n) => text(g, line, x + w / 2, Math.round(y + 112 + n * step), 0.5));
-      if (p.slots) button(g, pickOf(PICKS[i]), sureOf === id ? YELLOW : has ? NAVY : BLUE, sureOf === id ? `PAY ${p.cost}?` : has ? 'ON' : p.picked.length >= p.slots ? 'SWAP' : 'PICK');
+      if (!p.slots) return;
+      const spot = pickOf(PICKS[i]), price = p.cost ? ` ${p.cost}$` : '', poor = p.credits < p.cost;
+      button(g, spot, sureOf === id ? (poor ? '#5b6480' : PAY_COLOR) : has ? NAVY : BLUE);
+      creditText(g, sureOf === id ? (poor ? price.trim() : `PAY${price}`) : has ? 'ON' : p.picked.length >= p.slots ? `SWAP${price}` : 'PICK', spot[0] + 92, spot[1] + 18, 0.5);
     });
     const nameOf = (id) => p.list.find(([one]) => one === id)[1];
-    if (sureOf) text(g, p.credits < p.cost ? `YOU NEED ${p.cost} COACHING CREDITS.` : `${nameOf(p.picked.includes(sureOf) ? sureOf : p.picked[0])} COMES OFF. PRESS AGAIN TO PAY.`, 480, 454, 0.5, 1, '#ffe14d');
+    if (sureOf && p.credits >= p.cost) text(g, `${nameOf(p.picked.includes(sureOf) ? sureOf : p.picked[0])} COMES OFF. PRESS AGAIN TO PAY.`, 480, 454, 0.5, 1, '#ffe14d');
     else if (p.slots === 1) text(g, 'A SECOND BADGE OPENS AT 6 STARS.', 480, 454, 0.5);
     button(g, BACK, RED, '<');
   }
@@ -62,6 +67,7 @@
     if (!p || hit(BACK)) { badgesOpen = false; return; }
     const at = PICKS.findIndex((card) => hit(pickOf(card)));
     const id = at >= 0 && p.slots ? p.list[at][0] : null, again = id !== null && sureOf === id;
+    if (again && p.credits < p.cost) return;
     sureOf = id && !again && costOf(p, id) ? id : null;
     if (id && !sureOf) window.__brb.badges.pick(id);
     drawBadges();
