@@ -3,12 +3,12 @@
   // own storage and can be changed at any time (src/menu/74-badges.js).
   // Every badge is good at one thing, so there is no single right pick.
   const BADGES = {                      // by position: id, name, what it says
-    1: [['run', 'ON THE RUN', 'FULL POWER THROWS ON THE MOVE, AND HE RUNS 15% FASTER'], ['dime', 'DIME', 'SEE WHERE THE BALL LANDS. WEATHER DOES NOT MOVE HIS PASSES'], ['escape', 'ESCAPE ARTIST', 'SHAKES OFF ABOUT 1 IN 3 SACKS']],
-    2: [['truck', 'TRUCK', 'BREAKS ONE EXTRA TACKLE, WHEN HE WOULD HAVE GONE DOWN. IT SLOWS HIM FOR A MOMENT'], ['burst', 'BURST', '25% FASTER CARRYING A HANDOFF, UNTIL 10 YARDS PAST THE LINE'], ['grip', 'BALL SECURITY', 'NEVER FUMBLES OR DROPS A PASS, EVEN IN RAIN OR SNOW']],
-    3: [['deep', 'DEEP THREAT', '15% FASTER PAST 10 YARDS, EVEN WITH THE BALL. WITH 7+ SPEED, BEATS LINEBACKERS PAST 15'], ['wreck', 'WRECKING BALL', 'ONCE A PLAY, FLATTENS A DEFENDER IN THE FIRST 10 YARDS OF HIS ROUTE'], ['truck', 'TRUCK', 'BREAKS TWO EXTRA TACKLES, WHEN HE WOULD HAVE GONE DOWN. EACH SLOWS HIM FOR A MOMENT']],
-    4: [['onehand', 'ONE HAND', 'CATCHES FROM 50% FARTHER AWAY, EVEN OVER HIS HEAD, AND THOSE ARE HARDER TO BREAK UP'], ['deep', 'DEEP THREAT', '10% FASTER PAST 10 YARDS, AND SETTLES UNDER DEEP BALLS. WITH 7+ SPEED, BEATS CORNERS PAST 15'], ['moss', 'MOSS', 'WINS MORE 50/50 BALLS AND BREAKS UP PICKS. NEEDS A GOOD THROW: NO HELP ON LOW BALLS OR DIVES']],
-    5: [['wall', 'BRICK WALL', 'HOLDS HIS PASS BLOCKS MUCH LONGER'], ['grader', 'ROAD GRADER', '50% STRONGER AND 20% FASTER, SO HE BLOCKS BETTER ON RUNS'], ['pancake', 'PANCAKE', 'FLATTENS HIS MAN ON 1 IN 4 RUNS']],
-    10: [['bigleg', 'BIG LEG', 'HIS LONGEST KICK IS ABOUT 10 YARDS LONGER'], ['onside', 'ONSIDE KING', 'ONSIDE KICKS WORK ABOUT HALF THE TIME'], ['ice', 'ICE', 'WIND DOES NOT MOVE HIS KICKS']],
+    1: [['run', 'ON THE RUN', 'THROWS AT FULL POWER WHILE MOVING. RUNS 15% FASTER TOO'], ['dime', 'DIME', 'SHOWS YOU WHERE THE BALL WILL LAND. BAD WEATHER NEVER MOVES HIS PASSES'], ['escape', 'ESCAPE ARTIST', 'BREAKS FREE FROM ABOUT 1 IN 3 SACKS']],
+    2: [['truck', 'TRUCK', 'RUNS OVER 1 EXTRA TACKLER EACH PLAY. IT SLOWS HIM DOWN FOR A SECOND'], ['burst', 'BURST', 'RUNS 25% FASTER ON HANDOFFS, UNTIL HE IS 10 YARDS PAST THE LINE'], ['grip', 'BALL SECURITY', 'NEVER FUMBLES AND NEVER DROPS A PASS, EVEN IN BAD WEATHER']],
+    3: [['deep', 'DEEP THREAT', 'THE DEEPER HE RUNS, THE FASTER HE GETS, UNTIL THE CATCH. WITH 7+ SPEED, OUTRUNS LINEBACKERS PAST 15 YARDS'], ['wreck', 'WRECKING BALL', 'KNOCKS DOWN 1 DEFENDER IN HIS WAY ON PASS PLAYS, IN HIS FIRST 10 YARDS'], ['truck', 'TRUCK', 'RUNS OVER 2 EXTRA TACKLERS EACH PLAY. EACH ONE SLOWS HIM DOWN FOR A SECOND']],
+    4: [['onehand', 'ONE HAND', 'CATCHES BALLS THAT ARE JUST OUT OF REACH, AND THOSE ARE HARDER TO BREAK UP'], ['deep', 'DEEP THREAT', 'THE DEEPER HE RUNS, THE FASTER HE GETS, UNTIL THE CATCH. WITH 7+ SPEED, OUTRUNS CORNERS PAST 15 YARDS'], ['moss', 'MOSS', 'WINS MORE JUMP BALLS AND STOPS SOME INTERCEPTIONS. NO HELP ON LOW THROWS OR DIVES']],
+    5: [['wall', 'BRICK WALL', 'KEEPS PASS RUSHERS OFF YOUR QB MUCH LONGER'], ['grader', 'ROAD GRADER', 'BLOCKS BETTER ON RUNS: 50% STRONGER AND 20% FASTER'], ['pancake', 'PANCAKE', 'KNOCKS HIS MAN TO THE GROUND ON 1 IN 4 RUNS']],
+    10: [['bigleg', 'BIG LEG', 'KICKS ABOUT 10 YARDS FARTHER'], ['onside', 'ONSIDE KING', 'YOU GET THE BALL BACK ON ABOUT HALF OF YOUR ONSIDE KICKS'], ['ice', 'ICE', 'WIND NEVER MOVES HIS KICKS']],
   };
   const ESCAPES = 0.33, PANCAKES = 0.25, ONSIDE = 30;   // onside: points added to the chance out of 100
   const WRECKS = 1, WRECK_FROM = 20, WRECK_TO = 200, WRECK_REACH = 28;   // hits a play, from and to how many px past the line, and how close is a hit
@@ -16,13 +16,12 @@
   const SHED_TIME = 700, TRUCK_TIME = 120;   // ms nobody else can bring him down
   const TRUCK_SLOWS = 0.2, TRUCK_BACK = 0.65 / 60, TRUCKS_TE = 2, TRUCK_TIRES = 8;   // what running a man over costs him: speed, which comes back bit by bit in about a second (a tight end gets two of them), and points of stamina
   const SECOND_WIND = 0.01, SECOND_WIND_LEG = 0.005;   // per point above 10 and quarter played. 12 stamina in the 4th: 6% faster, a kicker's leg 3%
-  const DEEP_FROM = 200;      // px past the line where DEEP THREAT starts
-  const DEEP_SPEED = 1.1, DEEP_SPEED_TE = 1.15;               // next to his own
+  const DEEP_YARD = 0.01, DEEP_YARD_TE = 0.015, DEEP_MOST = 0.15;     // DEEP THREAT: faster by this for each yard past the line, and at most
   const DEEP_EDGE = 1.05, DEEP_EDGE_LEGEND = 1.08, DEEP_EDGE_FROM = 300;   // 15 yards deep: at least this much of their fastest man's speed
+  const DEEP_FROM = 200;                // px past the line. Before that a pass to him is a short one: no sign, and he doesn't settle under it
   const DEEP_SLOWER = 0.015;            // less of it for each point of speed below 10, like the game's own ratings
   const DEEP_SETTLE = 25, DEEP_BRAKE = 0.7;       // px before the spot a deep ball comes down where he slows, and how fast
   const DEEP_AFTER = 1;                // his top speed once the ball is up, next to when it was thrown: any faster and he outruns every pass
-  const DEEP_KEEPS = 0.5;              // how much of it a receiver keeps with the ball. A tight end keeps it all
   const ONE_HAND_REACH = 1.5;
   const FIVE_STARS = 10;                 // in half stars
   const NOBODY = -4;
@@ -255,8 +254,8 @@
         if (save) helped(p, save);
         if (stretch) helped(p, 'onehand');
         if (p.brbPlay.deep) {
-          helped(p, 'deep');
-          p[N.my_accel] = p.brbPlay.te ? p.brbPlay.deep : p.brbPlay.normal + (p.brbPlay.deep - p.brbPlay.normal) * DEEP_KEEPS;
+          if (p.brbPlay.far) helped(p, 'deep');
+          p[N.my_accel] = p.brbPlay.normal;                  // only until he has the ball
         }
         p.brbPlay.caught = true;
         if (stretch && mod.oneHand) mod.oneHand(p);
@@ -280,19 +279,21 @@
             helped(p, 'wreck');
           }
         }
-        if (has(p, 'deep') && depth < -DEEP_FROM && !play.caught && (play.deep || hooks.ball()[N.state] !== 3)) {      // not while a pass is on its way: he would run past it
-          if (!play.deep) {
-            play.normal = p[N.my_accel];
-            play.deep = play.normal * (play.te ? DEEP_SPEED_TE : DEEP_SPEED);
-          }
-          if (!play.edge && depth < -DEEP_EDGE_FROM) {
-            play.edge = true;
-            play.deep = Math.max(play.deep, fastestOf(...(play.te ? [7] : [8, 9])) * ((onLegend ? DEEP_EDGE_LEGEND : DEEP_EDGE) - DEEP_SLOWER * Math.max(0, 10 - (Number(field(p[N.pmap], 'speed')) || 0))));
+        if (has(p, 'deep') && depth < 0 && !play.caught && (play.deep || hooks.ball()[N.state] !== 3)) {
+          if (!play.deep) play.deep = play.normal = p[N.my_accel];
+          if (hooks.ball()[N.state] !== 3) {                          // no faster while a pass is on its way: he would run past it
+            const more = Math.min(DEEP_MOST, -depth / 20 * (play.te ? DEEP_YARD_TE : DEEP_YARD));
+            if (depth < -DEEP_FROM) play.far = true;
+            play.deep = Math.max(play.deep, play.normal * (1 + more));
+            if (!play.edge && depth < -DEEP_EDGE_FROM) {
+              play.edge = true;
+              play.deep = Math.max(play.deep, fastestOf(...(play.te ? [7] : [8, 9])) * ((onLegend ? DEEP_EDGE_LEGEND : DEEP_EDGE) - DEEP_SLOWER * Math.max(0, 10 - (Number(field(p[N.pmap], 'speed')) || 0))));
+            }
           }
           p[N.my_accel] = play.deep / clamp(p[N.jforce], 1, 1.3);             // some routes already push him harder
         }
         // A deep ball: no faster than when it was thrown, and he settles under it instead of running past.
-        if (play.deep && !play.caught && hooks.arc && hooks.ball()[N.state] === 3) {
+        if (play.far && !play.caught && hooks.arc && hooks.ball()[N.state] === 3) {
           if (!play.thrownAt) play.thrownAt = Math.max(1, Math.abs(p[N.hspeed]));
           p[N.hspeed] = clamp(p[N.hspeed], -play.thrownAt * DEEP_AFTER, play.thrownAt * DEEP_AFTER);
           const arc = inst(hooks.arc), past = depthOf({ x: arc[N.bounce_x] }) - depth;
