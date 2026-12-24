@@ -722,6 +722,15 @@
       window[hooks.drawSize](480, 270);
     });
     else console.warn('[brb] menu size not found: menus can be off center after a match');
+    // The first page after a match lays out its messages before the call above comes, for the match's width: their CONTINUE
+    // was too far over, or off the page. So when a page asks how wide it is, fit it first.
+    const wide = hooks.goButton && hooks.goButton.width, askWide = wide && window[wide];
+    if (askWide && window.__brb && window.__brb.refit) window[wide] = function () {
+      const now = askWide.apply(this, arguments), page = now !== 480 && window.__brb.roomName ? window.__brb.roomName() : '';
+      if (!page || page === 'rm_match') return now;
+      window.__brb.refit();
+      return askWide.apply(this, arguments);
+    };
     installPractice(N, inst, controllerId);
     installReplay(N, inst, controllerId);
     const roster = installOneOfEach(N);
