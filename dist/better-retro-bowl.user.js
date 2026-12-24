@@ -5891,12 +5891,19 @@
   }
   function playerRemover(N, practice) {
     let all, playerId, destroy, shadow;
+    const noteId = listed('obj_notification');
     const boxId = listed('obj_messagebox');       // the game's own message box, for hiding buttons under it
     for (const k of Object.keys(window)) {
       const s = source(read(window, k));
       if (!s.includes('"s_destroy_match_objects"')) continue;
       [, all, playerId] = /= (\w+)\(\s*(\d+)\s*\)/.exec(s) || [];
-      if (all && window.__brb) window.__brb.boxOpen = () => { try { return Object.keys(window[all](boxId) || {}).length > 0; } catch (e) { return false; } };
+      if (all && window.__brb) window.__brb.boxOpen = () => {
+        try {
+          const up = (id) => Object.keys(window[all](id) || {}).length;
+          // NEW RECORD and the like count as message boxes too. In a match they only sit in a corner, so they hide nothing.
+          return up(boxId) > (noteId >= 0 && window.__brb.roomName && window.__brb.roomName() === 'rm_match' ? up(noteId) : 0);
+        } catch (e) { return false; }
+      };
       [, destroy] = /(\w+)\(\s*\w+,\s*\d+\s*\)/.exec(s) || [];
       [, shadow] = new RegExp(`(\\w+)\\(\\s*\\w+\\.${N.my_shadow}\\s*\\)`).exec(s) || [];
       break;
