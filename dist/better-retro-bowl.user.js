@@ -2125,8 +2125,8 @@
     aiming = name === 'rm_match';
     drawFavorite();
     const canKeep = inMatch && !paused && !boxed && favoriteUp();
-    place(favorite, canvas, 398, 228, 74, 34, canKeep);
-    place(unsave, canvas, 318, 228, 74, 34, canKeep && (canUnsave() || !!saving()));
+    place(favorite, canvas, 8, 42, 74, 34, canKeep);          // top left, under the replay mark and the weather: the level's name is at the bottom right
+    place(unsave, canvas, 88, 42, 74, 34, canKeep && (canUnsave() || !!saving()));
     drawCalls(canvas, inMatch && !boxed);
     drawSky(canvas, inMatch && !paused && !boxed);
     if (!inMatch) clearPops();
