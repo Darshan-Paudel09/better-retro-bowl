@@ -33,6 +33,7 @@
       }
       return false;
     }
+    const swat = (p) => { const mod = window.__brb; if (mod.swat) mod.swat(p); else leap(p); };
     const leap = (p) => { if (CAN_MOVE.includes(p[N.anim])) window[hooks.setAnim](p, p, LEAP); };
 
     const original = window[catching];
@@ -82,7 +83,7 @@
         ball[N.velocity] = 1.5 + Math.random();
         ball[N.zvel] = -SWAT;
       }
-      leap(foe);
+      swat(foe);
       badges.say('BROKEN UP', 'them', foe);
     }
     const check = window[tipped];
@@ -133,7 +134,10 @@
       }
       const lost = check.apply(this, arguments);
       // The game's own breakups look like a drop. Show who did it: a defender who can't hold on to it, or the man on the receiver.
-      if (lost) safe(() => { const foe = !legend.active() || hooks.match()[N.kicking] ? null : self[N.offense] === false ? self : hooks.mine(self) ? markOn(self) : null; if (foe) knockAway(self, foe); });
+      if (lost) safe(() => {
+        const foe = hooks.match()[N.kicking] ? null : self[N.offense] === false ? self : hooks.mine(self) ? markOn(self) : null;
+        if (foe && legend.active()) knockAway(self, foe); else if (foe) swat(foe);
+      });
       return lost;
     };
   }

@@ -43,12 +43,13 @@
       return out;
     };
     // This season's row. had: the awards he came into it with, so a new one can be put next to the season he won it in.
+    // A man who sat out the whole season has one with 0 games: MOST IMPROVED tells him from a new player by it.
     // levels: how many of its games he played at each difficulty. level: that of the game that just ended.
     const writeDown = (rows, map, year, level) => {
       const kept = rows.filter((row) => row.year < year), now = rows.find((row) => row.year === year);        // later ones are from a save that was put back
       const games = number(map, 'season_games'), levels = DIFFICULTIES.map((_, i) => (now && now.levels && now.levels[i]) || 0);
       if (level in levels && games > (now ? now.games : 0)) levels[level]++;
-      if (games > 0) kept.push({ year, age: number(map, 'age'), games, levels, had: now ? now.had : awardsOf(map), stats: statsOf(map, 'season_') });
+      kept.push({ year, age: number(map, 'age'), games, levels, had: now ? now.had : awardsOf(map), stats: statsOf(map, 'season_') });
       return kept;
     };
     const record = (roster) => {
@@ -94,7 +95,7 @@
         const game = hooks.game(), map = game ? game[N.player_profile] : -1, career = mod.careerNow();
         if (!(map >= 0) || !career) return null;
         const id = idOf(map), mine = hooks.team().includes(map);
-        const rows = mine && !mod.practice.active ? writeDown((mod.seasons(career)[id] || []), map, Number(game[N.year])) : mod.seasons(career)[id] || [];
+        const rows = (mine && !mod.practice.active ? writeDown((mod.seasons(career)[id] || []), map, Number(game[N.year])) : mod.seasons(career)[id] || []).filter((row) => row.games);
         const named = (values) => Object.fromEntries(STAT_KEYS.map((key, i) => [key, values[i] || 0]));
         const total = named(statsOf(map, 'career_')), games = number(map, 'career_games'), awards = awardsOf(map);
         const won = (from, to) => AWARDS.map(([key, name], i) => ({ key, name, n: to[i] - (from[i] || 0) })).filter(({ n }) => n > 0);        // the page draws them as pictures

@@ -396,6 +396,7 @@
         d[N.tackling] = self[N.tackling] = NO_ROUTE;                            // nobody
         window[setAnim](d, self, ANIM_DOWN);
         if (self[N.anim] === ANIM_ENGAGED) window[setAnim](self, self, 2);
+        if (window.__brb.runOver) window.__brb.runOver(self, d);
         stats.leadHits = (stats.leadHits || 0) + 1;
       };
       if (self[N.anim] === ANIM_ENGAGED && self[N.tackling] > 0) {
@@ -941,7 +942,7 @@
     installSeasonStats(N, hooks, team, legend);
     installBetterAwards(N, hooks, team);
     installSeasonRushing(N, hooks, team);              // around the awards, so both count the same
-    installOneHand(N, hooks);
+    installPoses(N, hooks);
     installCatching(N, inst, hooks, legend, badges, weather);
     installSnap();
     after(rushKey, (self) => { spot(self); hooks.safe(() => handsOff(self)); rush(self); hooks.safe(() => legend.cover(self)); });
@@ -1527,6 +1528,7 @@
       }
       return false;
     }
+    const swat = (p) => { const mod = window.__brb; if (mod.swat) mod.swat(p); else leap(p); };
     const leap = (p) => { if (CAN_MOVE.includes(p[N.anim])) window[hooks.setAnim](p, p, LEAP); };
 
     const original = window[catching];
@@ -1576,7 +1578,7 @@
         ball[N.velocity] = 1.5 + Math.random();
         ball[N.zvel] = -SWAT;
       }
-      leap(foe);
+      swat(foe);
       badges.say('BROKEN UP', 'them', foe);
     }
     const check = window[tipped];
@@ -1627,7 +1629,10 @@
       }
       const lost = check.apply(this, arguments);
       // The game's own breakups look like a drop. Show who did it: a defender who can't hold on to it, or the man on the receiver.
-      if (lost) safe(() => { const foe = !legend.active() || hooks.match()[N.kicking] ? null : self[N.offense] === false ? self : hooks.mine(self) ? markOn(self) : null; if (foe) knockAway(self, foe); });
+      if (lost) safe(() => {
+        const foe = hooks.match()[N.kicking] ? null : self[N.offense] === false ? self : hooks.mine(self) ? markOn(self) : null;
+        if (foe && legend.active()) knockAway(self, foe); else if (foe) swat(foe);
+      });
       return lost;
     };
   }
@@ -2347,7 +2352,7 @@
   const HALF_STAR = 42, SIX_STARS = 45;      // the same for 5.5 and 6, for a player whose old limits nobody knows
   const RATINGS = ['skill', 'speed', 'strength', 'stamina'];
   const PRIME = 30;                          // the game's age limit too
-  const GAMES_PER_LEVEL = 8;                 // about how often a 5 star player with room above levels up: a half star a season
+  const GAMES_PER_LEVEL = 17, USUAL_XP = 30;       // how often a 5 star player with room above gets an upgrade (about one a season), and what the game gives for a normal game
   const STAR_RED = 0x261fd6;                 // the red of BETTER BOWL (blue, green, red)
 
   // A record the way the game saves it: hex, with a kind before every name and value. null if it is anything else.
@@ -2583,8 +2588,8 @@
     // At 5 stars the game's levels take years each. With room above, a good game is worth more.
     function grow(map, gained) {
       if (!canReach(map) || starsOf(map) < 10 || potentialOf(map) <= 10 || !RATINGS.some((key) => get(map, key) < get(map, `max_${key}`))) return;
-      const need = get(map, 'xp_level') * 100 / GAMES_PER_LEVEL;
-      window[hooks.set](map, 'xp_gain', Math.round(get(map, 'xp_gain') + need * clamp(gained / 30, 0.5, 1.5)));
+      const need = get(map, 'xp_level') * 100 / GAMES_PER_LEVEL, own = gained / (hooks.xpTimes || 1), { set = window[hooks.set] } = hooks.plain || {};
+      set(map, 'xp_gain', Math.round(get(map, 'xp_gain') - gained + need * clamp(own / USUAL_XP, 0.5, 1.5)));
     }
 
     // On his page, how far each rating is and how far it can go, over the end of its bar. Past 10 is yellow.
@@ -2636,8 +2641,8 @@
   // Every badge is good at one thing, so there is no single right pick.
   const BADGES = {                      // by position: id, name, what it says
     1: [['run', 'ON THE RUN', 'FULL POWER THROWS WHILE MOVING. RUNS 15% FASTER'], ['dime', 'DIME', 'SHOWS WHERE THE BALL LANDS. WEATHER NEVER MOVES IT'], ['escape', 'ESCAPE ARTIST', 'ESCAPES 1 IN 3 SACKS']],
-    2: [['truck', 'TRUCK', 'BREAKS 1 EXTRA TACKLE A PLAY, BUT SLOWS DOWN FOR A SECOND'], ['burst', 'BURST', '25% FASTER ON HANDOFFS FOR THE FIRST 10 YARDS'], ['grip', 'BALL SECURITY', 'NEVER FUMBLES OR DROPS A PASS']],
-    3: [['deep', 'DEEP THREAT', 'FASTER THE DEEPER HE RUNS, UNTIL THE CATCH. BEST WITH 7+ SPEED'], ['wreck', 'WRECKING BALL', 'KNOCKS DOWN 1 DEFENDER ON HIS ROUTE, IN THE FIRST 10 YARDS'], ['truck', 'TRUCK', 'BREAKS 2 EXTRA TACKLES A PLAY, BUT SLOWS DOWN FOR A SECOND']],
+    2: [['truck', 'TRUCK', 'RUNS OVER A TACKLER ON HALF OF HIS PLAYS, BUT SLOWS DOWN FOR A SECOND'], ['burst', 'BURST', '25% FASTER ON HANDOFFS FOR THE FIRST 10 YARDS'], ['grip', 'BALL SECURITY', 'NEVER FUMBLES OR DROPS A PASS']],
+    3: [['deep', 'DEEP THREAT', 'FASTER THE DEEPER HE RUNS, UNTIL THE CATCH. BEST WITH 7+ SPEED'], ['wreck', 'WRECKING BALL', 'KNOCKS DOWN 1 DEFENDER ON HIS ROUTE, IN THE FIRST 10 YARDS'], ['truck', 'TRUCK', 'RUNS OVER A TACKLER ON HALF OF HIS PLAYS, BUT SLOWS DOWN FOR A SECOND']],
     4: [['onehand', 'ONE HAND', 'CATCHES BALLS JUST OUT OF REACH'], ['deep', 'DEEP THREAT', 'FASTER THE DEEPER HE RUNS, UNTIL THE CATCH. BEST WITH 7+ SPEED'], ['moss', 'MOSS', 'WINS MORE JUMP BALLS AND STOPS SOME INTERCEPTIONS']],
     5: [['wall', 'BRICK WALL', 'HOLDS PASS RUSHERS MUCH LONGER'], ['grader', 'ROAD GRADER', 'ON RUNS: 50% STRONGER, 20% FASTER'], ['pancake', 'PANCAKE', 'FLATTENS HIS MAN ON 1 IN 4 RUNS']],
     10: [['bigleg', 'BIG LEG', 'KICKS 10 YARDS FARTHER. FIELD GOALS FROM 15 YARDS FARTHER BACK'], ['onside', 'ONSIDE KING', 'WINS ABOUT HALF OF ONSIDE KICKS'], ['ice', 'ICE', 'WIND NEVER MOVES HIS KICKS']],
@@ -2646,7 +2651,8 @@
   const WRECKS = 1, WRECK_FROM = 20, WRECK_TO = 200, WRECK_REACH = 28;   // hits a play, from and to how many px past the line, and how close is a hit
   const BURST = 1.25, BURST_FOR = 200;    // speed, and px past the line
   const SHED_TIME = 700, TRUCK_TIME = 120;   // ms nobody else can bring him down
-  const TRUCK_SLOWS = 0.2, TRUCK_BACK = 0.65 / 60, TRUCKS_TE = 2, TRUCK_TIRES = 8;   // what running a man over costs him: speed, which comes back bit by bit in about a second (a tight end gets two of them), and points of stamina
+  const TRUCK_SLOWS = 0.2, TRUCK_BACK = 0.65 / 60, TRUCK_TIRES = 8;   // what running a man over costs him: speed, which comes back bit by bit in about a second, and points of stamina
+  const TRUCKS = 0.5;                    // on how many plays he runs over the first man who would bring him down. Never a second one
   const SECOND_WIND = 0.01, SECOND_WIND_LEG = 0.005;   // per point above 10 and quarter played. 12 stamina in the 4th: 6% faster, a kicker's leg 3%
   const DEEP_YARD = 0.01, DEEP_YARD_TE = 0.015, DEEP_MOST = 0.15;     // DEEP THREAT: faster by this for each yard past the line, and at most
   const DEEP_EDGE = 1.05, DEEP_EDGE_LEGEND = 1.08, DEEP_EDGE_FROM = 300;   // 15 yards deep: at least this much of their fastest man's speed
@@ -2782,10 +2788,8 @@
       man[N.my_accel] *= by;
       if (play.burst) play.burst *= by;                             // what BURST gives back when it ends
     };
-    const canTruck = (man) => (man.brbPlay.trucked || 0) < (man.brbPlay.te ? TRUCKS_TE : 1);
+    const canTruck = ({ brbPlay: play }) => { if (play.tested) return false; play.tested = true; return Math.random() < TRUCKS; };
     const runOver = (man) => {
-      man.brbPlay.trucked = (man.brbPlay.trucked || 0) + 1;
-      man.brbPlay['said truck'] = false;                            // a sign for each
       slow(man, TRUCK_SLOWS);
       man[N.stamina] -= TRUCK_TIRES;
     };
@@ -2796,7 +2800,7 @@
       const taking = ball && ball[N.state] === BALL_HANDOFF && Number(self[N.position]) === POS_RB;
       if (!ball || (ball[N.holder] !== self.id && !taking)) return setAnim.apply(this, arguments);
       const slips = hooks.safe(() => {
-        if (performance.now() < safeUntil) return true;
+        if (performance.now() < safeUntil) return 'safe';
         const sacked = ball[N.state] <= BALL_WITH_QB, badge = sacked ? 'escape' : 'truck';
         if (!has(self, badge) || (sacked ? Math.random() >= ESCAPES : !canTruck(self))) return false;
         if (!sacked) runOver(self);                                  // only a tackle that would have brought him down: he still breaks his own
@@ -2813,7 +2817,14 @@
       self[N.tackling] = NOBODY;
       self[N.tacklecount] = 0;
       if (self[N.anim] === ANIM_ENGAGED) setAnim(self, self, 0);
-      if (other && other !== self && other[N.offense] === false) { other[N.tackling] = NOBODY; setAnim(other, self, 4); }
+      const loose = other && other !== self && other[N.offense] === false ? other : null;
+      if (loose) loose[N.tackling] = NOBODY;
+      const hit = slips === 'safe' && ball[N.state] > BALL_WITH_QB ? null : loose;       // the next man in after a TRUCK only misses
+      if (hit) setAnim(hit, self, 4);
+      hooks.safe(() => {
+        if (ball[N.state] <= BALL_WITH_QB) { if (slips !== 'safe' && mod.spin) mod.spin(self); }
+        else if (hit && mod.runOver) mod.runOver(self, hit, true);
+      });
       return undefined;
     };
 
@@ -2908,10 +2919,12 @@
             play.wrecked = (play.wrecked || 0) + 1;
             man[N.tackling] = NOBODY;
             window[hooks.setAnim](man, p, 4);
+            if (mod.runOver) mod.runOver(p, man);
             play['said wreck'] = false;                        // a sign for each of them
             helped(p, 'wreck');
           }
         }
+        if (play.far && !play.caught && hooks.ball()[N.state] <= 3 && CAN_MOVE.includes(p[N.anim]) && mod.blaze) mod.blaze(p);
         if (has(p, 'deep') && depth < 0 && !play.caught && (play.deep || hooks.ball()[N.state] !== 3)) {
           if (!play.deep) play.deep = play.normal = p[N.my_accel];
           if (hooks.ball()[N.state] !== 3) {                          // no faster while a pass is on its way: he would run past it
@@ -2943,6 +2956,7 @@
           const going = runner === p && depth > -BURST_FOR;
           if (going && !play.burst) { play.burst = p[N.my_accel]; p[N.my_accel] *= BURST; }
           else if (!going && play.burst) { p[N.my_accel] = play.burst; play.burst = 0; }
+          if (going && mod.dash) mod.dash(p);
           if (going && depth < -60) helped(p, 'burst');
         }
         if (runner && has(p, 'grader')) {
@@ -2960,6 +2974,7 @@
         man[N.tackling] = p[N.tackling] = NOBODY;
         window[hooks.setAnim](man, p, 4);
         window[hooks.setAnim](p, p, 2);
+        if (mod.runOver) mod.runOver(p, man);
       },
     };
   }
@@ -3110,44 +3125,95 @@
     };
   }
 
-  // How the badge catches look. MOSS: the game's own leap with the ball overhead, but much higher, over the defender.
-  // ONE HAND: leaning back, one arm out, ball in the hand. The game has no art for it, so it is drawn
-  // here pixel by pixel from the colours of the sprite he is wearing, which keeps his team's uniform.
-  // a ball, b sleeves and arms, c helmet, d its shade, e and f facemask and gloves, g shirt, h and i pants, j l socks, k shoes
-  const REACHING = [
-    '.aa.................',
-    'aaaa................',
-    'aaaabb..............',
-    '.aabbbb.............',
-    '.....bbbccc.........',
-    '......bbcccc........',
-    '.......ccccde.......',
-    '........ccbbe.......',
-    '........gbgg.bb.....',
-    '........gggggbbbb...',
-    '.........gggggg.bb..',
-    '..........gggggh....',
-    '...........gghhhh...',
-    '............hhhhhii.',
-    '.............hhiihhj',
-    '..............hhi.jl',
-    '...............hhjkk',
-    '................jlk.',
-    '................kk..',
-  ];
-  const HIPS = [13, 19];                  // the spot in the drawing that sits where his feet were
+  // How the big moments look: the badge catches, a pass swatted away, a tackler run over, a sack slipped, a burst, a deep run.
+  // The game has no art for these, so they are drawn here pixel by pixel from the colours of the sprite the player is
+  // wearing, which keeps his team's uniform. Only the looks: nothing here changes a play.
+  // a ball, b skin, c helmet, d its shade, e facemask and gloves, g shirt, h and i pants, j l socks, k shoes
+  // Everyone faces right, except in REACH.
+  const REACH = [
+    '.aa.................', 'aaaa................', 'aaaabb..............', '.aabbbb.............', '.....bbbccc.........',
+    '......bbcccc........', '.......ccccde.......', '........ccbbe.......', '........gbgg.bb.....', '........gggggbbbb...',
+    '.........gggggg.bb..', '..........gggggh....', '...........gghhhh...', '............hhhhhii.', '.............hhiihhj',
+    '..............hhi.jl', '...............hhjkk', '................jlk.', '................kk..'];
+  const MOSS_REACH = [                    // goes up over the defender with one hand
+    '.........aa..', '........aaaa.', '.......baaaa.', '......bbbaa..', '......bb.....',
+    '.....bbb.....', '.....bccc....', '....bcdccc...', '.bb.bbccbb...', '..bbb.ccceb..',
+    '...bbggcbee..', '....ggggg....', '....gggg.....', '....gggg.....', '....hggg.....',
+    '....hhhhh....', '...hhhhihh...', '..hhh..hhi...', '.jih....jj...', '.jl.....ll...',
+    'kl......kkk..', '.k...........'];
+  const MOSS_SNAG = [                     // the other hand gets there
+    '........aa...', '.......aaaa..', '......baaaa..', '.....bbbaab..', '.....bb..bb..',
+    '....bb...bb..', '....bbccbb...', '....bcdccc...', '....bbccbb...', '.....ccceb...',
+    '.....ggcbee..', '....ggggg....', '....gggg.....', '....gggg.....', '....hggg.....',
+    '....hhhhh....', '...hhhhihh...', '..hhh..hhi...', '.jih....jj...', '.jl.....ll...',
+    'kl......kkk..', '.k...........'];
+  const MOSS_TUCK = [                     // pulls it in on the way down
+    '.....ccc.....', '....cdccc....', '....ccbb.....', '....cceb.....', '...ggcbee....',
+    '..ggggaaa....', '..gbbgaaaa...', '..gbbbbaabb..', '...gbbbbbb...', '...gggg......',
+    '...hhhhhh....', '..hhhihhhh...', '..hih..hih...', '..jj...jj....', '.kll...ll....',
+    '.kk....kkk...'];
+  const MOSS_LAND = [                     // and lands low
+    '......ccc....', '.....cdccc...', '.....ccbb....', '.....cceb....', '...gggcbee...',
+    '..ggggaaa....', '..gbbgaaaa...', '..gbbbbaabb..', '..hggbbbb....', '.hhhhhhh.....',
+    '.hhihhhhh....', '.jjh...hih...', '.ll....jj....', '.kkk...kkk...'];
+  const SWAT_UP = [                       // the arm goes up
+    '...........bb...', '...........bbb..', '..........bbb...', '.....ccc..bb....', '....cdccc.bb....', '....ccbb.bbb....',
+    '....cceb.bb.....', '...ggcbeeb......', '..ggggggg.......', '.bbgggggg.......', 'bb.ggggg........', 'b..ggggg........',
+    '...hhgg.........', '..hhhhhh........', '.hhih.hhh.......', 'jih....ihj......', 'jl......jl......', 'kk......kkk.....'];
+  const SWAT_DOWN = [                     // and slaps it into the ground
+    '......ccc.......', '.....cdccc......', '.....ccbb.......', '.....cceb.......', '...gggcbee......', '..ggggggbb......',
+    '.bbgggg.bbbb....', 'bb.gggg...bbb...', 'b..gggg....bbb..', '...gggg.....bb..', '...hhgg.....bb..', '..hhhhhh........',
+    '.hhih.ihh.......', 'jih....ihj......', 'jl......jl......', 'kk......kkk.....'];
+  const LOWERED = [                       // shoulder down, head behind it, the ball tucked away
+    '..........ccc...', '......gggcccdc..', '....gggggcccccc.', '...gggggggccbbe.', '...ggg?gggbbbee.', '..gggbbbbgggg...',
+    '..hggbbbbbgg....', '..hhgaabbb......', '.hhhhaaab.......', '.hih.aa.........', 'hih.hhhh........', 'jj....hihj......',
+    'll.....ijl......', 'kk......kkk.....'];
+  const STUMBLE = [                       // two steps to get his feet back under him
+    ['.........ccc....', '........cdccc...', '........ccbb....', '.bb.....cceb....', '.bbb..gggcbee...', '...bbggggg......',
+      '.....gggggbb....', '.....gggg.bbaa..', '.....gggg.baaaa.', '....hhgg...aa...', '....hhhhh.......', '...hhh.hih......',
+      '..hih...ihj.....', '.jj......jl.....', '.ll......kkk....', '.kkk............'],
+    ['................', '..........ccc...', '.........cdccc..', '.........ccbb...', '.........cceb...', '..bb..ggggcbee..',
+      '..bbbggggg......', '.....gggggbb....', '.....gggg.bbaa..', '....ggggg.baaaa.', '....hhhg...aa...', '....hhhhh.......',
+      '....ihhih.......', '.klljj.ihj......', '.kk.....ll......', '........kkk.....']];
+  const BLOWN = [                         // off his feet and on his back
+    '.............kk.', '............jlk.', '...........jj.kk', '..........ih.jlk', '.ccc.....hhiij..', 'cdccc..gghhhh...',
+    'ccbb.gggggh.....', 'cceb?gggg.......', 'gcbeegggb.......', '...bbbb.bb......', '..bb.....bb.....', '..b.......b.....'];
   const INKS = {
     a: [76, 28, 16], b: [0, 0, 252], c: [252, 0, 0], d: [128, 0, 0], e: [156, 156, 156], g: [128, 128, 252],
     h: [252, 0, 252], i: [0, 0, 128], j: [0, 128, 0], k: [252, 252, 0], l: [0, 252, 0],
   };
-  const REACH_TIME = 650, HOP = 9;        // ms it lasts, and px he rises
-  const MOSS_TIME = 750, MOSS_HOP = 26;
-  function installOneHand(N, hooks) {
+  const arc = (high) => (t) => Math.sin(t * Math.PI) * high;
+  // time: ms. art: what is drawn at t, 0 to 1. up: how many px he is off the ground. middle: the column that sits on his spot.
+  const POSES = {
+    reach: { time: 650, art: () => REACH, up: arc(9), middle: 13 },
+    moss: { time: 850, art: (t) => (t < 0.38 ? MOSS_REACH : t < 0.56 ? MOSS_SNAG : t < 0.86 ? MOSS_TUCK : MOSS_LAND), up: (t) => (t < 0.86 ? Math.sin(t / 0.86 * Math.PI) ** 0.7 * 28 : 0), middle: 6 },
+    swat: { time: 520, art: (t) => (t < 0.38 ? SWAT_UP : SWAT_DOWN), up: (t) => (t < 0.7 ? Math.sin(t / 0.7 * Math.PI) * 13 : 0), middle: 6 },
+    truck: { time: 760, art: (t) => (t < 0.36 ? LOWERED : STUMBLE[Math.floor((t - 0.36) / 0.16) % 2]), up: () => 0, middle: 7 },
+    hit: { time: 280, art: () => LOWERED, up: () => 0, middle: 7 },
+    blown: { time: 420, art: () => BLOWN, up: arc(15), middle: 8 },
+    spin: { time: 420 },
+    dash: { time: 90 },
+    blaze: { time: 90 },
+  };
+  const KNOCKED = 22;                     // px a man who is run over lands farther back
+  const TURNS = 2;                        // of a spin
+  // What a badge leaves behind him while it makes him faster: a bolt for BURST, fire for DEEP THREAT. r o y w: red to white.
+  const TRAILS = {
+    dash: [['.....yyyy.', '....yywy..', '...yywy...', '..yywyyyy.', '..yyyywy..', '....ywy...', '...yyy....', '..yyy.....', '.yy.......', 'y.........'],
+      ['......yyyy', '.....yywy.', '....yywy..', '...yywyyyy', '...yyyywy.', '.....ywy..', '....yyy...', '...yyy....', '..yy......', '.y........']],
+    blaze: [['........r...', '...r...rr...', '......rror..', '.r..rrroor..', '..rrroooorr.', 'r.rrooyyyorr', '.rrooyywyyor', '..rrooyywyyo', '.r.rrooyyyoo', '....rrroooor'],
+      ['.....r......', '..r..rr..r..', '....rror.rr.', '...rroorrrr.', '.r.rrooooor.', '..rrooyyoorr', 'rrrooyywyyor', '.rrrooywwyyo', '...rrooyyyoo', '.r..rrroooor']],
+  };
+  const GLOW = { r: [224, 46, 40], o: [254, 146, 30], y: [255, 231, 62], w: [255, 255, 255] }, FLICKER = 80;      // and ms until it changes
+  function installPoses(N, hooks) {
     const mod = window.__brb, S = mod && mod.sprites && mod.sprites();
-    if (!S || !hooks.setAnim) { console.warn('[brb] sprites not found: one handed catches look normal'); return; }
-    // The drawing as rows of one colour: [ink, x, y, width].
-    const rows = [];
-    REACHING.forEach((line, y) => { for (const m of line.matchAll(/([a-z])\1*/g)) rows.push([m[1], m.index, y, m[0].length]); });
+    if (!S || !hooks.setAnim) { console.warn('[brb] sprites not found: big plays look normal'); return; }
+    // A drawing as rows of one colour: [ink, x, y, width].
+    const cut = new Map();
+    const rowsOf = (art) => {
+      if (!cut.has(art)) cut.set(art, art.flatMap((line, y) => [...line.matchAll(/([a-z])\1*/g)].map((m) => [m[1], m.index, y, m[0].length])));
+      return cut.get(art);
+    };
     const inks = new Map();
     const inksOf = (sprite) => {                       // where each colour is found in this sprite
       if (inks.has(sprite)) return inks.get(sprite);
@@ -3166,39 +3232,96 @@
       if (loaded) inks.set(sprite, found);
       return found;
     };
-    // Every catch is a leap to the game, so he slows for a moment and then runs on.
-    const rise = (p, moss) => {
-      if (CAN_MOVE.includes(p[N.anim]) || p[N.anim] === LEAP) window[hooks.setAnim](p, p, LEAP);
-      p.brbReach = performance.now();
-      p.brbMoss = moss;
+    // Most sprites have no ball in them, so its brown comes from one that does.
+    let ball;
+    const ballInk = () => {
+      for (let id = 0; id < 120 && !ball; id++) {
+        try { const found = S.count(id) < 7 && S.height(id) < 40 ? inksOf(id) : {}; if (found.a && found.c && found.g) ball = [id, ...found.a]; } catch (e) { /* no such sprite */ }
+      }
+      return ball || (ball = null);
     };
-    mod.oneHand = (p) => rise(p, false);
-    mod.moss = (p) => rise(p, true);
-    mod.reachOf = (p) => {                              // how far through it he is, or null
-      if (!p.brbReach) return null;
-      const t = (performance.now() - p.brbReach) / (p.brbMoss ? MOSS_TIME : REACH_TIME);
-      if (t >= 1 || p[N.anim] === 4) { p.brbReach = 0; return null; }
-      return { t, sprite: p[N.sprite_index], moss: p.brbMoss };
+    // The game's team colours leave no way to paint over a player in a colour of our own, only with pixels it has. The nearest
+    // one to each GLOW is looked for bit by bit, from when a game starts.
+    const glow = {}, CLOSE = 45;
+    let looked = 0, looking = 0;
+    const lookOn = () => {
+      for (const end = looked + 12; looked < end; looked++) {
+        try {
+          if (!S.count(looked) || S.height(looked) > 140) continue;
+          const p = S.pixels(looked, 0);
+          for (let i = 0; i < p.data.length; i += 4) {
+            if (p.data[i + 3] < 250) continue;
+            for (const ink in GLOW) {
+              const off = Math.max(...GLOW[ink].map((v, c) => Math.abs(v - p.data[i + c])));
+              if (off < (glow[ink] ? glow[ink].off : CLOSE)) glow[ink] = { off, at: [looked, 0, p.x + i / 4 % p.w, p.y + Math.floor(i / 4 / p.w)] };
+            }
+          }
+        } catch (e) { /* no such sprite */ }
+      }
+      if (looked > 900) { clearInterval(looking); console.log('[brb] trail colours', Object.keys(glow).join(' ')); }
+    };
+    const strike = (p, kind, more) => { p.brbPose = { kind, at: performance.now(), ...more }; };
+    // Every catch and swat is a leap to the game, so he slows for a moment and then runs on.
+    const rise = (p, kind) => {
+      if (CAN_MOVE.includes(p[N.anim]) || p[N.anim] === LEAP) window[hooks.setAnim](p, p, LEAP);
+      strike(p, kind);
+    };
+    mod.oneHand = (p) => rise(p, 'reach');
+    mod.moss = (p) => rise(p, 'moss');
+    mod.swat = (p) => rise(p, 'swat');
+    mod.spin = (p) => strike(p, 'spin');
+    const trail = (kind) => (p) => { if (!p.brbPose || TRAILS[p.brbPose.kind]) strike(p, kind); };
+    mod.dash = trail('dash');
+    mod.blaze = trail('blaze');
+    // He runs into a man who is already going down. The man lands a yard back, and is shown flying there.
+    mod.runOver = (p, man, carrier) => {
+      strike(p, carrier ? 'truck' : 'hit');
+      if (!man || man === p) return;
+      const vx = p[N.hspeed] || 0, vy = p[N.vspeed] || 0, speed = Math.hypot(vx, vy);
+      const [dx, dy] = speed > 0.2 ? [vx / speed * KNOCKED, vy / speed * KNOCKED] : [Math.sign(man.x - p.x || 1) * KNOCKED, 0];
+      man.x += dx;
+      man.y = clamp(man.y + dy, 125, 475);
+      strike(man, 'blown', { dx, dy, face: dx > 0 ? -1 : 1 });
+    };
+    mod.reachOf = (p) => {                              // what he is in the middle of and how far through it, or null
+      const pose = p.brbPose;
+      if (!pose) return null;
+      const t = (performance.now() - pose.at) / POSES[pose.kind].time;
+      if (t >= 1 || (p[N.anim] === ANIM_DOWN && pose.kind !== 'blown')) { p.brbPose = null; return null; }
+      return { t, sprite: p[N.sprite_index], kind: pose.kind, dx: pose.dx, dy: pose.dy, face: pose.face };
     };
     const whole = window[S.draw];
     window[S.draw] = function (self, sprite, frame, x, y, sx, sy, angle, colour, alpha) {
+      if (!looking && self && self[N.pmap] !== undefined && self[N.offense] !== undefined) looking = setInterval(lookOn, 40);
       const replay = self && mod.replaying && mod.replaying();
-      const reach = !self ? null : replay ? mod.replayedReach(self) : self.brbReach ? mod.reachOf(self) : null;
-      if (!reach || sprite !== reach.sprite) return whole.apply(this, arguments);
-      if (reach.moss) return whole.call(this, self, sprite, frame, x, y - Math.sin(reach.t * Math.PI) * MOSS_HOP, sx, sy, angle, colour, alpha);
+      const pose = !self ? null : replay ? mod.replayedReach(self) : self.brbPose ? mod.reachOf(self) : null;
+      if (!pose || sprite !== pose.sprite || !POSES[pose.kind]) return whole.apply(this, arguments);
+      const { t, kind } = pose, how = POSES[kind];
+      if (kind === 'spin') return whole.call(this, self, sprite, frame, x, y, sx * Math.cos(t * TURNS * 2 * Math.PI), sy, angle, colour, alpha);
+      if (TRAILS[kind]) {
+        const art = TRAILS[kind][Math.floor(performance.now() / FLICKER) % 2], big = Math.abs(sx), wide = art[0].length;
+        const top = y + S.feet(sprite) * sy - (art.length + 1) * sy;
+        for (const [ink, at, row, long] of rowsOf(art)) {
+          if (glow[ink]) S.block(self, ...glow[ink].at, sx > 0 ? x + (at - wide - 2) * big : x + (2 + wide - at - long) * big, top + row * sy, long * big, sy, alpha);
+        }
+        return whole.apply(this, arguments);
+      }
       try {
-        const found = inksOf(sprite), up = y - Math.sin(reach.t * Math.PI) * HOP, feet = S.feet(sprite);
+        const found = inksOf(sprite), art = how.art(t), tall = art.length;
         if (!found.g || !found.c) return whole.apply(this, arguments);
-        const scale = Math.abs(sx), downfield = hooks.match()[N.drivedir] > 0;     // he reaches away from the QB
-        for (const [ink, left, top, wide] of rows) {
-          const at = found[ink] || (ink === 'a' ? null : found.g);
-          if (at) S.block(self, sprite, at[0], at[1], at[2], x + (downfield ? HIPS[0] - left - wide : left - HIPS[0]) * scale, up + (top - HIPS[1]) * sy + feet * sy, wide * scale, sy, alpha);
+        const scale = Math.abs(sx);
+        // He reaches away from the QB. In the rest he looks the way he is going.
+        const face = kind === 'reach' ? (hooks.match()[N.drivedir] > 0 ? -1 : 1) : pose.face || Math.sign(sx) || 1;
+        const left = x - (pose.dx || 0) * (1 - t), foot = y - (pose.dy || 0) * (1 - t) - how.up(t) + S.feet(sprite) * sy;
+        for (const [ink, at, top, wide] of rowsOf(art)) {
+          const from = found[ink], px = left + (face > 0 ? at - how.middle : how.middle - at - wide) * scale, py = foot + (top - tall) * sy;
+          if (from || ink !== 'a') S.block(self, sprite, ...(from || found.g), px, py, wide * scale, sy, alpha);
+          else if (ballInk()) S.block(self, ...ball, px, py, wide * scale, sy, alpha);
         }
         return undefined;
       } catch (e) { return whole.apply(this, arguments); }
     };
   }
-
   const NO_DEFENSE = 1, SEVEN = 2;
   const POS_LINEBACKER = 7, POS_CORNER = 8;
   const BLITZ_CHANCE = 0.3;      // share of 7 on 7 plays
@@ -3407,7 +3530,7 @@
   }
 
   // One function adds up everyone's XP after a game, so what it adds is made bigger while it runs. Levels you buy and XP
-  // from messages keep the size the game shows.
+  // from messages keep the size the game shows. Past 5 stars it doesn't count (31-six-stars.js): that one uses hooks.plain.
   function bonusXp(hooks, team, times) {
     const over = hooks.gameOver && window[hooks.gameOver];
     if (!over || !hooks.set || !team.read) { console.warn('[brb] BONUS XP not available: player records not found'); return; }
@@ -3415,12 +3538,13 @@
       const more = times();
       if (more === 1) return over.apply(this, arguments);
       const set = window[hooks.set];
+      Object.assign(hooks, { xpTimes: more, plain: { set } });
       window[hooks.set] = function (record, key, value) {
         if (key !== 'xp_gain') return set.apply(this, arguments);
         const had = Number(window[team.read](record, key)) || 0;
         return set.call(this, record, key, value > had ? had + (value - had) * more : value);
       };
-      try { return over.apply(this, arguments); } finally { window[hooks.set] = set; }
+      try { return over.apply(this, arguments); } finally { window[hooks.set] = set; Object.assign(hooks, { xpTimes: 1, plain: null }); }
     };
   }
 
@@ -3672,12 +3796,13 @@
       return out;
     };
     // This season's row. had: the awards he came into it with, so a new one can be put next to the season he won it in.
+    // A man who sat out the whole season has one with 0 games: MOST IMPROVED tells him from a new player by it.
     // levels: how many of its games he played at each difficulty. level: that of the game that just ended.
     const writeDown = (rows, map, year, level) => {
       const kept = rows.filter((row) => row.year < year), now = rows.find((row) => row.year === year);        // later ones are from a save that was put back
       const games = number(map, 'season_games'), levels = DIFFICULTIES.map((_, i) => (now && now.levels && now.levels[i]) || 0);
       if (level in levels && games > (now ? now.games : 0)) levels[level]++;
-      if (games > 0) kept.push({ year, age: number(map, 'age'), games, levels, had: now ? now.had : awardsOf(map), stats: statsOf(map, 'season_') });
+      kept.push({ year, age: number(map, 'age'), games, levels, had: now ? now.had : awardsOf(map), stats: statsOf(map, 'season_') });
       return kept;
     };
     const record = (roster) => {
@@ -3723,7 +3848,7 @@
         const game = hooks.game(), map = game ? game[N.player_profile] : -1, career = mod.careerNow();
         if (!(map >= 0) || !career) return null;
         const id = idOf(map), mine = hooks.team().includes(map);
-        const rows = mine && !mod.practice.active ? writeDown((mod.seasons(career)[id] || []), map, Number(game[N.year])) : mod.seasons(career)[id] || [];
+        const rows = (mine && !mod.practice.active ? writeDown((mod.seasons(career)[id] || []), map, Number(game[N.year])) : mod.seasons(career)[id] || []).filter((row) => row.games);
         const named = (values) => Object.fromEntries(STAT_KEYS.map((key, i) => [key, values[i] || 0]));
         const total = named(statsOf(map, 'career_')), games = number(map, 'career_games'), awards = awardsOf(map);
         const won = (from, to) => AWARDS.map(([key, name], i) => ({ key, name, n: to[i] - (from[i] || 0) })).filter(({ n }) => n > 0);        // the page draws them as pictures
@@ -4302,8 +4427,10 @@
   // PRO BOWL is the easiest, then the second ALL PRO team, then the first. 75 is where the game starts to call a season great, 90 incredible.
   const PRO_BOWL = 70, ALL_PRO_SECOND = 80, ALL_PRO = 90;
   // MOST IMPROVED: one player, and most years nobody. Both seasons count as if he played MIP_SEASON games, so an injury neither
-  // helps nor hurts. He needs MIP_GAMES in each, a rating this good now, and one this much better than the season before.
-  const MIP_JUMP = 45, MIP_NEEDS = 75, MIP_SEASON = 17, MIP_GAMES = 8;
+  // helps nor hurts. He needs a full season, a rating this good, and one this much better than the season before. If he hardly
+  // played then (fewer than MIP_GAMES, or fewer than MIP_USED throws, catches, runs or tackles a game), his numbers say little:
+  // that season counts as at least MIP_IDLE, so he has to be great now.
+  const MIP_JUMP = 45, MIP_NEEDS = 75, MIP_SEASON = 17, MIP_GAMES = 8, MIP_IDLE = 45, MIP_USED = { 1: 10 };       // by position, 1 for the others
   const MVP_NEEDS = 90, OPOY_NEEDS = 90, ROOKIE_NEEDS = 85, DPOY_NEEDS = 85, FULL_SEASON = 12;       // the game's own: more than 12 games
   const MVP_ALONE = { 1: 180, 2: 170, 3: 130, 4: 120 };            // by position. About 5000 yards and 40 touchdowns for a QB, 2000 and 20 for a back or receiver, 1500 and 15 for a tight end
   const FULL_YARDS = { 1: 3300, 2: 1750, 3: 1350, 4: 2100 };       // the game's own: worth 100 points
@@ -4327,10 +4454,12 @@
     // How much better he got, 0 if it is not enough to look at.
     const jump = (man) => {
       const last = window.__brb.seasonBefore && window.__brb.seasonBefore(man.map), games = number(man.map, 'season_games');
-      if (!last || last.games < MIP_GAMES || games < MIP_GAMES) return 0;
+      if (!last || games <= FULL_SEASON) return 0;
       const had = { ...last.stats, touchdowns: last.stats.touchdowns + last.stats.rush_touchdowns };      // as this season's are, see installSeasonRushing
       const now = rate(man.job, (key) => number(man.map, `season_${key}`) * MIP_SEASON / games);
-      return now < MIP_NEEDS ? 0 : now - rate(man.job, (key) => had[key] * MIP_SEASON / last.games);
+      const used = had.attempts + had.rush_attempts + had.tackles, idle = last.games < MIP_GAMES || used < last.games * (MIP_USED[man.job] || 1);
+      const before = last.games ? rate(man.job, (key) => had[key] * MIP_SEASON / last.games) : 0;
+      return now < MIP_NEEDS ? 0 : now - (idle ? Math.max(before, MIP_IDLE) : before);
     };
     const AWARD_KEYS = ['mvp', 'opoy', 'dpoy', 'roty'];
     window[hooks.awards] = function (self, other) {

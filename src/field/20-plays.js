@@ -217,6 +217,7 @@
         d[N.tackling] = self[N.tackling] = NO_ROUTE;                            // nobody
         window[setAnim](d, self, ANIM_DOWN);
         if (self[N.anim] === ANIM_ENGAGED) window[setAnim](self, self, 2);
+        if (window.__brb.runOver) window.__brb.runOver(self, d);
         stats.leadHits = (stats.leadHits || 0) + 1;
       };
       if (self[N.anim] === ANIM_ENGAGED && self[N.tackling] > 0) {
@@ -762,7 +763,7 @@
     installSeasonStats(N, hooks, team, legend);
     installBetterAwards(N, hooks, team);
     installSeasonRushing(N, hooks, team);              // around the awards, so both count the same
-    installOneHand(N, hooks);
+    installPoses(N, hooks);
     installCatching(N, inst, hooks, legend, badges, weather);
     installSnap();
     after(rushKey, (self) => { spot(self); hooks.safe(() => handsOff(self)); rush(self); hooks.safe(() => legend.cover(self)); });

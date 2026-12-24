@@ -31,7 +31,7 @@
   }
 
   // One function adds up everyone's XP after a game, so what it adds is made bigger while it runs. Levels you buy and XP
-  // from messages keep the size the game shows.
+  // from messages keep the size the game shows. Past 5 stars it doesn't count (31-six-stars.js): that one uses hooks.plain.
   function bonusXp(hooks, team, times) {
     const over = hooks.gameOver && window[hooks.gameOver];
     if (!over || !hooks.set || !team.read) { console.warn('[brb] BONUS XP not available: player records not found'); return; }
@@ -39,11 +39,12 @@
       const more = times();
       if (more === 1) return over.apply(this, arguments);
       const set = window[hooks.set];
+      Object.assign(hooks, { xpTimes: more, plain: { set } });
       window[hooks.set] = function (record, key, value) {
         if (key !== 'xp_gain') return set.apply(this, arguments);
         const had = Number(window[team.read](record, key)) || 0;
         return set.call(this, record, key, value > had ? had + (value - had) * more : value);
       };
-      try { return over.apply(this, arguments); } finally { window[hooks.set] = set; }
+      try { return over.apply(this, arguments); } finally { window[hooks.set] = set; Object.assign(hooks, { xpTimes: 1, plain: null }); }
     };
   }

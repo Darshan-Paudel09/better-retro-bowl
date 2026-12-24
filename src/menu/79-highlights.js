@@ -1,6 +1,6 @@
   // Season highlights. Every replay is filmed off the game's own canvas from its first frame, and thrown away unless you press
-  // FAVORITE, so saving only waits for the rest of the play, which then runs three times
-  // as fast. The clip remembers from when, and plays that part slower. Only the play at normal speed is filmed, once and in order: the film stops while
+  // FAVORITE, so saving only waits for the rest of the play. NEXT while it saves runs that
+  // three times as fast: the clip remembers from when, and plays that part slower. Only the play at normal speed is filmed, once and in order: the film stops while
   // you hold, rewind or speed up, and carries on where it stopped. A highlight is a short video: it looks the same for good, plays without a match, and can be saved as a file.
   // They live in the browser's database for this site. localStorage holds about 5 MB, and the career needs that.
   // Two tables with the same ids: clips (what the list shows) and videos, so the list never loads a video.
@@ -32,8 +32,9 @@
   const saving = () => !!film && film.wanted;
   window.__brb.filming = saving;                // the replay can't be skipped meanwhile
   const replayUp = () => !!(window.__brb.replaying && window.__brb.replaying());
+  const hurried = () => saving() && film.hurry;
   const favoriteUp = () => !!filmType && replayUp();
-  const nextUp = () => replayUp() && !saving() && !keeping;
+  const nextUp = () => replayUp() && !hurried() && !keeping;
   function sign(node, icon, color, label) {
     const g = node.getContext('2d'), w = node.width, h = node.height;
     g.clearRect(0, 0, w, h);
@@ -86,7 +87,7 @@
     drawFavorite();
   });
   // Pressed by accident: it goes on as a replay nobody saved.
-  function forget() { film.wanted = null; pace(1); drawFavorite(); update(); }
+  function forget() { film.wanted = null; film.hurry = false; pace(1); drawFavorite(); update(); }
   // From here on the film plays at this speed: 1, or 1 / FAST for what was filmed fast.
   const pace = (rate) => { const { rates, ran } = film; if ((rates.length ? rates[rates.length - 1][1] : 1) !== rate) rates.push([ran, rate]); };
   function takeBack() {
@@ -94,7 +95,10 @@
     justSaved = 0;
     throwOut(id).then(() => tell('REMOVED'), (e) => { console.warn('[brb] could not delete the highlight', e); justSaved = id; }).then(() => { drawFavorite(); update(); });
   }
-  nextSign.addEventListener('click', () => { if (nextUp()) window.__brb.endReplay(); });
+  nextSign.addEventListener('click', () => {
+    if (!nextUp()) return;
+    if (saving()) { film.hurry = true; update(); } else window.__brb.endReplay();
+  });
   const throwOut = (id) => onShelf('readwrite', (list, videos) => { list.delete(id); videos.delete(id); });
   function endFilm() {
     if (!film) return;
@@ -125,9 +129,10 @@
     let at = window.__brb.replayAt();
     const step = at - film.at;
     if (!step) return;
-    if (film.wanted) {                                // the rest goes by faster, up to the last frame, and holding doesn't slow it down
-      pace(1 / FAST);
-      at = Math.max(at, Math.min(film.at + STEP * FAST, window.__brb.replayLength() - 1));
+    if (film.wanted) {                                // holding doesn't slow it down, and NEXT makes the rest go by faster
+      const speed = film.hurry ? FAST : 1;
+      pace(1 / speed);
+      at = Math.max(at, Math.min(film.at + STEP * speed, window.__brb.replayLength() - 1));
       window.__brb.seekReplay(at);
     }
     const next = !!film.wanted || (Math.abs(step - STEP) < 0.01 && at > film.upTo && at <= film.upTo + STEP + 0.01);

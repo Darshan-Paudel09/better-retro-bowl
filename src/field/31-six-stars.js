@@ -8,7 +8,7 @@
   const HALF_STAR = 42, SIX_STARS = 45;      // the same for 5.5 and 6, for a player whose old limits nobody knows
   const RATINGS = ['skill', 'speed', 'strength', 'stamina'];
   const PRIME = 30;                          // the game's age limit too
-  const GAMES_PER_LEVEL = 8;                 // about how often a 5 star player with room above levels up: a half star a season
+  const GAMES_PER_LEVEL = 17, USUAL_XP = 30;       // how often a 5 star player with room above gets an upgrade (about one a season), and what the game gives for a normal game
   const STAR_RED = 0x261fd6;                 // the red of BETTER BOWL (blue, green, red)
 
   // A record the way the game saves it: hex, with a kind before every name and value. null if it is anything else.
@@ -244,8 +244,8 @@
     // At 5 stars the game's levels take years each. With room above, a good game is worth more.
     function grow(map, gained) {
       if (!canReach(map) || starsOf(map) < 10 || potentialOf(map) <= 10 || !RATINGS.some((key) => get(map, key) < get(map, `max_${key}`))) return;
-      const need = get(map, 'xp_level') * 100 / GAMES_PER_LEVEL;
-      window[hooks.set](map, 'xp_gain', Math.round(get(map, 'xp_gain') + need * clamp(gained / 30, 0.5, 1.5)));
+      const need = get(map, 'xp_level') * 100 / GAMES_PER_LEVEL, own = gained / (hooks.xpTimes || 1), { set = window[hooks.set] } = hooks.plain || {};
+      set(map, 'xp_gain', Math.round(get(map, 'xp_gain') - gained + need * clamp(own / USUAL_XP, 0.5, 1.5)));
     }
 
     // On his page, how far each rating is and how far it can go, over the end of its bar. Past 10 is yellow.
