@@ -2,6 +2,7 @@
   // dragged or skipped. Three "is this a browser" checks turn it off, so answer no during just those calls.
   const BIG_GAIN = 20;           // yards a play has to beat for a dynamic replay
   const BALL_DOWN = [4, 8];      // ball states: tackled or out of bounds
+  const BY_BUTTONS = [162, 32, 74];      // left of this and between these: around FAVORITE and NEXT. A tap that just misses them doesn't skip the replay
   const TAP_SLOP = 6;            // a press that moves less than this is a tap
   const PLAYING = 2, REPLAYING = 3;   // what the match is doing
   function installReplay(N, inst, controllerId) {
@@ -42,7 +43,7 @@
     const skipShow = window[show], skipRecord = window[record];
     // The mod draws the QB's running legs itself, so record him the way he looks, with his throwing arm on the side.
     const ARM = 'brbArm', REACH = 'brbReach', FLYING = 'brbFlying', SIGNS = 'brbSigns', arms = new Map(), reaches = new Map();
-    let recorded = 0, ending = false, why = 0, waiting = false;    // waiting: a highlight was just saved, so play on until a tap
+    let recorded = 0, ending = false, why = 0;
     const finish = () => { const match = inst(controllerId); window[end](match, match); };
     window[record] = function (self) {
       if (!mode()) return skipRecord.apply(this, arguments);
@@ -73,14 +74,14 @@
     }
     window[show] = function (self) {
       if (!mode() && !playing()) return skipShow.apply(this, arguments);
-      // The game plays it over and over until you tap, which looks like a freeze. Once is enough.
+      // It plays over and over until you tap or press NEXT, so there is time to save it.
       if (!ending && playing() && world[N.replay_frame] >= window[count](self[N.my_replay]) && window[count](self[N.my_replay]) > 0) {
         ending = true;
         setTimeout(() => {                                                   // not halfway through a frame
           const mod = window.__brb;
           if (playing()) {
-            if (saving()) { waiting = true; mod.replayOver(); }
-            if (waiting) world[N.replay_frame] = 0; else finish();
+            if (saving()) mod.replayOver();
+            world[N.replay_frame] = 0;
           }
           ending = false;
         }, 0);
@@ -111,7 +112,6 @@
       lookUp: (map, key) => window[options](map, key),
       length: () => window[count](inst(world[N.master_ball])[N.my_replay]),
       reason: () => why,
-      waiting: () => waiting,
       finish: () => { if (playing()) finish(); },
     });
     window[start] = function (self, other, reason) {
@@ -119,7 +119,6 @@
       try { play = mode() === 2 || (mode() === 1 && big(Number(reason))); } catch (e) { console.warn('[brb] replay skipped', e); }
       if (!recorded) play = false;                 // nothing to show: the replay would sit still forever
       recorded = 0;
-      waiting = false;
       arms.clear();
       signs = [];
       seen = -1;
@@ -147,9 +146,11 @@
     const release = (e) => {
       if (!press || !e.isPrimary) return;
       const tap = e.type === 'pointerup' && !press.dragged && performance.now() - press.at < 400;
+      const { x, y, wide } = press;
       press = null;
       world[N.replay_drag_x] = 0;
-      if (tap && playing()) finish();
+      const frame = document.querySelector('canvas').getBoundingClientRect(), at = [(x - frame.left) * 480 / wide, (y - frame.top) * 480 / wide];
+      if (tap && playing() && !(at[0] < BY_BUTTONS[0] && at[1] > BY_BUTTONS[1] && at[1] < BY_BUTTONS[2])) finish();
     };
     window.addEventListener('pointerup', release, true);
     window.addEventListener('pointercancel', release, true);

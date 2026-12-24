@@ -20,12 +20,13 @@
       console.warn('[brb] camera not found, long throws keep the normal view');
       return;
     }
-    const view = { x: 0, y: 0, w: 480, h: 270 };      // what the camera shows, for signs over players
+    const view = { x: 0, y: 0, w: 480, h: 270, frame: 0 };      // what the camera shows, for signs over players. frame: goes up by one each frame
     let zoom = 1, slide = 0, targetZoom = 1, targetSlide = 0, applied = 0, camera = null, dir = 1, gameX = 0;
     const real = { size: window[names.size], getX: window[names.getX], setPos: window[names.setPos] };
 
     // Called once per frame by the match camera, before it reads and moves the view.
     window[names.size] = function (cam, w, h) {
+      view.frame++;
       try {
         const inst = (id) => window[lookupKey](null, null, id);
         const ball = window.global[N.master_ball] > 0 ? inst(window.global[N.master_ball]) : null;

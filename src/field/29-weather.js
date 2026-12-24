@@ -112,6 +112,23 @@
       if (self[N.anim] === ANIM_ENGAGED) setAnim(self, self, 0);
       return undefined;
     };
+    // The teams switch sides after the first and third quarters and before overtime. With the drive direction locked, the game
+    // keeps your side of the screen the same, so there the wind has to turn around instead.
+    const sides = Object.keys(window).find((k) => {
+      const fn = read(window, k);
+      return typeof fn === 'function' && fn.length === 2 && source(fn).includes('"op_drivedir"') && new RegExp(`\\.${N.drivedir}\\s*=\\s*(\\w+\\()?-`).test(source(fn)) && source(fn).length < 3000;
+    });
+    const swap = sides && window[sides];
+    if (!swap) console.warn('[brb] switching sides not found: the wind keeps its direction');
+    else window[sides] = function () {
+      const way = hooks.safe(() => Number(hooks.match()[N.drivedir]), 0);
+      const result = swap.apply(this, arguments);
+      hooks.safe(() => {
+        const sky = on('weather') && !practice.active && hooks.weather(true);
+        if (sky && way && Number(hooks.match()[N.drivedir]) === way) sky[N.wind_dir] = (Number(sky[N.wind_dir]) + 4) % 8;
+      });
+      return result;
+    };
     // For the sign at the top of the screen before the snap, and during a replay.
     if (window.__brb) window.__brb.sky = () => {
       if (!on('weather') || practice.active) return null;

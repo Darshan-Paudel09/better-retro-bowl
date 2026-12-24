@@ -152,7 +152,7 @@
   });
 
   // Clicks on the mod's screens must not reach the game.
-  for (const node of [open, page, pause, redo, pauseMenu, calls, favorite, reel, tossPage]) {
+  for (const node of [open, page, pause, redo, pauseMenu, calls, favorite, nextSign, reel, tossPage]) {
     for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend']) {
       node.addEventListener(type, (e) => e.stopPropagation());
     }

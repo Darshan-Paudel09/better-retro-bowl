@@ -66,9 +66,9 @@
     if (aiming && name && name !== 'rm_match' && window.__brb.refit) window.__brb.refit();
     aiming = name === 'rm_match';
     drawFavorite();
-    const canKeep = inMatch && !paused && !boxed && favoriteUp();
-    place(favorite, canvas, 8, 42, 74, 34, canKeep);          // top left, under the replay mark and the weather: the level's name is at the bottom right
-    place(unsave, canvas, 88, 42, 74, 34, canKeep && (canUnsave() || !!saving()));
+    const onReplay = inMatch && !paused && !boxed && replayUp();
+    place(favorite, canvas, 8, 42, 88, 20, onReplay && favoriteUp());          // top left, under the replay mark and the weather: the level's name is at the bottom right
+    place(nextSign, canvas, 100, 42, 50, 20, onReplay && nextUp());
     drawCalls(canvas, inMatch && !boxed);
     drawSky(canvas, inMatch && !paused && !boxed);
     if (!inMatch) clearPops();
@@ -107,7 +107,7 @@
   afterGame = () => {
     if (!room) return;
     followFilm();
-    const now = `${room()}|${pageOpen}|${badgesOpen}|${spotsUp}|${seasonsUp}|${boxUp()}|${favoriteUp()}|${canUnsave()}|${!!saving()}|${ready.length > 0 && bookOf().snapped()}`;
+    const now = `${room()}|${pageOpen}|${badgesOpen}|${spotsUp}|${seasonsUp}|${boxUp()}|${favoriteUp()}|${replayUp()}|${nextUp()}|${ready.length > 0 && bookOf().snapped()}`;
     if (now !== before) { before = now; update(); }
   };
   gateFrames();                                      // from the start: without it the buttons only follow the timer above

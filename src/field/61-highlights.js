@@ -34,7 +34,6 @@
         before: before.join('-'), score: after.join('-'), points, clock: `${quarter > 4 ? 'OT' : `Q${quarter}`} ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`,
       };
     };
-    mod.replayWaits = replay.waiting;
     mod.endReplay = replay.finish;
     mod.replayAt = () => Number(world[N.replay_frame]);
     mod.seekReplay = (frame) => { world[N.replay_frame] = frame; };

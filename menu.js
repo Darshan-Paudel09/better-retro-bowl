@@ -20,7 +20,7 @@
     ['clutch', 'CLUTCH', 'CLOSE GAMES COME DOWN TO YOU. LATE IN THE 4TH AND IN OVERTIME THE OTHER TEAM IS LESS LIKELY TO PUT IT OUT OF REACH OR RUN OUT THE CLOCK. IF YOU LEAD BY ONE SCORE THEY SCORE MORE, BUT LEAVE YOU TIME: ABOUT 45 SECONDS, 35 ON EXTREME, 30 ON LEGEND. HAPPENS ABOUT 2 TIMES IN 3. PICK PLAYOFFS, SEASON OR BOTH.'],
   ];
   const REPLAYS = ['OFF', 'DYNAMIC', 'ALL'];
-  const REPLAY_INFO = 'WATCH THE PLAY AGAIN. DYNAMIC SHOWS TOUCHDOWNS, TURNOVERS, 2 POINT CONVERSIONS, BIG KICKS AND GAINS OVER 20 YARDS. CLICK TO SKIP. HOLD FOR SLOW MOTION. DRAG LEFT OR RIGHT TO REWIND OR SPEED UP. PRESS FAVORITE TO KEEP IT IN HIGHLIGHTS.';
+  const REPLAY_INFO = 'WATCH THE PLAY AGAIN. DYNAMIC SHOWS TOUCHDOWNS, TURNOVERS, 2 POINT CONVERSIONS, BIG KICKS AND GAINS OVER 20 YARDS. IT LOOPS UNTIL YOU CLICK OR PRESS NEXT. HOLD FOR SLOW MOTION. DRAG LEFT OR RIGHT TO REWIND OR SPEED UP. PRESS FAVORITE TO KEEP IT IN HIGHLIGHTS.';
   // Each career has its own options and drawn plays. KEY holds the ones a career starts from until you change something in it.
   const SAVES_KEY = 'brb.saves';
   const readStored = (key) => { try { const v = JSON.parse(localStorage.getItem(key)); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (e) { return {}; } };
@@ -1529,21 +1529,31 @@
   };
 
   // ----- the button on a replay -----
-  const favorite = surface(148, 68, 'cursor:pointer;');
-  const unsave = surface(148, 68, 'cursor:pointer;');       // next to NEXT, once a replay is saved
-  let film = null, justSaved = 0, keeping = false, favNote = '', favUntil = 0, favShown = null;
+  // Two small signs like the pause button: a star that is on once the replay is saved, and NEXT. Pressing the star again takes it back.
+  const STAR = ['....#....', '....#....', '...###...', '#########', '.#######.', '..#####..', '..#####..', '.###.###.', '.#.....#.'], GO = ['#....', '###..', '#####', '###..', '#....'];
+  const favorite = surface(176, 40, 'cursor:pointer;'), nextSign = surface(100, 40, 'cursor:pointer;');
+  let film = null, justSaved = 0, keeping = false, favNote = '', favUntil = 0, favShown = null, restUntil = 0;
   const saving = () => !!film && film.wanted;
   window.__brb.filming = saving;                // the replay can't be skipped meanwhile
-  const favoriteUp = () => !!filmType && !!(window.__brb.replaying && window.__brb.replaying());
-  const canUnsave = () => !!justSaved && !!window.__brb.replayWaits && window.__brb.replayWaits();
-  function drawFavorite() {                           // a saved replay runs on until NEXT or a tap
-    const label = saving() || keeping ? 'SAVING' : performance.now() < favUntil ? favNote : window.__brb.replayWaits && window.__brb.replayWaits() ? 'NEXT' : 'FAVORITE';
+  const replayUp = () => !!(window.__brb.replaying && window.__brb.replaying());
+  const favoriteUp = () => !!filmType && replayUp();
+  const nextUp = () => replayUp() && !saving() && !keeping;
+  function sign(node, icon, color, label) {
+    const g = node.getContext('2d'), w = node.width, h = node.height;
+    g.clearRect(0, 0, w, h);
+    stepped(g, WHITE, 0, 0, w, h, 4);
+    stepped(g, '#000', 4, 4, w - 8, h - 8, 2);
+    const wide = icon[0].length * 2, left = Math.round((w - wide - 8 - measure(label, 1)) / 2), top = Math.round((h - icon.length * 2) / 2);
+    g.fillStyle = color;
+    icon.forEach((row, y) => [...row].forEach((dot, x) => { if (dot === '#') g.fillRect(left + x * 2, top + y * 2, 2, 2); }));
+    text(g, label, left + wide + 8, 13);
+  }
+  function drawFavorite() {
+    const label = saving() || keeping ? 'SAVING' : performance.now() < favUntil ? favNote : justSaved ? 'SAVED' : 'FAVORITE';
     if (label === favShown || !art.fonts.fnt_tecmo) return;
     favShown = label;
-    const g = favorite.getContext('2d');
-    g.clearRect(0, 0, 148, 68);
-    button(g, [0, 0, 148, 68], label === 'FAVORITE' ? RED : BLUE, label);
-    button(unsave.getContext('2d'), [0, 0, 148, 68], RED, 'UNSAVE');
+    sign(favorite, STAR, label === 'SAVING' || label === 'SAVED' ? '#ffe14d' : '#8c8c8c', label);
+    sign(nextSign, GO, WHITE, 'NEXT');
   }
   const tell = (note) => { favNote = note; favUntil = performance.now() + 1800; };
   let filmed = false;                                 // this replay has been filmed already
@@ -1570,9 +1580,10 @@
     }
   }
   favorite.addEventListener('click', () => {
+    if (keeping || performance.now() < Math.max(favUntil, restUntil)) return;
+    restUntil = performance.now() + 500;                                       // a double click is one click
     if (saving()) { forget(); return; }
-    if (keeping || performance.now() < favUntil) return;
-    if (window.__brb.replayWaits()) { window.__brb.endReplay(); return; }
+    if (justSaved) { takeBack(); return; }
     if (!film) { window.__brb.seekReplay(0); startFilm(); }
     else if (film.at !== film.upTo) { window.__brb.seekReplay(film.upTo); film.at = film.upTo; }      // you moved it: go on from where the film stopped
     try { film.wanted = window.__brb.replayAbout(); } catch (e) { console.warn('[brb] could not save the replay', e); endFilm(); tell('NOT SAVED'); }
@@ -1582,13 +1593,12 @@
   function forget() { film.wanted = null; pace(1); drawFavorite(); update(); }
   // From here on the film plays at this speed: 1, or 1 / FAST for what was filmed fast.
   const pace = (rate) => { const { rates, ran } = film; if ((rates.length ? rates[rates.length - 1][1] : 1) !== rate) rates.push([ran, rate]); };
-  unsave.addEventListener('click', () => {
-    if (saving()) { forget(); return; }
+  function takeBack() {
     const id = justSaved;
-    if (!id) return;
     justSaved = 0;
     throwOut(id).then(() => tell('REMOVED'), (e) => { console.warn('[brb] could not delete the highlight', e); justSaved = id; }).then(() => { drawFavorite(); update(); });
-  });
+  }
+  nextSign.addEventListener('click', () => { if (nextUp()) window.__brb.endReplay(); });
   const throwOut = (id) => onShelf('readwrite', (list, videos) => { list.delete(id); videos.delete(id); });
   function endFilm() {
     if (!film) return;
@@ -1637,7 +1647,6 @@
       if (!video.size) throw new Error('the video is empty');
       await onShelf('readwrite', (clips, videos) => { clips.put(clip); videos.put(video, clip.id); });
       justSaved = clip.id;
-      tell('SAVED');
     } catch (e) { console.warn('[brb] could not save the highlight', e); tell('NOT SAVED'); }
     keeping = false;
     drawFavorite();
@@ -1952,7 +1961,7 @@
   });
 
   // Clicks on the mod's screens must not reach the game.
-  for (const node of [open, page, pause, redo, pauseMenu, calls, favorite, reel, tossPage]) {
+  for (const node of [open, page, pause, redo, pauseMenu, calls, favorite, nextSign, reel, tossPage]) {
     for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend']) {
       node.addEventListener(type, (e) => e.stopPropagation());
     }
@@ -2114,9 +2123,9 @@
     if (aiming && name && name !== 'rm_match' && window.__brb.refit) window.__brb.refit();
     aiming = name === 'rm_match';
     drawFavorite();
-    const canKeep = inMatch && !paused && !boxed && favoriteUp();
-    place(favorite, canvas, 8, 42, 74, 34, canKeep);          // top left, under the replay mark and the weather: the level's name is at the bottom right
-    place(unsave, canvas, 88, 42, 74, 34, canKeep && (canUnsave() || !!saving()));
+    const onReplay = inMatch && !paused && !boxed && replayUp();
+    place(favorite, canvas, 8, 42, 88, 20, onReplay && favoriteUp());          // top left, under the replay mark and the weather: the level's name is at the bottom right
+    place(nextSign, canvas, 100, 42, 50, 20, onReplay && nextUp());
     drawCalls(canvas, inMatch && !boxed);
     drawSky(canvas, inMatch && !paused && !boxed);
     if (!inMatch) clearPops();
@@ -2155,7 +2164,7 @@
   afterGame = () => {
     if (!room) return;
     followFilm();
-    const now = `${room()}|${pageOpen}|${badgesOpen}|${spotsUp}|${seasonsUp}|${boxUp()}|${favoriteUp()}|${canUnsave()}|${!!saving()}|${ready.length > 0 && bookOf().snapped()}`;
+    const now = `${room()}|${pageOpen}|${badgesOpen}|${spotsUp}|${seasonsUp}|${boxUp()}|${favoriteUp()}|${replayUp()}|${nextUp()}|${ready.length > 0 && bookOf().snapped()}`;
     if (now !== before) { before = now; update(); }
   };
   gateFrames();                                      // from the start: without it the buttons only follow the timer above

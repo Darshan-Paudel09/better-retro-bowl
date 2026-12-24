@@ -1,36 +1,41 @@
-  // What the weather does to a play, shown on the field and in replays: curling gusts blowing over the field and past the ball in the wind, a wet ball that drips,
+  // What the weather does to a play, shown on the field and in replays: gusts blowing over the field and past the ball in the wind, a wet ball that drips,
   // a frosted one that sheds flakes, a splash or a puff where it lands, and snow kicked up by anyone who runs.
-  const DROP = 0xffd08a, FLAKE = 0xffffff;         // blue, green, red
+  const DROP = 0xffd08a, FLAKE = 0xffffff, FAINT = 0xc4dcc4;         // blue, green, red
+  const PIXEL = 2;                                  // the game draws its art at twice its size
   const SPLASH_TIME = 380;                          // ms
   function installWeatherLooks(N, hooks, badges) {
     const mod = window.__brb, S = mod && mod.sprites && mod.sprites(), practice = mod && mod.practice;
     if (!S) { console.warn('[brb] sprites not found: weather only shows as signs'); return; }
     const draw = window[S.draw];
-    let splash = null, wasUp = false, blownAt = 0, blown = 0;
+    let splash = null, wasUp = false, blownAt = 0, blown = 0, pace = 16, drawnFrame = -1;
     const inReplay = () => !!(mod.replaying && mod.replaying());
-    // A gust drifts along with the wind and curls over once in a while. How far along and how far aside it is after s px,
-    // when its loops are so big (px), start every so many px and take so many px.
-    const curl = (s, size, every, length) => {
-      const t = Math.min(1, (((s % every) + every) % every) / length), turn = 2 * Math.PI * t * t * (3 - 2 * t);
-      return [s + size * Math.sin(turn), size * (1 - Math.cos(turn))];
-    };
-    // Curling gusts crossing the whole screen, more and faster in a stronger wind. Drawn once a frame, with the first player.
+    const heading = (sky) => { const angle = Number(sky[N.wind_dir]) * Math.PI / 4; return [Math.round(Math.cos(angle)), -Math.round(Math.sin(angle))]; };   // -1, 0 or 1 across and down
+    // A line of whole game pixels: straight, or in steps when the wind blows at a slant. x, y is its front, ux and uy where it goes.
+    function line(self, x, y, ux, uy, many, colour, alpha) {
+      if (ux && uy) { for (let n = 0; n < many; n++) S.fill(self, x - ux * n * PIXEL, y - uy * n * PIXEL, PIXEL, PIXEL, colour, alpha); return; }
+      const long = many * PIXEL, back = long - PIXEL;
+      S.fill(self, x - (ux > 0 ? back : 0), y - (uy > 0 ? back : 0), ux ? long : PIXEL, uy ? long : PIXEL, colour, alpha);
+    }
+    // Gusts crossing the whole screen, more and faster in a stronger wind. Drawn once a frame, with the first player.
     // They blow over the field at one speed, whatever the camera does: the same patch of gusts, WIDE by HIGH, again and again.
-    const WIDE = 1120, HIGH = 700;
+    const WIDE = 1120, HIGH = 700, EDGE = 80;                  // EDGE: more than the length of a gust, so none goes while its tail still shows
     function wind(self, sky, now) {
       const view = mod.view, force = Number(sky[N.wind]);
-      if (now - blownAt < 5 || !(force > 0) || !view) return;
-      blown += Math.min(50, now - blownAt) / 1000;             // a pause or a hitch doesn't make them jump
+      if (!(force > 0) || !view || view.frame === drawnFrame) return;
+      drawnFrame = view.frame;
+      const took = now - blownAt;
       blownAt = now;
-      const angle = Number(sky[N.wind_dir]) * Math.PI / 4, dx = Math.cos(angle), dy = -Math.sin(angle), wrap = (v, size) => ((v % size) + size) % size;
-      const long = 26 + force * 2, size = 13 + force * 0.4;
-      for (let i = 0; i < 2 + force * 1.2; i++) {
-        const gone = blown * (60 + force * 24) * (0.9 + (i % 4) * 0.07), from = gone + i * 57, side = i % 2 ? 1 : -1;
-        const left = view.x - 80 + wrap(i * 0.618 * WIDE + gone * dx - view.x, WIDE), top = view.y - 80 + wrap((i * 0.381 + 0.13) * HIGH + gone * dy - view.y, HIGH);
-        for (let x = left; x < view.x + view.w + 80; x += WIDE) for (let y = top; y < view.y + view.h + 80; y += HIGH)
-        for (let n = 0; n < long; n++) {
-          const [along, aside] = curl(from - n * 3, size, 125, 95), on = along - from, off = aside * side + Math.sin((from - n * 3) / 22) * 5, thick = n < long * 0.4 ? 3 : n < long * 0.75 ? 2 : 1;    // thinner toward its tail
-          S.fill(self, x + dx * on - dy * off, y + dy * on + dx * off, thick, thick, FLAKE, 1);
+      pace = took > 200 ? 16 : pace + (Math.min(50, took) - pace) * 0.1;      // frames never take quite the same time: evened out, or the gusts shake
+      blown += pace / 1000;
+      const [ux, uy] = heading(sky), slant = ux && uy ? Math.SQRT1_2 : 1, wrap = (v, size) => ((v % size) + size) % size;
+      for (let i = 0; i < 3 + force * 1.3; i++) {
+        const gone = blown * (70 + force * 24) * (0.85 + (i % 4) * 0.1) * slant, side = i % 2 ? PIXEL : -PIXEL;
+        const left = view.x - EDGE + wrap(i * 0.618 * WIDE + gone * ux - view.x, WIDE), top = view.y - EDGE + wrap((i * 0.381 + 0.13) * HIGH + gone * uy - view.y, HIGH);
+        // A long line, and a short one trailing it a pixel to the side.
+        const front = Math.round((8 + (i % 3) * 3 + force * 0.5) * slant), gap = Math.round(3 * slant), tail = Math.round((4 + (i % 2) * 2) * slant), behind = (front + gap) * PIXEL;
+        for (let x = left; x < view.x + view.w + EDGE; x += WIDE) for (let y = top; y < view.y + view.h + EDGE; y += HIGH) {
+          line(self, x, y, ux, uy, front, FLAKE, 1);
+          line(self, x - ux * behind - (uy ? side : 0), y - uy * behind + (ux && !uy ? side : 0), ux, uy, tail, FAINT, 1);
         }
       }
     }
@@ -47,13 +52,10 @@
       }
       if (!flying) return;
       if (wind > 0 && !badges.steady()) {
-        const angle = Number(sky[N.wind_dir]) * Math.PI / 4, dx = Math.cos(angle), dy = -Math.sin(angle), many = 2 + Math.ceil(wind / 2);
+        const [ux, uy] = heading(sky), slant = ux && uy ? Math.SQRT1_2 : 1, many = 2 + Math.ceil(wind / 2);
         for (let i = 0; i < many; i++) {
-          const t = share(now, 620 - wind * 28, i * 0.618, 1), at = (t - 0.5) * (56 + wind * 3), lane = ((i * 7) % 5 - 2) * 6, side = i % 2 ? 1 : -1;
-          for (let n = 0; n < 6 + wind / 2; n++) {
-            const [along, aside] = curl(at + 14 - n * 3, 5, 200, 32), off = lane + aside * side;
-            dot(ball, x + dx * (along - 14) - dy * off, y + dy * (along - 14) + dx * off, 2, FLAKE, Math.sin(t * Math.PI) * 0.75);
-          }
+          const t = share(now, 620 - wind * 28, i * 0.618, 1), at = (t - 0.5) * (56 + wind * 3) * slant, lane = ((i * 7) % 5 - 2) * 6 * slant;
+          line(ball, x + ux * at - uy * lane, y + uy * at + ux * lane, ux, uy, Math.round((4 + wind / 2) * slant), FLAKE, Math.sin(t * Math.PI) * 0.75);
         }
       }
       if (type === 1) {

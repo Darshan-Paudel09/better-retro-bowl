@@ -30,7 +30,7 @@
     ['clutch', 'CLUTCH', 'CLOSE GAMES COME DOWN TO YOU. LATE IN THE 4TH AND IN OVERTIME THE OTHER TEAM IS LESS LIKELY TO PUT IT OUT OF REACH OR RUN OUT THE CLOCK. IF YOU LEAD BY ONE SCORE THEY SCORE MORE, BUT LEAVE YOU TIME: ABOUT 45 SECONDS, 35 ON EXTREME, 30 ON LEGEND. HAPPENS ABOUT 2 TIMES IN 3. PICK PLAYOFFS, SEASON OR BOTH.'],
   ];
   const REPLAYS = ['OFF', 'DYNAMIC', 'ALL'];
-  const REPLAY_INFO = 'WATCH THE PLAY AGAIN. DYNAMIC SHOWS TOUCHDOWNS, TURNOVERS, 2 POINT CONVERSIONS, BIG KICKS AND GAINS OVER 20 YARDS. CLICK TO SKIP. HOLD FOR SLOW MOTION. DRAG LEFT OR RIGHT TO REWIND OR SPEED UP. PRESS FAVORITE TO KEEP IT IN HIGHLIGHTS.';
+  const REPLAY_INFO = 'WATCH THE PLAY AGAIN. DYNAMIC SHOWS TOUCHDOWNS, TURNOVERS, 2 POINT CONVERSIONS, BIG KICKS AND GAINS OVER 20 YARDS. IT LOOPS UNTIL YOU CLICK OR PRESS NEXT. HOLD FOR SLOW MOTION. DRAG LEFT OR RIGHT TO REWIND OR SPEED UP. PRESS FAVORITE TO KEEP IT IN HIGHLIGHTS.';
   // Each career has its own options and drawn plays. KEY holds the ones a career starts from until you change something in it.
   const SAVES_KEY = 'brb.saves';
   const readStored = (key) => { try { const v = JSON.parse(localStorage.getItem(key)); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (e) { return {}; } };
@@ -1539,21 +1539,31 @@
   };
 
   // ----- the button on a replay -----
-  const favorite = surface(148, 68, 'cursor:pointer;');
-  const unsave = surface(148, 68, 'cursor:pointer;');       // next to NEXT, once a replay is saved
-  let film = null, justSaved = 0, keeping = false, favNote = '', favUntil = 0, favShown = null;
+  // Two small signs like the pause button: a star that is on once the replay is saved, and NEXT. Pressing the star again takes it back.
+  const STAR = ['....#....', '....#....', '...###...', '#########', '.#######.', '..#####..', '..#####..', '.###.###.', '.#.....#.'], GO = ['#....', '###..', '#####', '###..', '#....'];
+  const favorite = surface(176, 40, 'cursor:pointer;'), nextSign = surface(100, 40, 'cursor:pointer;');
+  let film = null, justSaved = 0, keeping = false, favNote = '', favUntil = 0, favShown = null, restUntil = 0;
   const saving = () => !!film && film.wanted;
   window.__brb.filming = saving;                // the replay can't be skipped meanwhile
-  const favoriteUp = () => !!filmType && !!(window.__brb.replaying && window.__brb.replaying());
-  const canUnsave = () => !!justSaved && !!window.__brb.replayWaits && window.__brb.replayWaits();
-  function drawFavorite() {                           // a saved replay runs on until NEXT or a tap
-    const label = saving() || keeping ? 'SAVING' : performance.now() < favUntil ? favNote : window.__brb.replayWaits && window.__brb.replayWaits() ? 'NEXT' : 'FAVORITE';
+  const replayUp = () => !!(window.__brb.replaying && window.__brb.replaying());
+  const favoriteUp = () => !!filmType && replayUp();
+  const nextUp = () => replayUp() && !saving() && !keeping;
+  function sign(node, icon, color, label) {
+    const g = node.getContext('2d'), w = node.width, h = node.height;
+    g.clearRect(0, 0, w, h);
+    stepped(g, WHITE, 0, 0, w, h, 4);
+    stepped(g, '#000', 4, 4, w - 8, h - 8, 2);
+    const wide = icon[0].length * 2, left = Math.round((w - wide - 8 - measure(label, 1)) / 2), top = Math.round((h - icon.length * 2) / 2);
+    g.fillStyle = color;
+    icon.forEach((row, y) => [...row].forEach((dot, x) => { if (dot === '#') g.fillRect(left + x * 2, top + y * 2, 2, 2); }));
+    text(g, label, left + wide + 8, 13);
+  }
+  function drawFavorite() {
+    const label = saving() || keeping ? 'SAVING' : performance.now() < favUntil ? favNote : justSaved ? 'SAVED' : 'FAVORITE';
     if (label === favShown || !art.fonts.fnt_tecmo) return;
     favShown = label;
-    const g = favorite.getContext('2d');
-    g.clearRect(0, 0, 148, 68);
-    button(g, [0, 0, 148, 68], label === 'FAVORITE' ? RED : BLUE, label);
-    button(unsave.getContext('2d'), [0, 0, 148, 68], RED, 'UNSAVE');
+    sign(favorite, STAR, label === 'SAVING' || label === 'SAVED' ? '#ffe14d' : '#8c8c8c', label);
+    sign(nextSign, GO, WHITE, 'NEXT');
   }
   const tell = (note) => { favNote = note; favUntil = performance.now() + 1800; };
   let filmed = false;                                 // this replay has been filmed already
@@ -1580,9 +1590,10 @@
     }
   }
   favorite.addEventListener('click', () => {
+    if (keeping || performance.now() < Math.max(favUntil, restUntil)) return;
+    restUntil = performance.now() + 500;                                       // a double click is one click
     if (saving()) { forget(); return; }
-    if (keeping || performance.now() < favUntil) return;
-    if (window.__brb.replayWaits()) { window.__brb.endReplay(); return; }
+    if (justSaved) { takeBack(); return; }
     if (!film) { window.__brb.seekReplay(0); startFilm(); }
     else if (film.at !== film.upTo) { window.__brb.seekReplay(film.upTo); film.at = film.upTo; }      // you moved it: go on from where the film stopped
     try { film.wanted = window.__brb.replayAbout(); } catch (e) { console.warn('[brb] could not save the replay', e); endFilm(); tell('NOT SAVED'); }
@@ -1592,13 +1603,12 @@
   function forget() { film.wanted = null; pace(1); drawFavorite(); update(); }
   // From here on the film plays at this speed: 1, or 1 / FAST for what was filmed fast.
   const pace = (rate) => { const { rates, ran } = film; if ((rates.length ? rates[rates.length - 1][1] : 1) !== rate) rates.push([ran, rate]); };
-  unsave.addEventListener('click', () => {
-    if (saving()) { forget(); return; }
+  function takeBack() {
     const id = justSaved;
-    if (!id) return;
     justSaved = 0;
     throwOut(id).then(() => tell('REMOVED'), (e) => { console.warn('[brb] could not delete the highlight', e); justSaved = id; }).then(() => { drawFavorite(); update(); });
-  });
+  }
+  nextSign.addEventListener('click', () => { if (nextUp()) window.__brb.endReplay(); });
   const throwOut = (id) => onShelf('readwrite', (list, videos) => { list.delete(id); videos.delete(id); });
   function endFilm() {
     if (!film) return;
@@ -1647,7 +1657,6 @@
       if (!video.size) throw new Error('the video is empty');
       await onShelf('readwrite', (clips, videos) => { clips.put(clip); videos.put(video, clip.id); });
       justSaved = clip.id;
-      tell('SAVED');
     } catch (e) { console.warn('[brb] could not save the highlight', e); tell('NOT SAVED'); }
     keeping = false;
     drawFavorite();
@@ -1962,7 +1971,7 @@
   });
 
   // Clicks on the mod's screens must not reach the game.
-  for (const node of [open, page, pause, redo, pauseMenu, calls, favorite, reel, tossPage]) {
+  for (const node of [open, page, pause, redo, pauseMenu, calls, favorite, nextSign, reel, tossPage]) {
     for (const type of ['pointerdown', 'pointerup', 'mousedown', 'mouseup', 'touchstart', 'touchend']) {
       node.addEventListener(type, (e) => e.stopPropagation());
     }
@@ -2124,9 +2133,9 @@
     if (aiming && name && name !== 'rm_match' && window.__brb.refit) window.__brb.refit();
     aiming = name === 'rm_match';
     drawFavorite();
-    const canKeep = inMatch && !paused && !boxed && favoriteUp();
-    place(favorite, canvas, 8, 42, 74, 34, canKeep);          // top left, under the replay mark and the weather: the level's name is at the bottom right
-    place(unsave, canvas, 88, 42, 74, 34, canKeep && (canUnsave() || !!saving()));
+    const onReplay = inMatch && !paused && !boxed && replayUp();
+    place(favorite, canvas, 8, 42, 88, 20, onReplay && favoriteUp());          // top left, under the replay mark and the weather: the level's name is at the bottom right
+    place(nextSign, canvas, 100, 42, 50, 20, onReplay && nextUp());
     drawCalls(canvas, inMatch && !boxed);
     drawSky(canvas, inMatch && !paused && !boxed);
     if (!inMatch) clearPops();
@@ -2165,7 +2174,7 @@
   afterGame = () => {
     if (!room) return;
     followFilm();
-    const now = `${room()}|${pageOpen}|${badgesOpen}|${spotsUp}|${seasonsUp}|${boxUp()}|${favoriteUp()}|${canUnsave()}|${!!saving()}|${ready.length > 0 && bookOf().snapped()}`;
+    const now = `${room()}|${pageOpen}|${badgesOpen}|${spotsUp}|${seasonsUp}|${boxUp()}|${favoriteUp()}|${replayUp()}|${nextUp()}|${ready.length > 0 && bookOf().snapped()}`;
     if (now !== before) { before = now; update(); }
   };
   gateFrames();                                      // from the start: without it the buttons only follow the timer above
@@ -4839,6 +4848,23 @@
       if (self[N.anim] === ANIM_ENGAGED) setAnim(self, self, 0);
       return undefined;
     };
+    // The teams switch sides after the first and third quarters and before overtime. With the drive direction locked, the game
+    // keeps your side of the screen the same, so there the wind has to turn around instead.
+    const sides = Object.keys(window).find((k) => {
+      const fn = read(window, k);
+      return typeof fn === 'function' && fn.length === 2 && source(fn).includes('"op_drivedir"') && new RegExp(`\\.${N.drivedir}\\s*=\\s*(\\w+\\()?-`).test(source(fn)) && source(fn).length < 3000;
+    });
+    const swap = sides && window[sides];
+    if (!swap) console.warn('[brb] switching sides not found: the wind keeps its direction');
+    else window[sides] = function () {
+      const way = hooks.safe(() => Number(hooks.match()[N.drivedir]), 0);
+      const result = swap.apply(this, arguments);
+      hooks.safe(() => {
+        const sky = on('weather') && !practice.active && hooks.weather(true);
+        if (sky && way && Number(hooks.match()[N.drivedir]) === way) sky[N.wind_dir] = (Number(sky[N.wind_dir]) + 4) % 8;
+      });
+      return result;
+    };
     // For the sign at the top of the screen before the snap, and during a replay.
     if (window.__brb) window.__brb.sky = () => {
       if (!on('weather') || practice.active) return null;
@@ -5992,39 +6018,44 @@
     };
   }
 
-  // What the weather does to a play, shown on the field and in replays: curling gusts blowing over the field and past the ball in the wind, a wet ball that drips,
+  // What the weather does to a play, shown on the field and in replays: gusts blowing over the field and past the ball in the wind, a wet ball that drips,
   // a frosted one that sheds flakes, a splash or a puff where it lands, and snow kicked up by anyone who runs.
-  const DROP = 0xffd08a, FLAKE = 0xffffff;         // blue, green, red
+  const DROP = 0xffd08a, FLAKE = 0xffffff, FAINT = 0xc4dcc4;         // blue, green, red
+  const PIXEL = 2;                                  // the game draws its art at twice its size
   const SPLASH_TIME = 380;                          // ms
   function installWeatherLooks(N, hooks, badges) {
     const mod = window.__brb, S = mod && mod.sprites && mod.sprites(), practice = mod && mod.practice;
     if (!S) { console.warn('[brb] sprites not found: weather only shows as signs'); return; }
     const draw = window[S.draw];
-    let splash = null, wasUp = false, blownAt = 0, blown = 0;
+    let splash = null, wasUp = false, blownAt = 0, blown = 0, pace = 16, drawnFrame = -1;
     const inReplay = () => !!(mod.replaying && mod.replaying());
-    // A gust drifts along with the wind and curls over once in a while. How far along and how far aside it is after s px,
-    // when its loops are so big (px), start every so many px and take so many px.
-    const curl = (s, size, every, length) => {
-      const t = Math.min(1, (((s % every) + every) % every) / length), turn = 2 * Math.PI * t * t * (3 - 2 * t);
-      return [s + size * Math.sin(turn), size * (1 - Math.cos(turn))];
-    };
-    // Curling gusts crossing the whole screen, more and faster in a stronger wind. Drawn once a frame, with the first player.
+    const heading = (sky) => { const angle = Number(sky[N.wind_dir]) * Math.PI / 4; return [Math.round(Math.cos(angle)), -Math.round(Math.sin(angle))]; };   // -1, 0 or 1 across and down
+    // A line of whole game pixels: straight, or in steps when the wind blows at a slant. x, y is its front, ux and uy where it goes.
+    function line(self, x, y, ux, uy, many, colour, alpha) {
+      if (ux && uy) { for (let n = 0; n < many; n++) S.fill(self, x - ux * n * PIXEL, y - uy * n * PIXEL, PIXEL, PIXEL, colour, alpha); return; }
+      const long = many * PIXEL, back = long - PIXEL;
+      S.fill(self, x - (ux > 0 ? back : 0), y - (uy > 0 ? back : 0), ux ? long : PIXEL, uy ? long : PIXEL, colour, alpha);
+    }
+    // Gusts crossing the whole screen, more and faster in a stronger wind. Drawn once a frame, with the first player.
     // They blow over the field at one speed, whatever the camera does: the same patch of gusts, WIDE by HIGH, again and again.
-    const WIDE = 1120, HIGH = 700;
+    const WIDE = 1120, HIGH = 700, EDGE = 80;                  // EDGE: more than the length of a gust, so none goes while its tail still shows
     function wind(self, sky, now) {
       const view = mod.view, force = Number(sky[N.wind]);
-      if (now - blownAt < 5 || !(force > 0) || !view) return;
-      blown += Math.min(50, now - blownAt) / 1000;             // a pause or a hitch doesn't make them jump
+      if (!(force > 0) || !view || view.frame === drawnFrame) return;
+      drawnFrame = view.frame;
+      const took = now - blownAt;
       blownAt = now;
-      const angle = Number(sky[N.wind_dir]) * Math.PI / 4, dx = Math.cos(angle), dy = -Math.sin(angle), wrap = (v, size) => ((v % size) + size) % size;
-      const long = 26 + force * 2, size = 13 + force * 0.4;
-      for (let i = 0; i < 2 + force * 1.2; i++) {
-        const gone = blown * (60 + force * 24) * (0.9 + (i % 4) * 0.07), from = gone + i * 57, side = i % 2 ? 1 : -1;
-        const left = view.x - 80 + wrap(i * 0.618 * WIDE + gone * dx - view.x, WIDE), top = view.y - 80 + wrap((i * 0.381 + 0.13) * HIGH + gone * dy - view.y, HIGH);
-        for (let x = left; x < view.x + view.w + 80; x += WIDE) for (let y = top; y < view.y + view.h + 80; y += HIGH)
-        for (let n = 0; n < long; n++) {
-          const [along, aside] = curl(from - n * 3, size, 125, 95), on = along - from, off = aside * side + Math.sin((from - n * 3) / 22) * 5, thick = n < long * 0.4 ? 3 : n < long * 0.75 ? 2 : 1;    // thinner toward its tail
-          S.fill(self, x + dx * on - dy * off, y + dy * on + dx * off, thick, thick, FLAKE, 1);
+      pace = took > 200 ? 16 : pace + (Math.min(50, took) - pace) * 0.1;      // frames never take quite the same time: evened out, or the gusts shake
+      blown += pace / 1000;
+      const [ux, uy] = heading(sky), slant = ux && uy ? Math.SQRT1_2 : 1, wrap = (v, size) => ((v % size) + size) % size;
+      for (let i = 0; i < 3 + force * 1.3; i++) {
+        const gone = blown * (70 + force * 24) * (0.85 + (i % 4) * 0.1) * slant, side = i % 2 ? PIXEL : -PIXEL;
+        const left = view.x - EDGE + wrap(i * 0.618 * WIDE + gone * ux - view.x, WIDE), top = view.y - EDGE + wrap((i * 0.381 + 0.13) * HIGH + gone * uy - view.y, HIGH);
+        // A long line, and a short one trailing it a pixel to the side.
+        const front = Math.round((8 + (i % 3) * 3 + force * 0.5) * slant), gap = Math.round(3 * slant), tail = Math.round((4 + (i % 2) * 2) * slant), behind = (front + gap) * PIXEL;
+        for (let x = left; x < view.x + view.w + EDGE; x += WIDE) for (let y = top; y < view.y + view.h + EDGE; y += HIGH) {
+          line(self, x, y, ux, uy, front, FLAKE, 1);
+          line(self, x - ux * behind - (uy ? side : 0), y - uy * behind + (ux && !uy ? side : 0), ux, uy, tail, FAINT, 1);
         }
       }
     }
@@ -6041,13 +6072,10 @@
       }
       if (!flying) return;
       if (wind > 0 && !badges.steady()) {
-        const angle = Number(sky[N.wind_dir]) * Math.PI / 4, dx = Math.cos(angle), dy = -Math.sin(angle), many = 2 + Math.ceil(wind / 2);
+        const [ux, uy] = heading(sky), slant = ux && uy ? Math.SQRT1_2 : 1, many = 2 + Math.ceil(wind / 2);
         for (let i = 0; i < many; i++) {
-          const t = share(now, 620 - wind * 28, i * 0.618, 1), at = (t - 0.5) * (56 + wind * 3), lane = ((i * 7) % 5 - 2) * 6, side = i % 2 ? 1 : -1;
-          for (let n = 0; n < 6 + wind / 2; n++) {
-            const [along, aside] = curl(at + 14 - n * 3, 5, 200, 32), off = lane + aside * side;
-            dot(ball, x + dx * (along - 14) - dy * off, y + dy * (along - 14) + dx * off, 2, FLAKE, Math.sin(t * Math.PI) * 0.75);
-          }
+          const t = share(now, 620 - wind * 28, i * 0.618, 1), at = (t - 0.5) * (56 + wind * 3) * slant, lane = ((i * 7) % 5 - 2) * 6 * slant;
+          line(ball, x + ux * at - uy * lane, y + uy * at + ux * lane, ux, uy, Math.round((4 + wind / 2) * slant), FLAKE, Math.sin(t * Math.PI) * 0.75);
         }
       }
       if (type === 1) {
@@ -7044,12 +7072,13 @@
       console.warn('[brb] camera not found, long throws keep the normal view');
       return;
     }
-    const view = { x: 0, y: 0, w: 480, h: 270 };      // what the camera shows, for signs over players
+    const view = { x: 0, y: 0, w: 480, h: 270, frame: 0 };      // what the camera shows, for signs over players. frame: goes up by one each frame
     let zoom = 1, slide = 0, targetZoom = 1, targetSlide = 0, applied = 0, camera = null, dir = 1, gameX = 0;
     const real = { size: window[names.size], getX: window[names.getX], setPos: window[names.setPos] };
 
     // Called once per frame by the match camera, before it reads and moves the view.
     window[names.size] = function (cam, w, h) {
+      view.frame++;
       try {
         const inst = (id) => window[lookupKey](null, null, id);
         const ball = window.global[N.master_ball] > 0 ? inst(window.global[N.master_ball]) : null;
@@ -7154,6 +7183,7 @@
   // dragged or skipped. Three "is this a browser" checks turn it off, so answer no during just those calls.
   const BIG_GAIN = 20;           // yards a play has to beat for a dynamic replay
   const BALL_DOWN = [4, 8];      // ball states: tackled or out of bounds
+  const BY_BUTTONS = [162, 32, 74];      // left of this and between these: around FAVORITE and NEXT. A tap that just misses them doesn't skip the replay
   const TAP_SLOP = 6;            // a press that moves less than this is a tap
   const PLAYING = 2, REPLAYING = 3;   // what the match is doing
   function installReplay(N, inst, controllerId) {
@@ -7194,7 +7224,7 @@
     const skipShow = window[show], skipRecord = window[record];
     // The mod draws the QB's running legs itself, so record him the way he looks, with his throwing arm on the side.
     const ARM = 'brbArm', REACH = 'brbReach', FLYING = 'brbFlying', SIGNS = 'brbSigns', arms = new Map(), reaches = new Map();
-    let recorded = 0, ending = false, why = 0, waiting = false;    // waiting: a highlight was just saved, so play on until a tap
+    let recorded = 0, ending = false, why = 0;
     const finish = () => { const match = inst(controllerId); window[end](match, match); };
     window[record] = function (self) {
       if (!mode()) return skipRecord.apply(this, arguments);
@@ -7225,14 +7255,14 @@
     }
     window[show] = function (self) {
       if (!mode() && !playing()) return skipShow.apply(this, arguments);
-      // The game plays it over and over until you tap, which looks like a freeze. Once is enough.
+      // It plays over and over until you tap or press NEXT, so there is time to save it.
       if (!ending && playing() && world[N.replay_frame] >= window[count](self[N.my_replay]) && window[count](self[N.my_replay]) > 0) {
         ending = true;
         setTimeout(() => {                                                   // not halfway through a frame
           const mod = window.__brb;
           if (playing()) {
-            if (saving()) { waiting = true; mod.replayOver(); }
-            if (waiting) world[N.replay_frame] = 0; else finish();
+            if (saving()) mod.replayOver();
+            world[N.replay_frame] = 0;
           }
           ending = false;
         }, 0);
@@ -7263,7 +7293,6 @@
       lookUp: (map, key) => window[options](map, key),
       length: () => window[count](inst(world[N.master_ball])[N.my_replay]),
       reason: () => why,
-      waiting: () => waiting,
       finish: () => { if (playing()) finish(); },
     });
     window[start] = function (self, other, reason) {
@@ -7271,7 +7300,6 @@
       try { play = mode() === 2 || (mode() === 1 && big(Number(reason))); } catch (e) { console.warn('[brb] replay skipped', e); }
       if (!recorded) play = false;                 // nothing to show: the replay would sit still forever
       recorded = 0;
-      waiting = false;
       arms.clear();
       signs = [];
       seen = -1;
@@ -7299,9 +7327,11 @@
     const release = (e) => {
       if (!press || !e.isPrimary) return;
       const tap = e.type === 'pointerup' && !press.dragged && performance.now() - press.at < 400;
+      const { x, y, wide } = press;
       press = null;
       world[N.replay_drag_x] = 0;
-      if (tap && playing()) finish();
+      const frame = document.querySelector('canvas').getBoundingClientRect(), at = [(x - frame.left) * 480 / wide, (y - frame.top) * 480 / wide];
+      if (tap && playing() && !(at[0] < BY_BUTTONS[0] && at[1] > BY_BUTTONS[1] && at[1] < BY_BUTTONS[2])) finish();
     };
     window.addEventListener('pointerup', release, true);
     window.addEventListener('pointercancel', release, true);
@@ -7344,7 +7374,6 @@
         before: before.join('-'), score: after.join('-'), points, clock: `${quarter > 4 ? 'OT' : `Q${quarter}`} ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`,
       };
     };
-    mod.replayWaits = replay.waiting;
     mod.endReplay = replay.finish;
     mod.replayAt = () => Number(world[N.replay_frame]);
     mod.seekReplay = (frame) => { world[N.replay_frame] = frame; };
