@@ -25,16 +25,15 @@
     for (let i = 0; i < 4; i++) g.fillRect(box[0] + 36 - 4 * (i + 1), box[1] + 22 + (way < 0 ? i : 3 - i) * 4, 8 * (i + 1), 4);
   }
   // His awards on one line: the picture, the name and how many, so this also tells what the pictures in the rows are.
-  const AWARD_STEP = 28;
   function drawAwards(g, awards, left, y) {
     if (!awards.length) { text(g, 'NONE', left, y + 4); return; }
-    const many = (n) => (n > 1 ? `X${n}` : ''), wide = (names) => awards.reduce((sum, { name, n }) => sum + AWARD_STEP + measure(names ? [name, many(n)].join(' ').trim() : many(n), 1) + 14, 0);
+    const many = (n) => (n > 1 ? `X${n}` : ''), wide = (names) => awards.reduce((sum, { key, name, n }) => sum + awardWide(key) + measure(names ? [name, many(n)].join(' ').trim() : many(n), 1) + 14, 0);
     const names = left + wide(true) <= 954;                     // without the names if he won everything
     awards.reduce((x, { key, name, n }) => {
       const words = names ? [name, many(n)].join(' ').trim() : many(n);
-      drawIcon(g, AWARD_ART[key], x, y, 2);
-      text(g, words, x + AWARD_STEP, y + 4);
-      return x + AWARD_STEP + measure(words, 1) + 14;
+      drawAward(g, key, x, y);
+      text(g, words, x + awardWide(key), y + 4);
+      return x + awardWide(key) + measure(words, 1) + 14;
     }, left);
   }
   // How far the seasons can scroll.
@@ -55,26 +54,32 @@
     g.fillRect(0, 0, 960, 540);
     text(g, his.name, 480, 19, 0.5, 2);
     g.fillStyle = PANEL;
-    g.fillRect(12, 60, 936, 94);
+    g.fillRect(12, 54, 936, 106);
     const wides = his.facts.map((fact) => Math.max(...fact.map((word) => measure(word, 1)))), between = Math.min(70, (912 - wides.reduce((a, b) => a + b, 0)) / (wides.length - 1));
     his.facts.reduce((x, [what, value], i) => {
-      text(g, what, x, 66, 0, 1, FACT);
-      text(g, value, x, 86);
+      text(g, what, x, 59, 0, 1, FACT);
+      text(g, value, x, 78);
       return x + wides[i] + between;
     }, 24);
-    text(g, 'BADGES', 24, 108, 0, 1, FACT);
-    text(g, his.badges, 134, 108);
-    text(g, 'AWARDS', 24, 132, 0, 1, FACT);
-    drawAwards(g, his.awards, 134, 128);
+    text(g, 'BADGES', 24, 107, 0, 1, FACT);
+    if (!his.badges.length) text(g, 'NONE', 134, 107);
+    his.badges.reduce((x, { id, name }) => {
+      if (BADGE_ART[id]) drawIcon(g, BADGE_ART[id], x, 98, 2);
+      text(g, name, x + 40, 107);
+      return x + 40 + measure(name, 1) + 24;
+    }, 134);
+    text(g, 'AWARDS', 24, 137, 0, 1, FACT);
+    drawAwards(g, his.awards, 134, 133);
     // Every column as wide as its widest number, and the room that is left shared out.
-    const all = [table.heads, ...table.rows, table.total], wide = table.heads.map((_, i) => Math.max(...all.map((row) => (Array.isArray(row[i]) ? row[i].length * AWARD_STEP : measure(row[i], 1)))));
-    const gap = Math.min(90, (904 - wide.reduce((a, b) => a + b, 0)) / (wide.length - 1));
+    // Many awards beside many columns: the pictures overlap a little, like on the game's cards, so the numbers stay apart.
+    const all = [table.heads, ...table.rows, table.total], wide = table.heads.map((_, i) => Math.max(...all.map((row) => (Array.isArray(row[i]) ? row[i].reduce((sum, { key }) => sum + awardWide(key), 0) : measure(row[i], 1)))));
+    const last = wide.length - 1, pictures = wide[last], room = 904 - wide.reduce((a, b) => a + b, -pictures), squeeze = pictures ? Math.max(0.55, Math.min(1, (room - 11 * last) / pictures)) : 1;
+    const gap = Math.min(90, (room - pictures * squeeze) / last);
     const line = (row, y) => {
       let x = 24;
       row.forEach((cell, i) => {
-        const last = i === row.length - 1;                     // the season and the awards start at the left, numbers end at the right
-        if (Array.isArray(cell)) cell.forEach(({ key }, n) => drawIcon(g, AWARD_ART[key], x + n * AWARD_STEP, y - 4, 2));
-        else text(g, cell, i && !last ? x + wide[i] : x, y, i && !last ? 1 : 0);
+        if (Array.isArray(cell)) cell.reduce((at, { key }) => { drawAward(g, key, at, y - 4); return at + awardWide(key) * squeeze; }, x);
+        else text(g, cell, i ? x + wide[i] : x, y, i ? 1 : 0);      // the season starts at the left, numbers end at the right
         x += wide[i] + gap;
       });
     };

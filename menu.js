@@ -12,7 +12,7 @@
     ['myPlays', 'MY PLAYS', 'DRAW UP TO 3 PLAYS OF YOUR OWN IN THE PLAYBOOK AND CALL EACH ONE ONCE PER GAME, BEFORE THE SNAP. PLAY 1 NEEDS A 4 STAR OFFENSIVE COORDINATOR, PLAY 2 A 4 STAR QB, PLAY 3 BOTH AT 5 STARS.'],
     ['legend', 'LEGEND', 'ADDS A LEVEL PAST EXTREME. TURN THIS ON, THEN PICK LEGEND ON THE DIFFICULTY BUTTON. A FASTER, TIGHTER DEFENSE THAT LEARNS: IT DOUBLES YOUR FAVORITE TARGET, JUMPS THE RUN IF YOU RUN A LOT AND CHASES A QB WHO LEAVES THE POCKET.'],
     ['weather', 'WEATHER', 'ACCURATE WEATHER BY CITY AND SEASON, AND IT MATTERS. RAIN: SHORTER, WILDER THROWS, A FEW DROPS, MISSED TACKLES AND DROPPED INTERCEPTIONS. SNOW: BOTH TEAMS SLOW DOWN AND TIRE, AND THE SAME AS RAIN BUT LESS. WIND PUSHES THROWS THE WAY THE ARROW POINTS. HURTS THE OTHER OFFENSE TOO. STARTS NEXT GAME.'],
-    ['badges', 'BADGES', 'A 5 STAR PLAYER ON OFFENSE, OR A KICKER, WEARS 1 OF 3 BADGES, AND 2 AT 6 STARS. CHANGE THEM ANY TIME ON HIS PAGE. WITH A TALENT SPOTTER ON OFFENSE, A 5 STAR POTENTIAL PLAYER CAN GO 2 PAST EVERY LIMIT. MAX THEM ALL FOR 6 STARS. STAMINA PAST 10: HE GETS STRONGER EVERY QUARTER.'],
+    ['badges', 'BADGES', 'A 5 STAR PLAYER ON OFFENSE, OR A KICKER, WEARS 1 OF 3 BADGES, AND 2 AT 6 STARS. CHANGE THEM ANY TIME ON HIS PAGE. WITH A TALENT SPOTTER ON OFFENSE, A 5 STAR POTENTIAL PLAYER CAN GO 2 PAST EVERY LIMIT. MAX THEM ALL FOR 6 STARS. HE ALSO RAISES PLAYERS WHO JOIN AFTER HIM. STAMINA PAST 10: HE GETS STRONGER EVERY QUARTER.'],
     ['positions', 'POSITIONS', 'PLAY ONE BACK, TIGHT END OR RECEIVER AT ANOTHER OF THOSE SPOTS. PRESS SWITCH ON THE ROSTER BETWEEN GAMES. WHOEVER HE REPLACES SITS. IF HE WAS A STARTER, THE NEXT MAN AT HIS OWN POSITION STARTS FOR HIM. HE KEEPS HIS OWN RATINGS, SPEED, BADGES AND STATS.'],
     ['bonus', 'BONUS', 'HARDER GAMES PAY MORE: DOUBLE ON EXTREME, TRIPLE ON LEGEND. CC IS THE COACHING CREDITS YOU EARN. FOR THE RETRO BOWL CREDITS, EVERY GAME OF THE SEASON HAS TO BE THAT HARD. XP IS WHAT YOUR PLAYERS AND COORDINATORS LEARN FROM A GAME. PICK ONE OR BOTH.'],
     ['awards', 'AWARDS', 'OPOY, DPOY AND ROTY NO LONGER NEED A DIVISION TITLE. MVP STILL DOES, UNLESS THE SEASON IS RIDICULOUS, LIKE 5000 YARDS AND 40 TOUCHDOWNS FOR A QB. ADDS PRO BOWL AND ALL PRO, FIRST AND SECOND TEAM. A PLAYER NEEDS 13 GAMES. SEE THEM IN THE NEWS AND UNDER BY SEASON.'],
@@ -109,7 +109,7 @@
   // Each player's stats by season, by career and then by player. Kept apart, because it is only read when it is needed.
   const SEASONS_KEY = 'brb.seasons';
   const numbers = (list) => Array.isArray(list) && list.every(Number.isFinite);
-  const isSeason = (row) => !!row && numbers([row.year, row.age, row.games]) && numbers(row.had) && numbers(row.stats);
+  const isSeason = (row) => !!row && numbers([row.year, row.age, row.games]) && numbers(row.had) && numbers(row.stats) && (row.levels === undefined || numbers(row.levels));
   let bySeason = null;
   const allSeasons = () => bySeason || (bySeason = readStored(SEASONS_KEY));
   window.__brb.seasons = (id) => {
@@ -122,11 +122,11 @@
     try { localStorage.setItem(SEASONS_KEY, JSON.stringify(bySeason)); } catch (err) { console.warn('[brb] could not save the stats by season', err); }
   };
   // The talent spotter's work, by player: lent: 6 star potential that goes when he does. raised: who each coach took up to 5.
-  // base: his four limits from before, which say what 6 stars takes for him.
+  // base: his four limits from before, which say what 6 stars takes for him. met: who each coach has already worked with.
   const SPOTTER_KEY = 'brb.spotter';
-  const spotter = { lent: {}, raised: {}, base: {}, ...readStored(SPOTTER_KEY) };
-  for (const part of ['lent', 'raised', 'base']) if (!spotter[part] || typeof spotter[part] !== 'object') spotter[part] = {};
-  for (const id of Object.keys(spotter.raised)) if (!Array.isArray(spotter.raised[id])) delete spotter.raised[id];
+  const spotter = { lent: {}, raised: {}, base: {}, met: {}, ...readStored(SPOTTER_KEY) };
+  for (const part of ['lent', 'raised', 'base', 'met']) if (!spotter[part] || typeof spotter[part] !== 'object') spotter[part] = {};
+  for (const part of ['raised', 'met']) for (const id of Object.keys(spotter[part])) if (!Array.isArray(spotter[part][id])) delete spotter[part][id];
   for (const [id, base] of Object.entries(spotter.base)) if (!Array.isArray(base) || base.length !== 4 || !base.every((n) => Number.isInteger(n) && n >= 1 && n <= 10)) delete spotter.base[id];
   window.__brb.spotter = spotter;
   window.__brb.keepSpotter = () => { try { localStorage.setItem(SPOTTER_KEY, JSON.stringify(spotter)); } catch (err) { console.warn('[brb] could not save the talent spotter', err); } };
@@ -483,7 +483,7 @@
       '.......LL.......', '....L..LL..L....', '.....L.LL.L.....', '..L...LLLL...L..', '..LL...LL...LL..', '...LLL.LL.LLL...', '.LL..LLLLLL..LL.', '...LLLLWWLLLL...',
       '...LLLLWWLLLL...', '.LL..LLLLLL..LL.', '...LLL.LL.LLL...', '..LL...LL...LL..', '..L...LLLL...L..', '.....L.LL.L.....', '....L..LL..L....', '.......LL.......'],
   };
-  // The awards under BY SEASON, 12 by 12.
+  // The awards under BY SEASON, 12 by 12. The game has its own picture of the first six: these are for when it is not found.
   const AWARD_ART = {
     rings: [                    // a championship ring
       '....KKKK....', '...KLWLLK...', '...KLLLlK...', '..KKKllKKK..', '.KYYYKKYYYK.', '.KYYKKKKYYK.',
@@ -518,6 +518,36 @@
       for (let c = 0; c < row.length; c++) if (PAINT[row[c]]) { g.fillStyle = PAINT[row[c]]; g.fillRect(x + c * size, y + r * size, size, size); }
     });
   }
+  // The game's own ring and medals. Their numbers differ from site to site, so look for the first sprite of 7 by 12 with a
+  // picture for each medal, and the ring that comes after it.
+  const MEDALS = ['roty', 'mvp', 'opoy', 'dpoy', 'rbmvp'], awardPictures = {};
+  let awardSprites = null;
+  function gameAward(key) {
+    const S = window.__brb.sprites(), medal = MEDALS.indexOf(key);
+    if (!S || (medal < 0 && key !== 'rings')) return null;
+    if (awardPictures[key]) return awardPictures[key];
+    try {
+      if (!awardSprites) {
+        const find = (from, w, h, n) => { for (let id = from; id < 1000; id++) { let size; try { size = S.size(id); } catch (e) { continue; } if (size[0] === w && size[1] === h && S.count(id) === n) return id; } return -1; };
+        const medals = find(0, 7, 12, MEDALS.length);
+        awardSprites = { medals, ring: medals < 0 ? -1 : find(medals, 11, 11, 1) };
+      }
+      const id = medal < 0 ? awardSprites.ring : awardSprites.medals;
+      const p = id < 0 ? null : S.pixels(id, Math.max(0, medal));
+      if (!p || !p.w) return null;
+      const picture = document.createElement('canvas');
+      [picture.width, picture.height] = S.size(id);
+      picture.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(p.data), p.w, p.h), p.x, p.y);
+      return awardPictures[key] = picture;
+    } catch (e) { awardSprites = { medals: -1, ring: -1 }; console.warn('[brb] the game\'s award pictures not found', e); return null; }
+  }
+  // An award at twice its size, and how much room it takes.
+  function drawAward(g, key, x, y) {
+    const picture = gameAward(key);
+    if (picture) g.drawImage(picture, x, y, picture.width * 2, picture.height * 2);
+    else drawIcon(g, AWARD_ART[key], x, y, 2);
+  }
+  const awardWide = (key) => (gameAward(key) || { width: 12 }).width * 2 + 5;
   // The same pictures for the game to draw: runs of one colour, [x, y, length, colour as blue, green, red].
   const artRuns = {};
   window.__brb.badgeArt = (id) => {
@@ -1440,16 +1470,15 @@
     for (let i = 0; i < 4; i++) g.fillRect(box[0] + 36 - 4 * (i + 1), box[1] + 22 + (way < 0 ? i : 3 - i) * 4, 8 * (i + 1), 4);
   }
   // His awards on one line: the picture, the name and how many, so this also tells what the pictures in the rows are.
-  const AWARD_STEP = 28;
   function drawAwards(g, awards, left, y) {
     if (!awards.length) { text(g, 'NONE', left, y + 4); return; }
-    const many = (n) => (n > 1 ? `X${n}` : ''), wide = (names) => awards.reduce((sum, { name, n }) => sum + AWARD_STEP + measure(names ? [name, many(n)].join(' ').trim() : many(n), 1) + 14, 0);
+    const many = (n) => (n > 1 ? `X${n}` : ''), wide = (names) => awards.reduce((sum, { key, name, n }) => sum + awardWide(key) + measure(names ? [name, many(n)].join(' ').trim() : many(n), 1) + 14, 0);
     const names = left + wide(true) <= 954;                     // without the names if he won everything
     awards.reduce((x, { key, name, n }) => {
       const words = names ? [name, many(n)].join(' ').trim() : many(n);
-      drawIcon(g, AWARD_ART[key], x, y, 2);
-      text(g, words, x + AWARD_STEP, y + 4);
-      return x + AWARD_STEP + measure(words, 1) + 14;
+      drawAward(g, key, x, y);
+      text(g, words, x + awardWide(key), y + 4);
+      return x + awardWide(key) + measure(words, 1) + 14;
     }, left);
   }
   // How far the seasons can scroll.
@@ -1470,26 +1499,32 @@
     g.fillRect(0, 0, 960, 540);
     text(g, his.name, 480, 19, 0.5, 2);
     g.fillStyle = PANEL;
-    g.fillRect(12, 60, 936, 94);
+    g.fillRect(12, 54, 936, 106);
     const wides = his.facts.map((fact) => Math.max(...fact.map((word) => measure(word, 1)))), between = Math.min(70, (912 - wides.reduce((a, b) => a + b, 0)) / (wides.length - 1));
     his.facts.reduce((x, [what, value], i) => {
-      text(g, what, x, 66, 0, 1, FACT);
-      text(g, value, x, 86);
+      text(g, what, x, 59, 0, 1, FACT);
+      text(g, value, x, 78);
       return x + wides[i] + between;
     }, 24);
-    text(g, 'BADGES', 24, 108, 0, 1, FACT);
-    text(g, his.badges, 134, 108);
-    text(g, 'AWARDS', 24, 132, 0, 1, FACT);
-    drawAwards(g, his.awards, 134, 128);
+    text(g, 'BADGES', 24, 107, 0, 1, FACT);
+    if (!his.badges.length) text(g, 'NONE', 134, 107);
+    his.badges.reduce((x, { id, name }) => {
+      if (BADGE_ART[id]) drawIcon(g, BADGE_ART[id], x, 98, 2);
+      text(g, name, x + 40, 107);
+      return x + 40 + measure(name, 1) + 24;
+    }, 134);
+    text(g, 'AWARDS', 24, 137, 0, 1, FACT);
+    drawAwards(g, his.awards, 134, 133);
     // Every column as wide as its widest number, and the room that is left shared out.
-    const all = [table.heads, ...table.rows, table.total], wide = table.heads.map((_, i) => Math.max(...all.map((row) => (Array.isArray(row[i]) ? row[i].length * AWARD_STEP : measure(row[i], 1)))));
-    const gap = Math.min(90, (904 - wide.reduce((a, b) => a + b, 0)) / (wide.length - 1));
+    // Many awards beside many columns: the pictures overlap a little, like on the game's cards, so the numbers stay apart.
+    const all = [table.heads, ...table.rows, table.total], wide = table.heads.map((_, i) => Math.max(...all.map((row) => (Array.isArray(row[i]) ? row[i].reduce((sum, { key }) => sum + awardWide(key), 0) : measure(row[i], 1)))));
+    const last = wide.length - 1, pictures = wide[last], room = 904 - wide.reduce((a, b) => a + b, -pictures), squeeze = pictures ? Math.max(0.55, Math.min(1, (room - 11 * last) / pictures)) : 1;
+    const gap = Math.min(90, (room - pictures * squeeze) / last);
     const line = (row, y) => {
       let x = 24;
       row.forEach((cell, i) => {
-        const last = i === row.length - 1;                     // the season and the awards start at the left, numbers end at the right
-        if (Array.isArray(cell)) cell.forEach(({ key }, n) => drawIcon(g, AWARD_ART[key], x + n * AWARD_STEP, y - 4, 2));
-        else text(g, cell, i && !last ? x + wide[i] : x, y, i && !last ? 1 : 0);
+        if (Array.isArray(cell)) cell.reduce((at, { key }) => { drawAward(g, key, at, y - 4); return at + awardWide(key) * squeeze; }, x);
+        else text(g, cell, i ? x + wide[i] : x, y, i ? 1 : 0);      // the season starts at the left, numbers end at the right
         x += wide[i] + gap;
       });
     };

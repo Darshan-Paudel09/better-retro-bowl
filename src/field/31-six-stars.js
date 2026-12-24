@@ -145,20 +145,54 @@
     // players below 5 comes first, and whoever got that from this coach needs another one to go past 5.
     const SPOTTER = 2;
     const coachId = (coach) => ['fname', 'lname', 'randnum'].map((key) => window[team.read](coach, key)).join('|');
-    function spotterOnStaff() {
-      const list = hooks.game()[N.stafflist];
+    const DEFENSE_COACH = 101;
+    function spottersOnStaff() {
+      const list = hooks.game()[N.stafflist], out = [];
       for (let i = 0; i < 6; i++) {
         let coach;
-        try { coach = window[hooks.at](list, i); } catch (e) { return null; }
-        if (!(coach >= 0)) return null;
-        if (get(coach, 'position') !== 101 && get(coach, 'trait') === SPOTTER) return coach;
+        try { coach = window[hooks.at](list, i); } catch (e) { break; }
+        if (!(coach >= 0)) break;
+        if (get(coach, 'trait') === SPOTTER) out.push(coach);
       }
-      return null;
+      return out;
     }
+    // The game only has a talent spotter raise potential on the day he is hired. Here whoever joins later gets the same half
+    // star, once: the game does it, with only the new players on its roster. met: who each coach has seen.
+    const teach = window[hooks.spotted], canTeach = !!(hooks.newList && hooks.addRow);
+    if (!canTeach) console.warn('[brb] talent spotter: new players keep their potential');
+    function newTo(coach) {
+      const id = coachId(coach), men = hooks.team();
+      if (!spotter.met[id]) {                                      // from before the mod kept this: only those he is known to have raised, or everyone
+        const known = spotter.raised[id];
+        spotter.met[id] = men.filter((map) => !known || !reaches(map) || potentialOf(map) >= 10 || known.includes(idOf(map))).map(idOf);
+      }
+      return men.filter((map) => !spotter.met[id].includes(idOf(map)));
+    }
+    function meet(coach) {
+      const men = newTo(coach), id = coachId(coach), game = hooks.game();
+      if (!men.length) return false;
+      const below = men.filter((map) => reaches(map) && potentialOf(map) < 10), had = below.map(potentialOf), all = game[N.roster], list = window[hooks.newList]();
+      for (const map of men) window[hooks.addRow](list, map);
+      game[N.roster] = list;
+      try { teach(game, game, coach); } finally { game[N.roster] = all; }
+      spotter.met[id].push(...men.map(idOf));
+      spotter.raised[id] = [...(spotter.raised[id] || []), ...below.filter((map, i) => potentialOf(map) > had[i]).map(idOf)];
+      return true;
+    }
+    // His id has a number in it that the game only gives him on his first play. Give it now, so he is not taken for someone new then.
+    const number = () => { for (const map of hooks.team()) if (!(Number(window[team.read](map, 'randnum')) >= 0)) window[hooks.set](map, 'randnum', Math.floor(Math.random() * 1000)); };
+    const inMatch = () => !!mod.roomName && mod.roomName() === 'rm_match';
+    const working = () => on('badges') && !(mod.practice && mod.practice.active) && !inMatch() && hooks.game()[N.stafflist] >= 0;
     function lend() {
       if (!on('badges') || (mod.practice && mod.practice.active) || !(hooks.game()[N.stafflist] >= 0)) return;
-      const coach = spotterOnStaff(), done = coach ? spotter.raised[coachId(coach)] || [] : [];
+      const staff = spottersOnStaff(), coach = staff.find((one) => get(one, 'position') !== DEFENSE_COACH) || null;
       let changed = false;
+      if (staff.length && !inMatch()) number();
+      if (canTeach && !inMatch()) for (const one of staff) {
+        const first = !spotter.met[coachId(one)];
+        if (meet(one) || first) mod.keepSpotter();                  // at once: a second half star is worse than none
+      }
+      const done = coach ? spotter.raised[coachId(coach)] || [] : [];
       for (const map of hooks.team()) {
         if (!canReach(map)) continue;
         const id = idOf(map), potential = potentialOf(map);
@@ -184,11 +218,24 @@
       }
       if (changed) mod.keepSpotter();
     }
-    const spotted = window[hooks.spotted];
-    window[hooks.spotted] = function (self, other, coach) {
-      const below = hooks.safe(() => (get(coach, 'position') !== 101 ? hooks.team().filter((map) => reaches(map) && potentialOf(map) < 10).map(idOf) : []), []);
-      const result = spotted.apply(this, arguments);
+    // Not every way to get a player saves the career. The game asks who sits whenever the roster opens, so look then too.
+    const tag = hooks.tagBackups && window[hooks.tagBackups];
+    if (tag) window[hooks.tagBackups] = function () {
+      const result = tag.apply(this, arguments);
       hooks.safe(() => {
+        if (!canTeach || !keep || !working() || !spottersOnStaff().some((coach) => newTo(coach).length)) return;
+        const game = hooks.game();
+        window[hooks.save](game, game);                            // which has them meet first
+      });
+      return result;
+    };
+    window[hooks.spotted] = function (self, other, coach) {
+      hooks.safe(number);
+      const below = hooks.safe(() => (get(coach, 'position') !== DEFENSE_COACH ? hooks.team().filter((map) => reaches(map) && potentialOf(map) < 10).map(idOf) : []), []);
+      const result = teach.apply(this, arguments);
+      hooks.safe(() => {
+        spotter.met[coachId(coach)] = hooks.team().map(idOf);
+        mod.keepSpotter();
         if (below.length) { spotter.raised[coachId(coach)] = below; mod.keepSpotter(); }
         lend();
       });

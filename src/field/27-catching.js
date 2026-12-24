@@ -10,7 +10,7 @@
   const MOSS_GUARDS = 0.8, GUARDS_WITHIN = 45;   // how many picks by a man this close to him (px) he knocks loose
   const ONE_HAND_HOLDS = 0.3;          // how many one hand catches nobody can break up
   const TOO_LOW = 12, DIVING = 5;      // px and the game's number for a dive: not a ball he can go up for
-  const SWAT = 3;                      // px a tick: how hard a broken up pass is hit down
+  const SWAT = 3, BATTED_DOWN = 0.7;   // px a tick: how hard a broken up pass is hit down, and how many of LEGEND's are. The others pop up
   const LEAP = 10;                     // the game's number for jumping
   function installCatching(N, inst, hooks, legend, badges, weather) {
     const { catching, tipped, bump, drop, safe } = hooks;
@@ -73,13 +73,15 @@
     // MOSS on a ball he can't win: he gets an arm in, and it is only a broken up pass.
     const guarded = (foe) => rollOf(foe).jump < MOSS_GUARDS && [...rolls.keys()].some((p) => hooks.mine(p) && badges.has(p, 'moss') && Math.hypot(p.x - foe.x, p.y - foe.y) < GUARDS_WITHIN);
 
-    // The defender goes up and swats it into the ground, so nobody gets a second chance at it.
+    // The defender goes up and gets a hand on it. Mostly he swats it into the ground, so nobody gets a second chance at it.
     function knockAway(p, foe) {
       const ball = hooks.ball();
       window[bump](p, p);
       window[drop](foe, foe, false);
-      ball[N.velocity] = 1.5 + Math.random();
-      ball[N.zvel] = -SWAT;
+      if (!legend.active() || Math.random() < BATTED_DOWN) {
+        ball[N.velocity] = 1.5 + Math.random();
+        ball[N.zvel] = -SWAT;
+      }
       leap(foe);
       badges.say('BROKEN UP', 'them', foe);
     }
@@ -130,8 +132,8 @@
         return true;
       }
       const lost = check.apply(this, arguments);
-      // The game's own breakups look like a drop. Show who did it.
-      if (lost) safe(() => { const foe = legend.active() && hooks.mine(self) && markOn(self); if (foe) knockAway(self, foe); });
+      // The game's own breakups look like a drop. Show who did it: a defender who can't hold on to it, or the man on the receiver.
+      if (lost) safe(() => { const foe = !legend.active() || hooks.match()[N.kicking] ? null : self[N.offense] === false ? self : hooks.mine(self) ? markOn(self) : null; if (foe) knockAway(self, foe); });
       return lost;
     };
   }

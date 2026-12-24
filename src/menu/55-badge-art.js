@@ -53,7 +53,7 @@
       '.......LL.......', '....L..LL..L....', '.....L.LL.L.....', '..L...LLLL...L..', '..LL...LL...LL..', '...LLL.LL.LLL...', '.LL..LLLLLL..LL.', '...LLLLWWLLLL...',
       '...LLLLWWLLLL...', '.LL..LLLLLL..LL.', '...LLL.LL.LLL...', '..LL...LL...LL..', '..L...LLLL...L..', '.....L.LL.L.....', '....L..LL..L....', '.......LL.......'],
   };
-  // The awards under BY SEASON, 12 by 12.
+  // The awards under BY SEASON, 12 by 12. The game has its own picture of the first six: these are for when it is not found.
   const AWARD_ART = {
     rings: [                    // a championship ring
       '....KKKK....', '...KLWLLK...', '...KLLLlK...', '..KKKllKKK..', '.KYYYKKYYYK.', '.KYYKKKKYYK.',
@@ -88,6 +88,36 @@
       for (let c = 0; c < row.length; c++) if (PAINT[row[c]]) { g.fillStyle = PAINT[row[c]]; g.fillRect(x + c * size, y + r * size, size, size); }
     });
   }
+  // The game's own ring and medals. Their numbers differ from site to site, so look for the first sprite of 7 by 12 with a
+  // picture for each medal, and the ring that comes after it.
+  const MEDALS = ['roty', 'mvp', 'opoy', 'dpoy', 'rbmvp'], awardPictures = {};
+  let awardSprites = null;
+  function gameAward(key) {
+    const S = window.__brb.sprites(), medal = MEDALS.indexOf(key);
+    if (!S || (medal < 0 && key !== 'rings')) return null;
+    if (awardPictures[key]) return awardPictures[key];
+    try {
+      if (!awardSprites) {
+        const find = (from, w, h, n) => { for (let id = from; id < 1000; id++) { let size; try { size = S.size(id); } catch (e) { continue; } if (size[0] === w && size[1] === h && S.count(id) === n) return id; } return -1; };
+        const medals = find(0, 7, 12, MEDALS.length);
+        awardSprites = { medals, ring: medals < 0 ? -1 : find(medals, 11, 11, 1) };
+      }
+      const id = medal < 0 ? awardSprites.ring : awardSprites.medals;
+      const p = id < 0 ? null : S.pixels(id, Math.max(0, medal));
+      if (!p || !p.w) return null;
+      const picture = document.createElement('canvas');
+      [picture.width, picture.height] = S.size(id);
+      picture.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(p.data), p.w, p.h), p.x, p.y);
+      return awardPictures[key] = picture;
+    } catch (e) { awardSprites = { medals: -1, ring: -1 }; console.warn('[brb] the game\'s award pictures not found', e); return null; }
+  }
+  // An award at twice its size, and how much room it takes.
+  function drawAward(g, key, x, y) {
+    const picture = gameAward(key);
+    if (picture) g.drawImage(picture, x, y, picture.width * 2, picture.height * 2);
+    else drawIcon(g, AWARD_ART[key], x, y, 2);
+  }
+  const awardWide = (key) => (gameAward(key) || { width: 12 }).width * 2 + 5;
   // The same pictures for the game to draw: runs of one colour, [x, y, length, colour as blue, green, red].
   const artRuns = {};
   window.__brb.badgeArt = (id) => {

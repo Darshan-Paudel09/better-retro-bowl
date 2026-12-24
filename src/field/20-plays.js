@@ -751,7 +751,7 @@
     installButtonRows(N, hooks);
     installRouteColors(N, hooks);
     installQuickLevels(N, hooks, team);
-    installSeasonStats(N, hooks, team);
+    installSeasonStats(N, hooks, team, legend);
     installBetterAwards(N, hooks, team);
     installSeasonRushing(N, hooks, team);              // around the awards, so both count the same
     installOneHand(N, hooks);

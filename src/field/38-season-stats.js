@@ -7,6 +7,7 @@
     'rush_touchdowns', 'return_attempts', 'return_yards', 'return_longest', 'return_tds', 'attempts_XP', 'complete_XP',
   ];
   const AWARDS = [['rings', 'RING'], ['mvp', 'MVP'], ['opoy', 'OPOY'], ['dpoy', 'DPOY'], ['roty', 'ROTY'], ['rbmvp', 'RBMVP'], ['pro_bowl', 'PRO BOWL'], ['all_pro', '1ST AP'], ['all_pro2', '2ND AP']];       // the last three: 47-better-awards.js. Add new ones at the end
+  const DIFFICULTIES = ['DY', 'EA', 'M', 'H', 'EX', 'L'];        // dynamic first, as the game numbers them, then LEGEND
   const rate = (part, all, digits, times = 1) => (all ? (part * times / all).toFixed(digits) : '-');
   // The tables: a heading, and what goes under it.
   const TABLES = {
@@ -24,7 +25,7 @@
 
   const POSITIONS = { 1: 'QB', 2: 'RB', 3: 'TE', 4: 'WR', 5: 'OL', 6: 'DL', 7: 'LB', 8: 'DB', 9: 'DB', 10: 'K' };
 
-  function installSeasonStats(N, hooks, team) {
+  function installSeasonStats(N, hooks, team, legend) {
     const mod = window.__brb, over = hooks.gameOver && window[hooks.gameOver];
     if (!mod || !mod.seasons || !over || !team.read || !hooks.at || typeof N.hoflist !== 'string') { console.warn('[brb] BY SEASON not available: player records not found'); return; }
     const number = (map, key) => Number(window[team.read](map, key)) || 0;
@@ -42,16 +43,20 @@
       return out;
     };
     // This season's row. had: the awards he came into it with, so a new one can be put next to the season he won it in.
-    const writeDown = (rows, map, year) => {
+    // levels: how many of its games he played at each difficulty. level: that of the game that just ended.
+    const writeDown = (rows, map, year, level) => {
       const kept = rows.filter((row) => row.year < year), now = rows.find((row) => row.year === year);        // later ones are from a save that was put back
-      if (number(map, 'season_games') > 0) kept.push({ year, age: number(map, 'age'), games: number(map, 'season_games'), had: now ? now.had : awardsOf(map), stats: statsOf(map, 'season_') });
+      const games = number(map, 'season_games'), levels = DIFFICULTIES.map((_, i) => (now && now.levels && now.levels[i]) || 0);
+      if (level in levels && games > (now ? now.games : 0)) levels[level]++;
+      if (games > 0) kept.push({ year, age: number(map, 'age'), games, levels, had: now ? now.had : awardsOf(map), stats: statsOf(map, 'season_') });
       return kept;
     };
     const record = (roster) => {
       const game = hooks.game(), career = mod.careerNow();
       if (!game || !career || mod.practice.active) return;
+      const level = legend.active() ? DIFFICULTIES.length - 1 : Number(game[N.op_difficulty]);
       const year = Number(game[N.year]), players = { ...mod.seasons(career) };
-      for (const map of roster) players[idOf(map)] = writeDown(players[idOf(map)] || [], map, year);
+      for (const map of roster) players[idOf(map)] = writeDown(players[idOf(map)] || [], map, year, level);
       const here = new Set([...hooks.team(), ...famous(game)].map(idOf));
       for (const [id, rows] of Object.entries(players)) if (!rows.length || (!here.has(id) && rows[rows.length - 1].year < year - 1)) delete players[id];    // gone for good
       mod.keepSeasons(career, players);
@@ -87,29 +92,33 @@
         const named = (values) => Object.fromEntries(STAT_KEYS.map((key, i) => [key, values[i] || 0]));
         const total = named(statsOf(map, 'career_')), games = number(map, 'career_games'), awards = awardsOf(map);
         const won = (from, to) => AWARDS.map(([key, name], i) => ({ key, name, n: to[i] - (from[i] || 0) })).filter(({ n }) => n > 0);        // the page draws them as pictures
+        const mostly = (some) => {                              // the difficulty of most of the games in these rows, the harder one if two are even
+          const sums = DIFFICULTIES.map((_, i) => some.reduce((n, row) => n + ((row.levels && row.levels[i]) || 0), 0)), most = Math.max(...sums);
+          return most ? DIFFICULTIES[sums.lastIndexOf(most)] : '-';
+        };
         const missing = games - rows.reduce((n, row) => n + row.games, 0);
         // His first year here, after as many as it takes to play the games from before.
         const first = rows.length ? rows[0].year - Math.ceil(Math.max(0, missing) / mod.seasonGames()) : 0, began = Number(game[N.start_year]) || 2022;
-        const lines = rows.map((row, i) => ({ name: `${row.year - first + 1} (${began + row.year})`, age: row.age, games: row.games, stats: named(row.stats), won: won(row.had, i + 1 < rows.length ? rows[i + 1].had : awards) }));
+        const lines = rows.map((row, i) => ({ name: `${row.year - first + 1} (${began + row.year})`, age: row.age, games: row.games, level: mostly([row]), stats: named(row.stats), won: won(row.had, i + 1 < rows.length ? rows[i + 1].had : awards) }));
         if (missing > 0) {                                      // from before the mod kept count: the rest of his career in one row
           const rest = { ...total };
           for (const line of lines) for (const key of STAT_KEYS) rest[key] = /longest/.test(key) ? -1 : Math.max(0, rest[key] - line.stats[key]);
           if (!lines.length) for (const key of STAT_KEYS) rest[key] = total[key];
-          lines.unshift({ name: 'EARLIER', age: '-', games: missing, stats: rest, won: [] });      // his awards from then are in the line above the table
+          lines.unshift({ name: 'EARLIER', age: '-', games: missing, level: '-', stats: rest, won: [] });      // his awards from then are in the line above the table
         }
         const season = rows.length ? rows[rows.length - 1].year - first + 1 : Math.max(1, Math.ceil(missing / mod.seasonGames()));
-        const badges = mod.badges && mod.badges.profile(), worn = badges ? badges.list.filter(([badge]) => badges.picked.includes(badge)).map(([, badge]) => badge) : [];
+        const badges = mod.badges && mod.badges.profile(), worn = badges ? badges.list.filter(([badge]) => badges.picked.includes(badge)).map(([badge, name]) => ({ id: badge, name })) : [];
         const position = number(map, 'position'), tables = TABLES_OF[position] || ['DEFENSE', 'RETURNS'];
-        const cells = (line, table) => [line.name, line.age, per || line.games, ...TABLES[table].map(([head, of]) => {
+        const cells = (line, table) => [line.name, line.age, per || line.games, line.level, ...TABLES[table].map(([head, of]) => {
           const v = of(line.stats);
           return v === -1 ? '-' : per && !NOT_PER_GAME.includes(head) ? rate(v, line.games, per === 1 ? 1 : 0, per) : v;
         })].map(String).concat([line.won]);
         return {
-          facts: factsOf(map, mine, season), badges: worn.join(', ') || 'NONE', awards: won([], awards),
+          facts: factsOf(map, mine, season), badges: worn, awards: won([], awards),
           id, name: `${POSITIONS[position] || ''} - ${window[team.read](map, 'fname')} ${window[team.read](map, 'lname')}`.toUpperCase(), earlier: missing > 0,
           tables: tables.map((table) => ({
-            title: table, heads: ['YEAR', 'AGE', 'G', ...TABLES[table].map(([head]) => head), ''], rows: lines.map((line) => cells(line, table)),
-            total: cells({ name: 'CAREER', age: '', games, stats: total, won: [] }, table),
+            title: table, heads: ['YEAR', 'AGE', 'G', 'DIF', ...TABLES[table].map(([head]) => head), ''], rows: lines.map((line) => cells(line, table)),
+            total: cells({ name: 'CAREER', age: '', games, level: mostly(rows), stats: total, won: [] }, table),
           })),
         };
       } catch (e) { return null; }

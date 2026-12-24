@@ -929,7 +929,7 @@
     installButtonRows(N, hooks);
     installRouteColors(N, hooks);
     installQuickLevels(N, hooks, team);
-    installSeasonStats(N, hooks, team);
+    installSeasonStats(N, hooks, team, legend);
     installBetterAwards(N, hooks, team);
     installSeasonRushing(N, hooks, team);              // around the awards, so both count the same
     installOneHand(N, hooks);
@@ -1495,7 +1495,7 @@
   const MOSS_GUARDS = 0.8, GUARDS_WITHIN = 45;   // how many picks by a man this close to him (px) he knocks loose
   const ONE_HAND_HOLDS = 0.3;          // how many one hand catches nobody can break up
   const TOO_LOW = 12, DIVING = 5;      // px and the game's number for a dive: not a ball he can go up for
-  const SWAT = 3;                      // px a tick: how hard a broken up pass is hit down
+  const SWAT = 3, BATTED_DOWN = 0.7;   // px a tick: how hard a broken up pass is hit down, and how many of LEGEND's are. The others pop up
   const LEAP = 10;                     // the game's number for jumping
   function installCatching(N, inst, hooks, legend, badges, weather) {
     const { catching, tipped, bump, drop, safe } = hooks;
@@ -1558,13 +1558,15 @@
     // MOSS on a ball he can't win: he gets an arm in, and it is only a broken up pass.
     const guarded = (foe) => rollOf(foe).jump < MOSS_GUARDS && [...rolls.keys()].some((p) => hooks.mine(p) && badges.has(p, 'moss') && Math.hypot(p.x - foe.x, p.y - foe.y) < GUARDS_WITHIN);
 
-    // The defender goes up and swats it into the ground, so nobody gets a second chance at it.
+    // The defender goes up and gets a hand on it. Mostly he swats it into the ground, so nobody gets a second chance at it.
     function knockAway(p, foe) {
       const ball = hooks.ball();
       window[bump](p, p);
       window[drop](foe, foe, false);
-      ball[N.velocity] = 1.5 + Math.random();
-      ball[N.zvel] = -SWAT;
+      if (!legend.active() || Math.random() < BATTED_DOWN) {
+        ball[N.velocity] = 1.5 + Math.random();
+        ball[N.zvel] = -SWAT;
+      }
       leap(foe);
       badges.say('BROKEN UP', 'them', foe);
     }
@@ -1615,8 +1617,8 @@
         return true;
       }
       const lost = check.apply(this, arguments);
-      // The game's own breakups look like a drop. Show who did it.
-      if (lost) safe(() => { const foe = legend.active() && hooks.mine(self) && markOn(self); if (foe) knockAway(self, foe); });
+      // The game's own breakups look like a drop. Show who did it: a defender who can't hold on to it, or the man on the receiver.
+      if (lost) safe(() => { const foe = !legend.active() || hooks.match()[N.kicking] ? null : self[N.offense] === false ? self : hooks.mine(self) ? markOn(self) : null; if (foe) knockAway(self, foe); });
       return lost;
     };
   }
@@ -2480,20 +2482,54 @@
     // players below 5 comes first, and whoever got that from this coach needs another one to go past 5.
     const SPOTTER = 2;
     const coachId = (coach) => ['fname', 'lname', 'randnum'].map((key) => window[team.read](coach, key)).join('|');
-    function spotterOnStaff() {
-      const list = hooks.game()[N.stafflist];
+    const DEFENSE_COACH = 101;
+    function spottersOnStaff() {
+      const list = hooks.game()[N.stafflist], out = [];
       for (let i = 0; i < 6; i++) {
         let coach;
-        try { coach = window[hooks.at](list, i); } catch (e) { return null; }
-        if (!(coach >= 0)) return null;
-        if (get(coach, 'position') !== 101 && get(coach, 'trait') === SPOTTER) return coach;
+        try { coach = window[hooks.at](list, i); } catch (e) { break; }
+        if (!(coach >= 0)) break;
+        if (get(coach, 'trait') === SPOTTER) out.push(coach);
       }
-      return null;
+      return out;
     }
+    // The game only has a talent spotter raise potential on the day he is hired. Here whoever joins later gets the same half
+    // star, once: the game does it, with only the new players on its roster. met: who each coach has seen.
+    const teach = window[hooks.spotted], canTeach = !!(hooks.newList && hooks.addRow);
+    if (!canTeach) console.warn('[brb] talent spotter: new players keep their potential');
+    function newTo(coach) {
+      const id = coachId(coach), men = hooks.team();
+      if (!spotter.met[id]) {                                      // from before the mod kept this: only those he is known to have raised, or everyone
+        const known = spotter.raised[id];
+        spotter.met[id] = men.filter((map) => !known || !reaches(map) || potentialOf(map) >= 10 || known.includes(idOf(map))).map(idOf);
+      }
+      return men.filter((map) => !spotter.met[id].includes(idOf(map)));
+    }
+    function meet(coach) {
+      const men = newTo(coach), id = coachId(coach), game = hooks.game();
+      if (!men.length) return false;
+      const below = men.filter((map) => reaches(map) && potentialOf(map) < 10), had = below.map(potentialOf), all = game[N.roster], list = window[hooks.newList]();
+      for (const map of men) window[hooks.addRow](list, map);
+      game[N.roster] = list;
+      try { teach(game, game, coach); } finally { game[N.roster] = all; }
+      spotter.met[id].push(...men.map(idOf));
+      spotter.raised[id] = [...(spotter.raised[id] || []), ...below.filter((map, i) => potentialOf(map) > had[i]).map(idOf)];
+      return true;
+    }
+    // His id has a number in it that the game only gives him on his first play. Give it now, so he is not taken for someone new then.
+    const number = () => { for (const map of hooks.team()) if (!(Number(window[team.read](map, 'randnum')) >= 0)) window[hooks.set](map, 'randnum', Math.floor(Math.random() * 1000)); };
+    const inMatch = () => !!mod.roomName && mod.roomName() === 'rm_match';
+    const working = () => on('badges') && !(mod.practice && mod.practice.active) && !inMatch() && hooks.game()[N.stafflist] >= 0;
     function lend() {
       if (!on('badges') || (mod.practice && mod.practice.active) || !(hooks.game()[N.stafflist] >= 0)) return;
-      const coach = spotterOnStaff(), done = coach ? spotter.raised[coachId(coach)] || [] : [];
+      const staff = spottersOnStaff(), coach = staff.find((one) => get(one, 'position') !== DEFENSE_COACH) || null;
       let changed = false;
+      if (staff.length && !inMatch()) number();
+      if (canTeach && !inMatch()) for (const one of staff) {
+        const first = !spotter.met[coachId(one)];
+        if (meet(one) || first) mod.keepSpotter();                  // at once: a second half star is worse than none
+      }
+      const done = coach ? spotter.raised[coachId(coach)] || [] : [];
       for (const map of hooks.team()) {
         if (!canReach(map)) continue;
         const id = idOf(map), potential = potentialOf(map);
@@ -2519,11 +2555,24 @@
       }
       if (changed) mod.keepSpotter();
     }
-    const spotted = window[hooks.spotted];
-    window[hooks.spotted] = function (self, other, coach) {
-      const below = hooks.safe(() => (get(coach, 'position') !== 101 ? hooks.team().filter((map) => reaches(map) && potentialOf(map) < 10).map(idOf) : []), []);
-      const result = spotted.apply(this, arguments);
+    // Not every way to get a player saves the career. The game asks who sits whenever the roster opens, so look then too.
+    const tag = hooks.tagBackups && window[hooks.tagBackups];
+    if (tag) window[hooks.tagBackups] = function () {
+      const result = tag.apply(this, arguments);
       hooks.safe(() => {
+        if (!canTeach || !keep || !working() || !spottersOnStaff().some((coach) => newTo(coach).length)) return;
+        const game = hooks.game();
+        window[hooks.save](game, game);                            // which has them meet first
+      });
+      return result;
+    };
+    window[hooks.spotted] = function (self, other, coach) {
+      hooks.safe(number);
+      const below = hooks.safe(() => (get(coach, 'position') !== DEFENSE_COACH ? hooks.team().filter((map) => reaches(map) && potentialOf(map) < 10).map(idOf) : []), []);
+      const result = teach.apply(this, arguments);
+      hooks.safe(() => {
+        spotter.met[coachId(coach)] = hooks.team().map(idOf);
+        mod.keepSpotter();
         if (below.length) { spotter.raised[coachId(coach)] = below; mod.keepSpotter(); }
         lend();
       });
@@ -3584,6 +3633,7 @@
     'rush_touchdowns', 'return_attempts', 'return_yards', 'return_longest', 'return_tds', 'attempts_XP', 'complete_XP',
   ];
   const AWARDS = [['rings', 'RING'], ['mvp', 'MVP'], ['opoy', 'OPOY'], ['dpoy', 'DPOY'], ['roty', 'ROTY'], ['rbmvp', 'RBMVP'], ['pro_bowl', 'PRO BOWL'], ['all_pro', '1ST AP'], ['all_pro2', '2ND AP']];       // the last three: 47-better-awards.js. Add new ones at the end
+  const DIFFICULTIES = ['DY', 'EA', 'M', 'H', 'EX', 'L'];        // dynamic first, as the game numbers them, then LEGEND
   const rate = (part, all, digits, times = 1) => (all ? (part * times / all).toFixed(digits) : '-');
   // The tables: a heading, and what goes under it.
   const TABLES = {
@@ -3601,7 +3651,7 @@
 
   const POSITIONS = { 1: 'QB', 2: 'RB', 3: 'TE', 4: 'WR', 5: 'OL', 6: 'DL', 7: 'LB', 8: 'DB', 9: 'DB', 10: 'K' };
 
-  function installSeasonStats(N, hooks, team) {
+  function installSeasonStats(N, hooks, team, legend) {
     const mod = window.__brb, over = hooks.gameOver && window[hooks.gameOver];
     if (!mod || !mod.seasons || !over || !team.read || !hooks.at || typeof N.hoflist !== 'string') { console.warn('[brb] BY SEASON not available: player records not found'); return; }
     const number = (map, key) => Number(window[team.read](map, key)) || 0;
@@ -3619,16 +3669,20 @@
       return out;
     };
     // This season's row. had: the awards he came into it with, so a new one can be put next to the season he won it in.
-    const writeDown = (rows, map, year) => {
+    // levels: how many of its games he played at each difficulty. level: that of the game that just ended.
+    const writeDown = (rows, map, year, level) => {
       const kept = rows.filter((row) => row.year < year), now = rows.find((row) => row.year === year);        // later ones are from a save that was put back
-      if (number(map, 'season_games') > 0) kept.push({ year, age: number(map, 'age'), games: number(map, 'season_games'), had: now ? now.had : awardsOf(map), stats: statsOf(map, 'season_') });
+      const games = number(map, 'season_games'), levels = DIFFICULTIES.map((_, i) => (now && now.levels && now.levels[i]) || 0);
+      if (level in levels && games > (now ? now.games : 0)) levels[level]++;
+      if (games > 0) kept.push({ year, age: number(map, 'age'), games, levels, had: now ? now.had : awardsOf(map), stats: statsOf(map, 'season_') });
       return kept;
     };
     const record = (roster) => {
       const game = hooks.game(), career = mod.careerNow();
       if (!game || !career || mod.practice.active) return;
+      const level = legend.active() ? DIFFICULTIES.length - 1 : Number(game[N.op_difficulty]);
       const year = Number(game[N.year]), players = { ...mod.seasons(career) };
-      for (const map of roster) players[idOf(map)] = writeDown(players[idOf(map)] || [], map, year);
+      for (const map of roster) players[idOf(map)] = writeDown(players[idOf(map)] || [], map, year, level);
       const here = new Set([...hooks.team(), ...famous(game)].map(idOf));
       for (const [id, rows] of Object.entries(players)) if (!rows.length || (!here.has(id) && rows[rows.length - 1].year < year - 1)) delete players[id];    // gone for good
       mod.keepSeasons(career, players);
@@ -3664,29 +3718,33 @@
         const named = (values) => Object.fromEntries(STAT_KEYS.map((key, i) => [key, values[i] || 0]));
         const total = named(statsOf(map, 'career_')), games = number(map, 'career_games'), awards = awardsOf(map);
         const won = (from, to) => AWARDS.map(([key, name], i) => ({ key, name, n: to[i] - (from[i] || 0) })).filter(({ n }) => n > 0);        // the page draws them as pictures
+        const mostly = (some) => {                              // the difficulty of most of the games in these rows, the harder one if two are even
+          const sums = DIFFICULTIES.map((_, i) => some.reduce((n, row) => n + ((row.levels && row.levels[i]) || 0), 0)), most = Math.max(...sums);
+          return most ? DIFFICULTIES[sums.lastIndexOf(most)] : '-';
+        };
         const missing = games - rows.reduce((n, row) => n + row.games, 0);
         // His first year here, after as many as it takes to play the games from before.
         const first = rows.length ? rows[0].year - Math.ceil(Math.max(0, missing) / mod.seasonGames()) : 0, began = Number(game[N.start_year]) || 2022;
-        const lines = rows.map((row, i) => ({ name: `${row.year - first + 1} (${began + row.year})`, age: row.age, games: row.games, stats: named(row.stats), won: won(row.had, i + 1 < rows.length ? rows[i + 1].had : awards) }));
+        const lines = rows.map((row, i) => ({ name: `${row.year - first + 1} (${began + row.year})`, age: row.age, games: row.games, level: mostly([row]), stats: named(row.stats), won: won(row.had, i + 1 < rows.length ? rows[i + 1].had : awards) }));
         if (missing > 0) {                                      // from before the mod kept count: the rest of his career in one row
           const rest = { ...total };
           for (const line of lines) for (const key of STAT_KEYS) rest[key] = /longest/.test(key) ? -1 : Math.max(0, rest[key] - line.stats[key]);
           if (!lines.length) for (const key of STAT_KEYS) rest[key] = total[key];
-          lines.unshift({ name: 'EARLIER', age: '-', games: missing, stats: rest, won: [] });      // his awards from then are in the line above the table
+          lines.unshift({ name: 'EARLIER', age: '-', games: missing, level: '-', stats: rest, won: [] });      // his awards from then are in the line above the table
         }
         const season = rows.length ? rows[rows.length - 1].year - first + 1 : Math.max(1, Math.ceil(missing / mod.seasonGames()));
-        const badges = mod.badges && mod.badges.profile(), worn = badges ? badges.list.filter(([badge]) => badges.picked.includes(badge)).map(([, badge]) => badge) : [];
+        const badges = mod.badges && mod.badges.profile(), worn = badges ? badges.list.filter(([badge]) => badges.picked.includes(badge)).map(([badge, name]) => ({ id: badge, name })) : [];
         const position = number(map, 'position'), tables = TABLES_OF[position] || ['DEFENSE', 'RETURNS'];
-        const cells = (line, table) => [line.name, line.age, per || line.games, ...TABLES[table].map(([head, of]) => {
+        const cells = (line, table) => [line.name, line.age, per || line.games, line.level, ...TABLES[table].map(([head, of]) => {
           const v = of(line.stats);
           return v === -1 ? '-' : per && !NOT_PER_GAME.includes(head) ? rate(v, line.games, per === 1 ? 1 : 0, per) : v;
         })].map(String).concat([line.won]);
         return {
-          facts: factsOf(map, mine, season), badges: worn.join(', ') || 'NONE', awards: won([], awards),
+          facts: factsOf(map, mine, season), badges: worn, awards: won([], awards),
           id, name: `${POSITIONS[position] || ''} - ${window[team.read](map, 'fname')} ${window[team.read](map, 'lname')}`.toUpperCase(), earlier: missing > 0,
           tables: tables.map((table) => ({
-            title: table, heads: ['YEAR', 'AGE', 'G', ...TABLES[table].map(([head]) => head), ''], rows: lines.map((line) => cells(line, table)),
-            total: cells({ name: 'CAREER', age: '', games, stats: total, won: [] }, table),
+            title: table, heads: ['YEAR', 'AGE', 'G', 'DIF', ...TABLES[table].map(([head]) => head), ''], rows: lines.map((line) => cells(line, table)),
+            total: cells({ name: 'CAREER', age: '', games, level: mostly(rows), stats: total, won: [] }, table),
           })),
         };
       } catch (e) { return null; }
