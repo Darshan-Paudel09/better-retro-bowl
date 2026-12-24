@@ -14,23 +14,23 @@
   if (window.__brb) return;
   const KEY = 'brb.settings';        // the mod's own storage; the game save is never touched
   const FEATURES = [
-    ['qbMove', 'KEYS QB', 'MOVE YOUR QB WITH WASD OR THE ARROW KEYS. YOU CAN AIM WHILE MOVING. PAST THE LINE HE CAN NOT THROW.'],
-    ['pocket', 'POCKET', 'ON PASS PLAYS THE LINE AND BLOCKING TIGHT ENDS FORM A POCKET YOU CAN STEP UP INTO. EDGE RUSHERS GET PUSHED PAST THE QB. BLOCKERS STAY UP FOR 3.5 SECONDS.'],
-    ['runBlock', 'RUN BLOCK', 'AFTER A HANDOFF THE LINEMEN DRIVE DEFENDERS AWAY TO OPEN A LANE. TIGHT ENDS AND RECEIVERS EACH PICK A MAN AND BLOCK HIM TOO. THE LINE BLOCKS BEST, THEN TIGHT ENDS, THEN RECEIVERS.'],
-    ['longThrow', 'LONG PASS', 'A FULL DRAG THROWS FARTHER, UP TO ABOUT 50 YARDS WITH A 10 ARM. WEAKER WHILE MOVING BACK OR SIDEWAYS. THE CAMERA SLIDES DOWNFIELD. RECEIVERS USE THE WHOLE END ZONE.'],
-    ['plays', 'NEW PLAYS', 'REAL FORMATIONS LIKE TRIPS, BUNCH, EMPTY AND I FORMATION, WITH NEW ROUTES. TIGHT ENDS AND RECEIVERS CAN LINE UP IN THE BACKFIELD. TAP ANYONE WITH A BLUE ROUTE TO HAND OFF. ON THESE PLAYS HE RUNS HIS ROUTE UNTIL YOU STEER. EVERY RECEIVER HAS HIS OWN ROUTE COLOR.'],
-    ['myPlays', 'MY PLAYS', 'DRAW UP TO 3 PLAYS OF YOUR OWN IN THE PLAYBOOK AND CALL EACH ONE ONCE PER GAME, BEFORE THE SNAP. PLAY 1 NEEDS A 4 STAR OFFENSIVE COORDINATOR, PLAY 2 A 4 STAR QB, PLAY 3 BOTH AT 5 STARS.'],
-    ['legend', 'LEGEND', 'ADDS A LEVEL PAST EXTREME. TURN THIS ON, THEN PICK LEGEND ON THE DIFFICULTY BUTTON. A FASTER, TIGHTER DEFENSE THAT LEARNS: IT DOUBLES YOUR FAVORITE TARGET, JUMPS THE RUN IF YOU RUN A LOT AND CHASES A QB WHO LEAVES THE POCKET.'],
-    ['weather', 'WEATHER', 'ACCURATE WEATHER BY CITY AND SEASON, AND IT MATTERS. RAIN: SHORTER, WILDER THROWS, A FEW DROPS, MISSED TACKLES AND DROPPED INTERCEPTIONS. SNOW: BOTH TEAMS SLOW DOWN AND TIRE, AND THE SAME AS RAIN BUT LESS. WIND PUSHES THROWS THE WAY THE ARROW POINTS. WITH DRIVE DIRECTION ON BOTH YOU SWITCH SIDES, SO IT CAN HELP, THEN HURT. HURTS THE OTHER OFFENSE TOO. STARTS NEXT GAME.'],
-    ['badges', 'BADGES', 'A 5 STAR PLAYER ON OFFENSE, OR A KICKER, WEARS 1 OF 3 BADGES, AND 2 AT 6 STARS. CHANGE THEM ANY TIME ON HIS PAGE. WITH A TALENT SPOTTER ON OFFENSE, A 5 STAR POTENTIAL PLAYER CAN GO 2 PAST EVERY LIMIT. MAX THEM ALL FOR 6 STARS. HE ALSO RAISES PLAYERS WHO JOIN AFTER HIM. STAMINA PAST 10: HE GETS STRONGER EVERY QUARTER.'],
-    ['positions', 'POSITIONS', 'PLAY ONE BACK, TIGHT END OR RECEIVER AT ANOTHER OF THOSE SPOTS. PRESS SWITCH ON THE ROSTER BETWEEN GAMES. WHOEVER HE REPLACES SITS. IF HE WAS A STARTER, THE NEXT MAN AT HIS OWN POSITION STARTS FOR HIM. HE KEEPS HIS OWN RATINGS, SPEED, BADGES AND STATS.'],
-    ['bonus', 'BONUS', 'HARDER GAMES PAY MORE: DOUBLE ON EXTREME, TRIPLE ON LEGEND. CC IS THE COACHING CREDITS YOU EARN. FOR THE RETRO BOWL CREDITS, EVERY GAME OF THE SEASON HAS TO BE THAT HARD. XP IS WHAT YOUR PLAYERS AND COORDINATORS LEARN FROM A GAME. PICK ONE OR BOTH.'],
-    ['awards', 'AWARDS', 'OPOY, DPOY AND ROTY NO LONGER NEED A DIVISION TITLE. MVP STILL DOES, UNLESS THE SEASON IS RIDICULOUS, LIKE 5000 YARDS AND 40 TOUCHDOWNS FOR A QB. ADDS PRO BOWL, ALL PRO, FIRST AND SECOND TEAM, AND MIP, MOST IMPROVED, FOR A HUGE JUMP FROM THE SEASON BEFORE. A PLAYER NEEDS 13 GAMES. SEE THEM IN THE NEWS AND UNDER BY SEASON.'],
-    ['nflOt', 'NFL OT', 'OVERTIME BY THE NFL RULES. CALL THE COIN TOSS. BOTH TEAMS GET THE BALL, EVEN AFTER A TOUCHDOWN. STILL TIED AFTER THAT, THE NEXT SCORE WINS. A SEASON GAME CAN END IN A TIE, A PLAYOFF GAME PLAYS ON.'],
-    ['clutch', 'CLUTCH', 'CLOSE GAMES COME DOWN TO YOU. LATE IN THE 4TH AND IN OVERTIME THE OTHER TEAM IS LESS LIKELY TO PUT IT OUT OF REACH OR RUN OUT THE CLOCK. IF YOU LEAD BY ONE SCORE THEY SCORE MORE, BUT LEAVE YOU TIME: ABOUT 45 SECONDS, 35 ON EXTREME, 30 ON LEGEND. HAPPENS ABOUT 2 TIMES IN 3. PICK PLAYOFFS, SEASON OR BOTH.'],
+    ['qbMove', 'KEYS QB', 'MOVE YOUR QB WITH WASD OR THE ARROW KEYS, EVEN WHILE AIMING.'],
+    ['pocket', 'POCKET', 'YOUR LINE FORMS A POCKET AND HOLDS IT FOR ABOUT 3.5 SECONDS.'],
+    ['runBlock', 'RUN BLOCK', 'LINEMEN, TIGHT ENDS AND RECEIVERS OPEN LANES ON RUNS.'],
+    ['longThrow', 'LONG PASS', 'THROW UP TO 50 YARDS WITH A 10 ARM. LESS WHEN MOVING BACK OR SIDEWAYS.'],
+    ['plays', 'NEW PLAYS', 'NEW FORMATIONS AND ROUTES, EACH ROUTE IN ITS OWN COLOR. TAP A PLAYER WITH A BLUE ROUTE TO HAND OFF.'],
+    ['myPlays', 'MY PLAYS', 'DRAW UP TO 3 PLAYS AND CALL EACH ONCE A GAME. UNLOCKED BY A 4 STAR OFFENSE COACH, A 4 STAR QB, AND BOTH AT 5 STARS.'],
+    ['legend', 'LEGEND', 'A LEVEL HARDER THAN EXTREME, WITH A DEFENSE THAT LEARNS. TURN THIS ON, THEN PICK LEGEND UNDER DIFFICULTY.'],
+    ['weather', 'WEATHER', 'RAIN: SHORTER THROWS AND MORE MISTAKES. SNOW: EVERYONE IS SLOWER. WIND PUSHES PASSES. IT ONLY SWITCHES ON YOU WITH DRIVE DIRECTION ON BOTH. STARTS NEXT GAME.'],
+    ['badges', 'BADGES', '5 STAR PLAYERS ON OFFENSE AND KICKERS WEAR A BADGE, 6 STAR PLAYERS WEAR 2. PICK THEM ON HIS PAGE. TO REACH 6 STARS, GET A TALENT SPOTTER ON OFFENSE.'],
+    ['positions', 'POSITIONS', 'PLAY ONE RB, TE OR WR AT ANOTHER OF THOSE SPOTS. PRESS SWITCH ON THE ROSTER.'],
+    ['bonus', 'BONUS', 'EARN DOUBLE ON EXTREME AND TRIPLE ON LEGEND. PICK COACHING CREDITS, XP OR BOTH.'],
+    ['awards', 'AWARDS', 'NO DIVISION TITLE NEEDED FOR OPOY, DPOY AND ROTY. ADDS PRO BOWL, ALL PRO AND MOST IMPROVED.'],
+    ['nflOt', 'NFL OT', 'CALL THE COIN TOSS. BOTH TEAMS GET THE BALL, THEN THE NEXT SCORE WINS. SEASON GAMES CAN TIE.'],
+    ['clutch', 'CLUTCH', 'MORE CLOSE GAMES COME DOWN TO YOU HAVING THE BALL LATE.'],
   ];
   const REPLAYS = ['OFF', 'DYNAMIC', 'ALL'];
-  const REPLAY_INFO = 'WATCH THE PLAY AGAIN. DYNAMIC SHOWS TOUCHDOWNS, TURNOVERS, 2 POINT CONVERSIONS, BIG KICKS AND GAINS OVER 20 YARDS. IT LOOPS UNTIL YOU CLICK OR PRESS NEXT. HOLD FOR SLOW MOTION. DRAG LEFT OR RIGHT TO REWIND OR SPEED UP. PRESS FAVORITE TO KEEP IT IN HIGHLIGHTS.';
+  const REPLAY_INFO = 'DYNAMIC SHOWS ONLY BIG PLAYS. HOLD FOR SLOW MOTION, DRAG TO REWIND, PRESS FAVORITE TO SAVE IT.';
   // Each career has its own options and drawn plays. KEY holds the ones a career starts from until you change something in it.
   const SAVES_KEY = 'brb.saves';
   const readStored = (key) => { try { const v = JSON.parse(localStorage.getItem(key)); return v && typeof v === 'object' && !Array.isArray(v) ? v : {}; } catch (e) { return {}; } };
@@ -3818,7 +3818,7 @@
     installBonuses(N, hooks, team, legend);
     installClutch(N, hooks, legend);
     installOvertime(N, hooks);
-    installSwitchKick(N, hooks);
+    installSwitchKick(N, hooks, badges);
     installExit(hooks);
     installReceiverRushing(N, hooks, team);
     installButtonRows(N, hooks);
@@ -5521,12 +5521,12 @@
   // own storage and can be changed at any time (src/menu/74-badges.js).
   // Every badge is good at one thing, so there is no single right pick.
   const BADGES = {                      // by position: id, name, what it says
-    1: [['run', 'ON THE RUN', 'THROWS AT FULL POWER WHILE MOVING. RUNS 15% FASTER TOO'], ['dime', 'DIME', 'SHOWS YOU WHERE THE BALL WILL LAND. BAD WEATHER NEVER MOVES HIS PASSES'], ['escape', 'ESCAPE ARTIST', 'BREAKS FREE FROM ABOUT 1 IN 3 SACKS']],
-    2: [['truck', 'TRUCK', 'RUNS OVER 1 EXTRA TACKLER EACH PLAY. IT SLOWS HIM DOWN FOR A SECOND'], ['burst', 'BURST', 'RUNS 25% FASTER ON HANDOFFS, UNTIL HE IS 10 YARDS PAST THE LINE'], ['grip', 'BALL SECURITY', 'NEVER FUMBLES AND NEVER DROPS A PASS, EVEN IN BAD WEATHER']],
-    3: [['deep', 'DEEP THREAT', 'THE DEEPER HE RUNS, THE FASTER HE GETS, UNTIL THE CATCH. WITH 7+ SPEED, OUTRUNS LINEBACKERS PAST 15 YARDS'], ['wreck', 'WRECKING BALL', 'KNOCKS DOWN 1 DEFENDER IN HIS WAY ON PASS PLAYS, IN HIS FIRST 10 YARDS'], ['truck', 'TRUCK', 'RUNS OVER 2 EXTRA TACKLERS EACH PLAY. EACH ONE SLOWS HIM DOWN FOR A SECOND']],
-    4: [['onehand', 'ONE HAND', 'CATCHES BALLS THAT ARE JUST OUT OF REACH, AND THOSE ARE HARDER TO BREAK UP'], ['deep', 'DEEP THREAT', 'THE DEEPER HE RUNS, THE FASTER HE GETS, UNTIL THE CATCH. WITH 7+ SPEED, OUTRUNS CORNERS PAST 15 YARDS'], ['moss', 'MOSS', 'WINS MORE JUMP BALLS AND STOPS SOME INTERCEPTIONS. NO HELP ON LOW THROWS OR DIVES']],
-    5: [['wall', 'BRICK WALL', 'KEEPS PASS RUSHERS OFF YOUR QB MUCH LONGER'], ['grader', 'ROAD GRADER', 'BLOCKS BETTER ON RUNS: 50% STRONGER AND 20% FASTER'], ['pancake', 'PANCAKE', 'KNOCKS HIS MAN TO THE GROUND ON 1 IN 4 RUNS']],
-    10: [['bigleg', 'BIG LEG', 'KICKS ABOUT 10 YARDS FARTHER'], ['onside', 'ONSIDE KING', 'YOU GET THE BALL BACK ON ABOUT HALF OF YOUR ONSIDE KICKS'], ['ice', 'ICE', 'WIND NEVER MOVES HIS KICKS']],
+    1: [['run', 'ON THE RUN', 'FULL POWER THROWS WHILE MOVING. RUNS 15% FASTER'], ['dime', 'DIME', 'SHOWS WHERE THE BALL LANDS. WEATHER NEVER MOVES IT'], ['escape', 'ESCAPE ARTIST', 'ESCAPES 1 IN 3 SACKS']],
+    2: [['truck', 'TRUCK', 'BREAKS 1 EXTRA TACKLE A PLAY, BUT SLOWS DOWN FOR A SECOND'], ['burst', 'BURST', '25% FASTER ON HANDOFFS FOR THE FIRST 10 YARDS'], ['grip', 'BALL SECURITY', 'NEVER FUMBLES OR DROPS A PASS']],
+    3: [['deep', 'DEEP THREAT', 'FASTER THE DEEPER HE RUNS, UNTIL THE CATCH. BEST WITH 7+ SPEED'], ['wreck', 'WRECKING BALL', 'KNOCKS DOWN 1 DEFENDER ON HIS ROUTE, IN THE FIRST 10 YARDS'], ['truck', 'TRUCK', 'BREAKS 2 EXTRA TACKLES A PLAY, BUT SLOWS DOWN FOR A SECOND']],
+    4: [['onehand', 'ONE HAND', 'CATCHES BALLS JUST OUT OF REACH'], ['deep', 'DEEP THREAT', 'FASTER THE DEEPER HE RUNS, UNTIL THE CATCH. BEST WITH 7+ SPEED'], ['moss', 'MOSS', 'WINS MORE JUMP BALLS AND STOPS SOME INTERCEPTIONS']],
+    5: [['wall', 'BRICK WALL', 'HOLDS PASS RUSHERS MUCH LONGER'], ['grader', 'ROAD GRADER', 'ON RUNS: 50% STRONGER, 20% FASTER'], ['pancake', 'PANCAKE', 'FLATTENS HIS MAN ON 1 IN 4 RUNS']],
+    10: [['bigleg', 'BIG LEG', 'KICKS 10 YARDS FARTHER. FIELD GOALS FROM 15 YARDS FARTHER BACK'], ['onside', 'ONSIDE KING', 'WINS ABOUT HALF OF ONSIDE KICKS'], ['ice', 'ICE', 'WIND NEVER MOVES HIS KICKS']],
   };
   const ESCAPES = 0.33, PANCAKES = 0.25, ONSIDE = 30;   // onside: points added to the chance out of 100
   const WRECKS = 1, WRECK_FROM = 20, WRECK_TO = 200, WRECK_REACH = 28;   // hits a play, from and to how many px past the line, and how close is a hit
@@ -5765,6 +5765,7 @@
       say,
       helped,
       six,
+      farLeg: () => on('badges') && hooks.team().some((map) => Number(field(map, 'position')) === 10 && picksOf(map).includes('bigleg')),      // may he try longer field goals?
       reach: (p) => (has(p, 'onehand') ? ONE_HAND_REACH : 1),                             // times the normal distance
       // He has it. stretch: only a badge got him there. save: the badge that beat the defender.
       caught(p, stretch, save) {
@@ -6795,16 +6796,19 @@
   // Changed your mind? A button to go from the extra point to 2 points and back, and from a field goal to a play and back, on
   // 4th down or late in a half. The game only has it on 4th down and takes a timeout for it. Here it is free, there and back
   // once a down: each switch deals a new play, so more would let you shop for one.
+  // BIG LEG: field goals from LONGER yards farther back than the game allows. Its 4th down question then offers the field goal
+  // instead of a punt, and the button on the play screen punts.
+  const LONGER = 15, FG_FROM = -2;                    // the game asks about a field goal from this spot on, in yards from midfield
   const EXTRA_POINT = 6, FIELD_GOAL_TRY = 1, EXTRA_POINT_TRY = 2, SWITCHES = 2;   // the game's down, and its two kinds of kick
 
-  function installSwitchKick(N, hooks) {
+  function installSwitchKick(N, hooks, badges) {
     const { setUpKick, setUpPlay, goForIt, kickIt, extraPoint, goButton, kickButton } = hooks;
     if (![setUpKick, setUpPlay, goForIt, kickIt, extraPoint, goButton, kickButton, hooks.create].every(Boolean) || !['timeouts', 'txt'].every((name) => typeof N[name] === 'string')) {
       console.warn('[brb] no switching between a kick and a play');
       return;
     }
     const practice = window.__brb.practice;
-    let used = 0, switching = false;
+    let used = 0, switching = false, offered = false, from = null;      // offered: his question had the long field goal in it. from: the real spot while the game is told another
     const allowed = () => !practice.active && !hooks.game()[N.gamepractice] && used < SWITCHES;
     function show(match, { width, edge, size, sprite, y, object }, words) {
       const x = Number(match[N.drivedir]) === -1 ? edge : window[width]() - edge - window[size](sprite);
@@ -6812,11 +6816,15 @@
       hooks.inst(object)[N.txt] = words;
     }
     const yours = (match) => Number(match[N.possession]) === Number(match[N.human_team]);
+    // Too far for the game, but not for him.
+    const far = (match) => match[N.scrimmage] <= 0 && match[N.scrimmage] >= FG_FROM - LONGER && !practice.active && !hooks.game()[N.gamepractice] && yours(match) && badges.farLeg();
     const lastBall = () => window.global[N.master_ball];
     const setUp = (key, after) => {
       const original = window[key];
       window[key] = function () {
         if (!switching) used = 0;
+        offered = false;
+        if (from !== null) { arguments[0][N.scrimmage] = from; from = null; }
         const before = lastBall();
         const result = original.apply(this, arguments);
         // At the end of a drive or a half the game stops here without lining anyone up. A real one has a new ball.
@@ -6824,6 +6832,22 @@
         return result;
       };
     };
+    // The 4th down question: a field goal where it would offer to punt.
+    const words = hooks.words && window[hooks.words], puntIt = (/\b(\w+)\(\s*\w+,\s*\w+,\s*5\s*\)/.exec(source(window[(/else\s*\{?\s*(\w+)\(/.exec(source(window[kickIt])) || [])[1]])) || [])[1];
+    if (words && puntIt && hooks.swap) {
+      window[hooks.words] = function (self, other, key) {
+        if (key === 'matchmsg_PlayPunt' && hooks.safe(() => far(hooks.match()), false)) {
+          offered = true;
+          return window[hooks.swap](words.call(this, self, other, 'matchmsg_PlayFG'), '$down', words.call(this, self, other, 'down_4'));
+        }
+        return words.call(this, self, other, offered && key === 'Punt' ? 'Field Goal' : key);
+      };
+      const punt = window[puntIt];
+      window[puntIt] = function (match, other, what) {
+        if (what === 5 && offered) { offered = false; return window[setUpKick](match, other, FIELD_GOAL_TRY); }
+        return punt.apply(this, arguments);
+      };
+    } else console.warn('[brb] 4th down question not found: BIG LEG only has its button');
     // Before 4th down a kick only makes sense when time runs out: the last minute of a half, or overtime.
     const hurry = (match) => { const q = Number(match[N.quarter]); return q > 4 || (q % 2 === 0 && Number(match[N.minutes]) < 1); };
     // The game makes its own button on 4th down with a timeout left.
@@ -6834,8 +6858,10 @@
       if (allowed() && (kick === FIELD_GOAL_TRY || kick === EXTRA_POINT_TRY)) show(match, goButton, kick === EXTRA_POINT_TRY ? 'Go For 2' : 'Go For It');
     });
     setUp(setUpPlay, (match) => {
-      const down = Number(match[N.down]), range = match[N.scrimmage] > 0;          // past midfield
-      if (match[N.kicking] || hasOwn(match) || !allowed()) return;
+      const down = Number(match[N.down]), long = far(match) && !offered, range = match[N.scrimmage] > 0 || long;          // past midfield
+      if (match[N.kicking]) return;
+      if (hasOwn(match)) { if (long) hooks.inst(kickButton.object)[N.txt] = 'Field Goal'; return; }
+      if (!allowed()) return;
       if (down === EXTRA_POINT || down === 4 || (down >= 1 && down < 4 && range && hurry(match))) show(match, kickButton, down === EXTRA_POINT ? 'Kick For 1' : range ? 'Field Goal' : 'Punt');
     });
     const click = (key, instead) => {
@@ -6843,11 +6869,15 @@
       window[key] = function (self) {
         const match = hooks.match();
         if (!yours(match)) return undefined;
-        const left = match[N.timeouts], free = used < SWITCHES;
+        const left = match[N.timeouts], free = used < SWITCHES, spot = match[N.scrimmage];
+        const long = key === kickIt && Number(match[N.down]) !== EXTRA_POINT && !offered && hooks.safe(() => far(match), false);
         used += 1;
         switching = true;
+        offered = false;
+        if (long) { from = spot; match[N.scrimmage] = 1; }                             // it would punt from here
         try { return instead && instead(match, self) ? undefined : original.apply(this, arguments); } finally {
           switching = false;
+          if (from !== null) { match[N.scrimmage] = from; from = null; }
           if (free) match[N.timeouts] = left;
         }
       };
@@ -7157,8 +7187,9 @@
   // PRO BOWL, ALL PRO and MOST IMPROVED. The game gives its own awards first, and this only fills in what is missing.
   // PRO BOWL is the easiest, then the second ALL PRO team, then the first. 75 is where the game starts to call a season great, 90 incredible.
   const PRO_BOWL = 70, ALL_PRO_SECOND = 80, ALL_PRO = 90;
-  // MOST IMPROVED: one player, who rates this much better than the season before, had this many games in it and is good now.
-  const MIP_JUMP = 30, MIP_BEFORE = 8, MIP_NEEDS = 60;
+  // MOST IMPROVED: one player, and most years nobody. Both seasons count as if he played MIP_SEASON games, so an injury neither
+  // helps nor hurts. He needs MIP_GAMES in each, a rating this good now, and one this much better than the season before.
+  const MIP_JUMP = 45, MIP_NEEDS = 75, MIP_SEASON = 17, MIP_GAMES = 8;
   const MVP_NEEDS = 90, OPOY_NEEDS = 90, ROOKIE_NEEDS = 85, DPOY_NEEDS = 85, FULL_SEASON = 12;       // the game's own: more than 12 games
   const MVP_ALONE = { 1: 180, 2: 170, 3: 130, 4: 120 };            // by position. About 5000 yards and 40 touchdowns for a QB, 2000 and 20 for a back or receiver, 1500 and 15 for a tight end
   const FULL_YARDS = { 1: 3300, 2: 1750, 3: 1350, 4: 2100 };       // the game's own: worth 100 points
@@ -7179,12 +7210,13 @@
       return Math.round(s('tackles') / 2 + 3 * (s('int') + s('sacks') + s('fumbles')));
     };
     const rateNow = (man) => rate(man.job, (key) => number(man.map, `season_${key}`));
-    // How much better he got. The season before counts as if he had played as many games as now, so an injury is not a bad season.
+    // How much better he got, 0 if it is not enough to look at.
     const jump = (man) => {
-      const last = window.__brb.seasonBefore && window.__brb.seasonBefore(man.map);
-      if (!last || last.games < MIP_BEFORE) return 0;
-      const more = Math.max(1, number(man.map, 'season_games') / last.games), had = { ...last.stats, touchdowns: last.stats.touchdowns + last.stats.rush_touchdowns };      // as this season's are, see installSeasonRushing
-      return man.rating - rate(man.job, (key) => had[key] * more);
+      const last = window.__brb.seasonBefore && window.__brb.seasonBefore(man.map), games = number(man.map, 'season_games');
+      if (!last || last.games < MIP_GAMES || games < MIP_GAMES) return 0;
+      const had = { ...last.stats, touchdowns: last.stats.touchdowns + last.stats.rush_touchdowns };      // as this season's are, see installSeasonRushing
+      const now = rate(man.job, (key) => number(man.map, `season_${key}`) * MIP_SEASON / games);
+      return now < MIP_NEEDS ? 0 : now - rate(man.job, (key) => had[key] * MIP_SEASON / last.games);
     };
     const AWARD_KEYS = ['mvp', 'opoy', 'dpoy', 'roty'];
     window[hooks.awards] = function (self, other) {
@@ -7222,7 +7254,7 @@
         for (const man of named) add(man, key);
         if (named.length) call('addNews', `${title}: ${named.map((man) => call('shortName', man.map, true)).join(', ')}`);
       }
-      const [improved] = full.filter((man) => man.rating >= MIP_NEEDS).map((man) => ({ man, by: jump(man) })).filter(({ by }) => by >= MIP_JUMP).sort((a, b) => b.by - a.by);
+      const [improved] = men.map((man) => ({ man, by: jump(man) })).filter(({ by }) => by >= MIP_JUMP).sort((a, b) => b.by - a.by);
       if (improved) {
         add(improved.man, 'mip');
         call('addNews', `MOST IMPROVED PLAYER: ${call('shortName', improved.man.map, true)}`);

@@ -3,12 +3,12 @@
   // own storage and can be changed at any time (src/menu/74-badges.js).
   // Every badge is good at one thing, so there is no single right pick.
   const BADGES = {                      // by position: id, name, what it says
-    1: [['run', 'ON THE RUN', 'THROWS AT FULL POWER WHILE MOVING. RUNS 15% FASTER TOO'], ['dime', 'DIME', 'SHOWS YOU WHERE THE BALL WILL LAND. BAD WEATHER NEVER MOVES HIS PASSES'], ['escape', 'ESCAPE ARTIST', 'BREAKS FREE FROM ABOUT 1 IN 3 SACKS']],
-    2: [['truck', 'TRUCK', 'RUNS OVER 1 EXTRA TACKLER EACH PLAY. IT SLOWS HIM DOWN FOR A SECOND'], ['burst', 'BURST', 'RUNS 25% FASTER ON HANDOFFS, UNTIL HE IS 10 YARDS PAST THE LINE'], ['grip', 'BALL SECURITY', 'NEVER FUMBLES AND NEVER DROPS A PASS, EVEN IN BAD WEATHER']],
-    3: [['deep', 'DEEP THREAT', 'THE DEEPER HE RUNS, THE FASTER HE GETS, UNTIL THE CATCH. WITH 7+ SPEED, OUTRUNS LINEBACKERS PAST 15 YARDS'], ['wreck', 'WRECKING BALL', 'KNOCKS DOWN 1 DEFENDER IN HIS WAY ON PASS PLAYS, IN HIS FIRST 10 YARDS'], ['truck', 'TRUCK', 'RUNS OVER 2 EXTRA TACKLERS EACH PLAY. EACH ONE SLOWS HIM DOWN FOR A SECOND']],
-    4: [['onehand', 'ONE HAND', 'CATCHES BALLS THAT ARE JUST OUT OF REACH, AND THOSE ARE HARDER TO BREAK UP'], ['deep', 'DEEP THREAT', 'THE DEEPER HE RUNS, THE FASTER HE GETS, UNTIL THE CATCH. WITH 7+ SPEED, OUTRUNS CORNERS PAST 15 YARDS'], ['moss', 'MOSS', 'WINS MORE JUMP BALLS AND STOPS SOME INTERCEPTIONS. NO HELP ON LOW THROWS OR DIVES']],
-    5: [['wall', 'BRICK WALL', 'KEEPS PASS RUSHERS OFF YOUR QB MUCH LONGER'], ['grader', 'ROAD GRADER', 'BLOCKS BETTER ON RUNS: 50% STRONGER AND 20% FASTER'], ['pancake', 'PANCAKE', 'KNOCKS HIS MAN TO THE GROUND ON 1 IN 4 RUNS']],
-    10: [['bigleg', 'BIG LEG', 'KICKS ABOUT 10 YARDS FARTHER'], ['onside', 'ONSIDE KING', 'YOU GET THE BALL BACK ON ABOUT HALF OF YOUR ONSIDE KICKS'], ['ice', 'ICE', 'WIND NEVER MOVES HIS KICKS']],
+    1: [['run', 'ON THE RUN', 'FULL POWER THROWS WHILE MOVING. RUNS 15% FASTER'], ['dime', 'DIME', 'SHOWS WHERE THE BALL LANDS. WEATHER NEVER MOVES IT'], ['escape', 'ESCAPE ARTIST', 'ESCAPES 1 IN 3 SACKS']],
+    2: [['truck', 'TRUCK', 'BREAKS 1 EXTRA TACKLE A PLAY, BUT SLOWS DOWN FOR A SECOND'], ['burst', 'BURST', '25% FASTER ON HANDOFFS FOR THE FIRST 10 YARDS'], ['grip', 'BALL SECURITY', 'NEVER FUMBLES OR DROPS A PASS']],
+    3: [['deep', 'DEEP THREAT', 'FASTER THE DEEPER HE RUNS, UNTIL THE CATCH. BEST WITH 7+ SPEED'], ['wreck', 'WRECKING BALL', 'KNOCKS DOWN 1 DEFENDER ON HIS ROUTE, IN THE FIRST 10 YARDS'], ['truck', 'TRUCK', 'BREAKS 2 EXTRA TACKLES A PLAY, BUT SLOWS DOWN FOR A SECOND']],
+    4: [['onehand', 'ONE HAND', 'CATCHES BALLS JUST OUT OF REACH'], ['deep', 'DEEP THREAT', 'FASTER THE DEEPER HE RUNS, UNTIL THE CATCH. BEST WITH 7+ SPEED'], ['moss', 'MOSS', 'WINS MORE JUMP BALLS AND STOPS SOME INTERCEPTIONS']],
+    5: [['wall', 'BRICK WALL', 'HOLDS PASS RUSHERS MUCH LONGER'], ['grader', 'ROAD GRADER', 'ON RUNS: 50% STRONGER, 20% FASTER'], ['pancake', 'PANCAKE', 'FLATTENS HIS MAN ON 1 IN 4 RUNS']],
+    10: [['bigleg', 'BIG LEG', 'KICKS 10 YARDS FARTHER. FIELD GOALS FROM 15 YARDS FARTHER BACK'], ['onside', 'ONSIDE KING', 'WINS ABOUT HALF OF ONSIDE KICKS'], ['ice', 'ICE', 'WIND NEVER MOVES HIS KICKS']],
   };
   const ESCAPES = 0.33, PANCAKES = 0.25, ONSIDE = 30;   // onside: points added to the chance out of 100
   const WRECKS = 1, WRECK_FROM = 20, WRECK_TO = 200, WRECK_REACH = 28;   // hits a play, from and to how many px past the line, and how close is a hit
@@ -247,6 +247,7 @@
       say,
       helped,
       six,
+      farLeg: () => on('badges') && hooks.team().some((map) => Number(field(map, 'position')) === 10 && picksOf(map).includes('bigleg')),      // may he try longer field goals?
       reach: (p) => (has(p, 'onehand') ? ONE_HAND_REACH : 1),                             // times the normal distance
       // He has it. stretch: only a badge got him there. save: the badge that beat the defender.
       caught(p, stretch, save) {

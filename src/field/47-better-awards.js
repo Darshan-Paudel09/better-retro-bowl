@@ -3,8 +3,9 @@
   // PRO BOWL, ALL PRO and MOST IMPROVED. The game gives its own awards first, and this only fills in what is missing.
   // PRO BOWL is the easiest, then the second ALL PRO team, then the first. 75 is where the game starts to call a season great, 90 incredible.
   const PRO_BOWL = 70, ALL_PRO_SECOND = 80, ALL_PRO = 90;
-  // MOST IMPROVED: one player, who rates this much better than the season before, had this many games in it and is good now.
-  const MIP_JUMP = 30, MIP_BEFORE = 8, MIP_NEEDS = 60;
+  // MOST IMPROVED: one player, and most years nobody. Both seasons count as if he played MIP_SEASON games, so an injury neither
+  // helps nor hurts. He needs MIP_GAMES in each, a rating this good now, and one this much better than the season before.
+  const MIP_JUMP = 45, MIP_NEEDS = 75, MIP_SEASON = 17, MIP_GAMES = 8;
   const MVP_NEEDS = 90, OPOY_NEEDS = 90, ROOKIE_NEEDS = 85, DPOY_NEEDS = 85, FULL_SEASON = 12;       // the game's own: more than 12 games
   const MVP_ALONE = { 1: 180, 2: 170, 3: 130, 4: 120 };            // by position. About 5000 yards and 40 touchdowns for a QB, 2000 and 20 for a back or receiver, 1500 and 15 for a tight end
   const FULL_YARDS = { 1: 3300, 2: 1750, 3: 1350, 4: 2100 };       // the game's own: worth 100 points
@@ -25,12 +26,13 @@
       return Math.round(s('tackles') / 2 + 3 * (s('int') + s('sacks') + s('fumbles')));
     };
     const rateNow = (man) => rate(man.job, (key) => number(man.map, `season_${key}`));
-    // How much better he got. The season before counts as if he had played as many games as now, so an injury is not a bad season.
+    // How much better he got, 0 if it is not enough to look at.
     const jump = (man) => {
-      const last = window.__brb.seasonBefore && window.__brb.seasonBefore(man.map);
-      if (!last || last.games < MIP_BEFORE) return 0;
-      const more = Math.max(1, number(man.map, 'season_games') / last.games), had = { ...last.stats, touchdowns: last.stats.touchdowns + last.stats.rush_touchdowns };      // as this season's are, see installSeasonRushing
-      return man.rating - rate(man.job, (key) => had[key] * more);
+      const last = window.__brb.seasonBefore && window.__brb.seasonBefore(man.map), games = number(man.map, 'season_games');
+      if (!last || last.games < MIP_GAMES || games < MIP_GAMES) return 0;
+      const had = { ...last.stats, touchdowns: last.stats.touchdowns + last.stats.rush_touchdowns };      // as this season's are, see installSeasonRushing
+      const now = rate(man.job, (key) => number(man.map, `season_${key}`) * MIP_SEASON / games);
+      return now < MIP_NEEDS ? 0 : now - rate(man.job, (key) => had[key] * MIP_SEASON / last.games);
     };
     const AWARD_KEYS = ['mvp', 'opoy', 'dpoy', 'roty'];
     window[hooks.awards] = function (self, other) {
@@ -68,7 +70,7 @@
         for (const man of named) add(man, key);
         if (named.length) call('addNews', `${title}: ${named.map((man) => call('shortName', man.map, true)).join(', ')}`);
       }
-      const [improved] = full.filter((man) => man.rating >= MIP_NEEDS).map((man) => ({ man, by: jump(man) })).filter(({ by }) => by >= MIP_JUMP).sort((a, b) => b.by - a.by);
+      const [improved] = men.map((man) => ({ man, by: jump(man) })).filter(({ by }) => by >= MIP_JUMP).sort((a, b) => b.by - a.by);
       if (improved) {
         add(improved.man, 'mip');
         call('addNews', `MOST IMPROVED PLAYER: ${call('shortName', improved.man.map, true)}`);

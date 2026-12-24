@@ -753,7 +753,7 @@
     installBonuses(N, hooks, team, legend);
     installClutch(N, hooks, legend);
     installOvertime(N, hooks);
-    installSwitchKick(N, hooks);
+    installSwitchKick(N, hooks, badges);
     installExit(hooks);
     installReceiverRushing(N, hooks, team);
     installButtonRows(N, hooks);
