@@ -68,6 +68,8 @@
       }
       flying = thrown;
     }
+    // How far the wind moves a pass each tick, by how high it is. null: not at all.
+    const push = (sky) => (sky[N.wind] > 0 && !badges.steady() ? (height) => (height > 1 ? (BREEZE + GUST * sky[N.wind]) * (LOW + ALOFT * height) : 0) : null);
     const fly = hooks.fly && window[hooks.fly];
     if (fly) window[hooks.fly] = function (ball) {
       if (!arguments[2]) hooks.safe(() => slip(ball));
@@ -79,10 +81,11 @@
         try { return fly.apply(this, arguments); } finally { sky[N.wind] = wind; }
       }
       const result = fly.apply(this, arguments);
-      if (!kick && on('weather') && !badges.steady() && wind > 0 && ball[N.height] > 1 && (arguments[2] || hooks.ball()[N.state] === 3)) {
-        const push = (BREEZE + GUST * wind) * (LOW + ALOFT * ball[N.height]), angle = sky[N.wind_dir] * Math.PI / 4;
-        ball.x += Math.cos(angle) * push;
-        ball.y -= Math.sin(angle) * push;
+      const blow = !kick && on('weather') && (arguments[2] || hooks.ball()[N.state] === 3) && push(sky);
+      if (blow) {
+        const far = blow(ball[N.height]), angle = sky[N.wind_dir] * Math.PI / 4;
+        ball.x += Math.cos(angle) * far;
+        ball.y -= Math.sin(angle) * far;
       }
       return result;
     };
@@ -112,23 +115,6 @@
       if (self[N.anim] === ANIM_ENGAGED) setAnim(self, self, 0);
       return undefined;
     };
-    // The teams switch sides after the first and third quarters and before overtime. With the drive direction locked, the game
-    // keeps your side of the screen the same, so there the wind has to turn around instead.
-    const sides = Object.keys(window).find((k) => {
-      const fn = read(window, k);
-      return typeof fn === 'function' && fn.length === 2 && source(fn).includes('"op_drivedir"') && new RegExp(`\\.${N.drivedir}\\s*=\\s*(\\w+\\()?-`).test(source(fn)) && source(fn).length < 3000;
-    });
-    const swap = sides && window[sides];
-    if (!swap) console.warn('[brb] switching sides not found: the wind keeps its direction');
-    else window[sides] = function () {
-      const way = hooks.safe(() => Number(hooks.match()[N.drivedir]), 0);
-      const result = swap.apply(this, arguments);
-      hooks.safe(() => {
-        const sky = on('weather') && !practice.active && hooks.weather(true);
-        if (sky && way && Number(hooks.match()[N.drivedir]) === way) sky[N.wind_dir] = (Number(sky[N.wind_dir]) + 4) % 8;
-      });
-      return result;
-    };
     // For the sign at the top of the screen before the snap, and during a replay.
     if (window.__brb) window.__brb.sky = () => {
       if (!on('weather') || practice.active) return null;
@@ -143,6 +129,13 @@
     return {
       long: () => on('longThrow') && safeKind() !== RAIN,                    // does LONG PASS help right now?
       arm: () => { const now = safeKind(); return now === SNOW ? ARM.snow : now === RAIN && !on('longThrow') ? ARM.rain : 1; },
+      // The part of the wind that helps (+) or holds back (-) a pass this way, for carry().
+      wind: (dx, dy) => hooks.safe(() => {
+        const sky = on('weather') && !practice.active && hooks.weather(), blow = sky && push(sky);
+        if (!blow) return null;
+        const angle = sky[N.wind_dir] * Math.PI / 4, along = (Math.cos(angle) * dx - Math.sin(angle) * dy) / (Math.hypot(dx, dy) || 1);
+        return (height) => blow(height) * along;
+      }, null),
       // Does he drop this one? luck: his roll for this throw, 0 to 1.
       drops: (skill, luck) => {
         const now = kind(), match = hooks.match();

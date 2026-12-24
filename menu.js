@@ -11,11 +11,11 @@
     ['plays', 'NEW PLAYS', 'REAL FORMATIONS LIKE TRIPS, BUNCH, EMPTY AND I FORMATION, WITH NEW ROUTES. TIGHT ENDS AND RECEIVERS CAN LINE UP IN THE BACKFIELD. TAP ANYONE WITH A BLUE ROUTE TO HAND OFF. ON THESE PLAYS HE RUNS HIS ROUTE UNTIL YOU STEER. EVERY RECEIVER HAS HIS OWN ROUTE COLOR.'],
     ['myPlays', 'MY PLAYS', 'DRAW UP TO 3 PLAYS OF YOUR OWN IN THE PLAYBOOK AND CALL EACH ONE ONCE PER GAME, BEFORE THE SNAP. PLAY 1 NEEDS A 4 STAR OFFENSIVE COORDINATOR, PLAY 2 A 4 STAR QB, PLAY 3 BOTH AT 5 STARS.'],
     ['legend', 'LEGEND', 'ADDS A LEVEL PAST EXTREME. TURN THIS ON, THEN PICK LEGEND ON THE DIFFICULTY BUTTON. A FASTER, TIGHTER DEFENSE THAT LEARNS: IT DOUBLES YOUR FAVORITE TARGET, JUMPS THE RUN IF YOU RUN A LOT AND CHASES A QB WHO LEAVES THE POCKET.'],
-    ['weather', 'WEATHER', 'ACCURATE WEATHER BY CITY AND SEASON, AND IT MATTERS. RAIN: SHORTER, WILDER THROWS, A FEW DROPS, MISSED TACKLES AND DROPPED INTERCEPTIONS. SNOW: BOTH TEAMS SLOW DOWN AND TIRE, AND THE SAME AS RAIN BUT LESS. WIND PUSHES THROWS THE WAY THE ARROW POINTS. HURTS THE OTHER OFFENSE TOO. STARTS NEXT GAME.'],
+    ['weather', 'WEATHER', 'ACCURATE WEATHER BY CITY AND SEASON, AND IT MATTERS. RAIN: SHORTER, WILDER THROWS, A FEW DROPS, MISSED TACKLES AND DROPPED INTERCEPTIONS. SNOW: BOTH TEAMS SLOW DOWN AND TIRE, AND THE SAME AS RAIN BUT LESS. WIND PUSHES THROWS THE WAY THE ARROW POINTS. WITH DRIVE DIRECTION ON BOTH YOU SWITCH SIDES, SO IT CAN HELP, THEN HURT. HURTS THE OTHER OFFENSE TOO. STARTS NEXT GAME.'],
     ['badges', 'BADGES', 'A 5 STAR PLAYER ON OFFENSE, OR A KICKER, WEARS 1 OF 3 BADGES, AND 2 AT 6 STARS. CHANGE THEM ANY TIME ON HIS PAGE. WITH A TALENT SPOTTER ON OFFENSE, A 5 STAR POTENTIAL PLAYER CAN GO 2 PAST EVERY LIMIT. MAX THEM ALL FOR 6 STARS. HE ALSO RAISES PLAYERS WHO JOIN AFTER HIM. STAMINA PAST 10: HE GETS STRONGER EVERY QUARTER.'],
     ['positions', 'POSITIONS', 'PLAY ONE BACK, TIGHT END OR RECEIVER AT ANOTHER OF THOSE SPOTS. PRESS SWITCH ON THE ROSTER BETWEEN GAMES. WHOEVER HE REPLACES SITS. IF HE WAS A STARTER, THE NEXT MAN AT HIS OWN POSITION STARTS FOR HIM. HE KEEPS HIS OWN RATINGS, SPEED, BADGES AND STATS.'],
     ['bonus', 'BONUS', 'HARDER GAMES PAY MORE: DOUBLE ON EXTREME, TRIPLE ON LEGEND. CC IS THE COACHING CREDITS YOU EARN. FOR THE RETRO BOWL CREDITS, EVERY GAME OF THE SEASON HAS TO BE THAT HARD. XP IS WHAT YOUR PLAYERS AND COORDINATORS LEARN FROM A GAME. PICK ONE OR BOTH.'],
-    ['awards', 'AWARDS', 'OPOY, DPOY AND ROTY NO LONGER NEED A DIVISION TITLE. MVP STILL DOES, UNLESS THE SEASON IS RIDICULOUS, LIKE 5000 YARDS AND 40 TOUCHDOWNS FOR A QB. ADDS PRO BOWL AND ALL PRO, FIRST AND SECOND TEAM. A PLAYER NEEDS 13 GAMES. SEE THEM IN THE NEWS AND UNDER BY SEASON.'],
+    ['awards', 'AWARDS', 'OPOY, DPOY AND ROTY NO LONGER NEED A DIVISION TITLE. MVP STILL DOES, UNLESS THE SEASON IS RIDICULOUS, LIKE 5000 YARDS AND 40 TOUCHDOWNS FOR A QB. ADDS PRO BOWL, ALL PRO, FIRST AND SECOND TEAM, AND MIP, MOST IMPROVED, FOR A HUGE JUMP FROM THE SEASON BEFORE. A PLAYER NEEDS 13 GAMES. SEE THEM IN THE NEWS AND UNDER BY SEASON.'],
     ['nflOt', 'NFL OT', 'OVERTIME BY THE NFL RULES. CALL THE COIN TOSS. BOTH TEAMS GET THE BALL, EVEN AFTER A TOUCHDOWN. STILL TIED AFTER THAT, THE NEXT SCORE WINS. A SEASON GAME CAN END IN A TIE, A PLAYOFF GAME PLAYS ON.'],
     ['clutch', 'CLUTCH', 'CLOSE GAMES COME DOWN TO YOU. LATE IN THE 4TH AND IN OVERTIME THE OTHER TEAM IS LESS LIKELY TO PUT IT OUT OF REACH OR RUN OUT THE CLOCK. IF YOU LEAD BY ONE SCORE THEY SCORE MORE, BUT LEAVE YOU TIME: ABOUT 45 SECONDS, 35 ON EXTREME, 30 ON LEGEND. HAPPENS ABOUT 2 TIMES IN 3. PICK PLAYOFFS, SEASON OR BOTH.'],
   ];
@@ -250,9 +250,10 @@
   // fresh: the next play starts from the chosen spot. Otherwise a dynamic drive carries on.
   const loop = (n, max) => (n - 1 + max) % max + 1;      // 1 to max, wrapping around at both ends
   const MODES = ['static', 'dynamic', 'kicking'];
+  const FARTHEST = 15;                                   // the yard line of a 99 yard field goal: about as far as a maxed out leg with BIG LEG gets
   const PLAYS = ['PLAYS', () => practice.mode.toUpperCase(), (d) => {
     practice.mode = MODES[(MODES.indexOf(practice.mode) + d + 3) % 3];
-    if (practice.mode === 'kicking') practice.spot = Math.max(practice.spot, 45);   // nobody makes one from farther
+    if (practice.mode === 'kicking') practice.spot = Math.max(practice.spot, 45);   // starts at 69 yards at most: only the best legs get farther
     practice.fresh = true;
   }];
   const DEFENSE = ['DEFENSE', () => ['NORMAL', 'NONE', '7 ON 7'][practice.defense], (d) => { practice.defense = (practice.defense + d + 3) % 3; }];
@@ -264,8 +265,8 @@
   const READOUT = ['THROW YDS', () => (practice.readout ? 'ON' : 'OFF'), () => { practice.readout = !practice.readout; }];
   const DOWN = ['DOWN', () => String(practice.down), (d) => { practice.down = loop(practice.down + d, 4); practice.fresh = true; }];
   const TOGO = ['TO GO', () => String(practice.togo), (d) => { practice.togo = loop(practice.togo + d, 100 - practice.spot); practice.fresh = true; }];
-  // Kicks go from 19 yards out to 69. The game adds the end zone and the hold: 114 minus the yard line.
-  const KICK = ['DISTANCE', () => `${114 - practice.spot} YDS`, (d) => { practice.spot = 40 + loop((practice.spot - 40) / 5 - d, 11) * 5; practice.fresh = true; }];
+  // Kicks go from 19 yards out to 99. The game adds the end zone and the hold: 114 minus the yard line.
+  const KICK = ['DISTANCE', () => `${114 - practice.spot} YDS`, (d) => { practice.spot = FARTHEST - 5 + loop((practice.spot - FARTHEST) / 5 + 1 - d, (95 - FARTHEST) / 5 + 1) * 5; practice.fresh = true; }];
   const STEPS = { static: [PLAYS, DEFENSE, YARDS, READOUT], dynamic: [PLAYS, DEFENSE, YARDS, READOUT, DOWN, TOGO], kicking: [PLAYS, KICK] };
   const steps = () => STEPS[practice.mode];
 
@@ -512,6 +513,9 @@
     all_pro2: [                 // second team: a silver one
       '.KNNK..KNNK.', '.KNNK..KNNK.', '..KNNKKNNK..', '...KKKKKK...', '..KCCCCCCK..', '.KCCKKKCCCK.',
       '.KCCCCKKCCK.', '.KCCCKKCCcK.', '.KCCKKCCCcK.', '.KCCKKKKCcK.', '..KCCCCccK..', '...KKKKKK...'],
+    mip: [                      // an arrow going up
+      '.....KK.....', '....KGGK....', '...KGGGGK...', '..KGGGGGGK..', '.KGGGGGGGGK.', 'KGGGGGGGGGGK',
+      'KKKKGGGGKKKK', '...KGGGGK...', '...KGGGGK...', '...KGGGGK...', '...KGGGGK...', '...KKKKKK...'],
   };
   function drawIcon(g, rows, x, y, size) {
     rows.forEach((row, r) => {

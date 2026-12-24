@@ -18,7 +18,7 @@
       return seen.keys();
     }
     let badges = { has: () => false, helped() {} }, legend = { active: () => false, cover() {}, receiver() {}, chase() {}, coverKick() {} };   // until installed below
-    let weather = { long: () => on('longThrow'), arm: () => 1, drops: () => null, losesPick: () => null };
+    let weather = { long: () => on('longThrow'), arm: () => 1, drops: () => null, losesPick: () => null, wind: () => null };
     let elapsed = 0, last = 0;   // time since the snap, not counting pauses
 
     // The pull back is measured from where you first pressed and capped at MAX_DRAG, so pulling past the cap left
@@ -431,11 +431,19 @@
     const DOT = 999;
     const landing = new RegExp(`(\\d+)\\s*\\)\\.${N.bounce_x}\\b`).exec(aimSource);   // the object marking where a pass lands
     if (!landing) console.warn('[brb] landing spot not found, receivers may stop early');
-    let reach = 0;                   // the QB's longest throw this play
-    // How far his best throw goes with the options and badges that are on right now.
-    function longest(qb) {
+    // How far his best throw to this man goes, with the options, badges and weather there are right now.
+    function longest(qb, man) {
       const { base } = qb.__brbThrow;
-      return carry(base * (weather.long() ? powerBoost(base) : 1) * weather.arm() * 100);
+      return carry(base * (weather.long() ? powerBoost(base) : 1) * weather.arm() * 100, weather.wind(man.x - qb.x, man.y - qb.y));
+    }
+    // Out of range he waits, or comes back toward the QB when it is by more than TOO_FAR (px).
+    const TOO_FAR = 20, comingBack = new WeakSet();
+    function waitInRange(self, qb, range) {
+      if (range < -TOO_FAR) comingBack.add(self);
+      else if (range > -4) comingBack.delete(self);
+      const back = qb && comingBack.has(self);
+      if (back) self[N.jdir] = (Math.atan2(self.y - qb.y, qb.x - self.x) * 180 / Math.PI + 360) % 360;
+      self[N.jforce] = back ? 1 : 0;
     }
     function runDeep(self) {
       if (self[N.position] !== 3 && self[N.position] !== 4) return;
@@ -448,14 +456,14 @@
       }
       const ball = inst(window.global[N.master_ball]), inAir = ball[N.state] === 3, qb = passer();
       const dir = inst(controllerId)[N.drivedir];
-      if (qb && qb.__brbThrow) reach = longest(qb);
+      const reach = qb && qb.__brbThrow ? longest(qb, self) : 0;       // the QB's longest throw to him
       if (drawn.get(self) === DOT && qb && !inAir) {             // a hitch, curl or comeback: he stays where it ends
         self[N.my_route_end_dir] = DOT;
         if (self[N.jforce] === 1 || on('longThrow')) self[N.jforce] = 0;
         return;
       }
       if (!on('longThrow')) {        // the game's own way, but nobody runs on past what this QB can throw
-        if (qb && reach && Math.hypot(self.x - qb.x, self.y - qb.y) >= reach && (self.x - qb.x) * dir > 0) self[N.jforce] = 0;
+        if (qb && reach && Math.hypot(self.x - qb.x, self.y - qb.y) >= reach && (self.x - qb.x) * dir > 0) waitInRange(self, qb, reach - Math.hypot(self.x - qb.x, self.y - qb.y));
         return;
       }
       if (inAir ? !landing || self[N.bouncedist] < 100 : !qb) return;      // close to the ball the game takes him to it
@@ -463,7 +471,7 @@
         || Math.cos(heading.get(self) * Math.PI / 180) * dir > 0.95);   // or he was running straight upfield
       const range = inAir ? (inst(Number(landing[1]))[N.bounce_x] - self.x) * dir : reach - Math.hypot(self.x - qb.x, self.y - qb.y);
       const end = self[N.my_route_end_dir];                    // set near a sideline, where he runs on upfield
-      if (range <= 0) { if (deep || end !== 999) self[N.jforce] = 0; return; }
+      if (range <= 0) { if (deep || end !== 999) waitInRange(self, qb, inAir ? 0 : range); return; }
       if (!deep) {
         if (inAir || self[N.jforce] !== 0.1) return;           // 0.1 is the game walking him back
         self[N.jforce] = end === 999 ? 0 : 1;

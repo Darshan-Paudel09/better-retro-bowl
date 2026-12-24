@@ -21,11 +21,11 @@
     ['plays', 'NEW PLAYS', 'REAL FORMATIONS LIKE TRIPS, BUNCH, EMPTY AND I FORMATION, WITH NEW ROUTES. TIGHT ENDS AND RECEIVERS CAN LINE UP IN THE BACKFIELD. TAP ANYONE WITH A BLUE ROUTE TO HAND OFF. ON THESE PLAYS HE RUNS HIS ROUTE UNTIL YOU STEER. EVERY RECEIVER HAS HIS OWN ROUTE COLOR.'],
     ['myPlays', 'MY PLAYS', 'DRAW UP TO 3 PLAYS OF YOUR OWN IN THE PLAYBOOK AND CALL EACH ONE ONCE PER GAME, BEFORE THE SNAP. PLAY 1 NEEDS A 4 STAR OFFENSIVE COORDINATOR, PLAY 2 A 4 STAR QB, PLAY 3 BOTH AT 5 STARS.'],
     ['legend', 'LEGEND', 'ADDS A LEVEL PAST EXTREME. TURN THIS ON, THEN PICK LEGEND ON THE DIFFICULTY BUTTON. A FASTER, TIGHTER DEFENSE THAT LEARNS: IT DOUBLES YOUR FAVORITE TARGET, JUMPS THE RUN IF YOU RUN A LOT AND CHASES A QB WHO LEAVES THE POCKET.'],
-    ['weather', 'WEATHER', 'ACCURATE WEATHER BY CITY AND SEASON, AND IT MATTERS. RAIN: SHORTER, WILDER THROWS, A FEW DROPS, MISSED TACKLES AND DROPPED INTERCEPTIONS. SNOW: BOTH TEAMS SLOW DOWN AND TIRE, AND THE SAME AS RAIN BUT LESS. WIND PUSHES THROWS THE WAY THE ARROW POINTS. HURTS THE OTHER OFFENSE TOO. STARTS NEXT GAME.'],
+    ['weather', 'WEATHER', 'ACCURATE WEATHER BY CITY AND SEASON, AND IT MATTERS. RAIN: SHORTER, WILDER THROWS, A FEW DROPS, MISSED TACKLES AND DROPPED INTERCEPTIONS. SNOW: BOTH TEAMS SLOW DOWN AND TIRE, AND THE SAME AS RAIN BUT LESS. WIND PUSHES THROWS THE WAY THE ARROW POINTS. WITH DRIVE DIRECTION ON BOTH YOU SWITCH SIDES, SO IT CAN HELP, THEN HURT. HURTS THE OTHER OFFENSE TOO. STARTS NEXT GAME.'],
     ['badges', 'BADGES', 'A 5 STAR PLAYER ON OFFENSE, OR A KICKER, WEARS 1 OF 3 BADGES, AND 2 AT 6 STARS. CHANGE THEM ANY TIME ON HIS PAGE. WITH A TALENT SPOTTER ON OFFENSE, A 5 STAR POTENTIAL PLAYER CAN GO 2 PAST EVERY LIMIT. MAX THEM ALL FOR 6 STARS. HE ALSO RAISES PLAYERS WHO JOIN AFTER HIM. STAMINA PAST 10: HE GETS STRONGER EVERY QUARTER.'],
     ['positions', 'POSITIONS', 'PLAY ONE BACK, TIGHT END OR RECEIVER AT ANOTHER OF THOSE SPOTS. PRESS SWITCH ON THE ROSTER BETWEEN GAMES. WHOEVER HE REPLACES SITS. IF HE WAS A STARTER, THE NEXT MAN AT HIS OWN POSITION STARTS FOR HIM. HE KEEPS HIS OWN RATINGS, SPEED, BADGES AND STATS.'],
     ['bonus', 'BONUS', 'HARDER GAMES PAY MORE: DOUBLE ON EXTREME, TRIPLE ON LEGEND. CC IS THE COACHING CREDITS YOU EARN. FOR THE RETRO BOWL CREDITS, EVERY GAME OF THE SEASON HAS TO BE THAT HARD. XP IS WHAT YOUR PLAYERS AND COORDINATORS LEARN FROM A GAME. PICK ONE OR BOTH.'],
-    ['awards', 'AWARDS', 'OPOY, DPOY AND ROTY NO LONGER NEED A DIVISION TITLE. MVP STILL DOES, UNLESS THE SEASON IS RIDICULOUS, LIKE 5000 YARDS AND 40 TOUCHDOWNS FOR A QB. ADDS PRO BOWL AND ALL PRO, FIRST AND SECOND TEAM. A PLAYER NEEDS 13 GAMES. SEE THEM IN THE NEWS AND UNDER BY SEASON.'],
+    ['awards', 'AWARDS', 'OPOY, DPOY AND ROTY NO LONGER NEED A DIVISION TITLE. MVP STILL DOES, UNLESS THE SEASON IS RIDICULOUS, LIKE 5000 YARDS AND 40 TOUCHDOWNS FOR A QB. ADDS PRO BOWL, ALL PRO, FIRST AND SECOND TEAM, AND MIP, MOST IMPROVED, FOR A HUGE JUMP FROM THE SEASON BEFORE. A PLAYER NEEDS 13 GAMES. SEE THEM IN THE NEWS AND UNDER BY SEASON.'],
     ['nflOt', 'NFL OT', 'OVERTIME BY THE NFL RULES. CALL THE COIN TOSS. BOTH TEAMS GET THE BALL, EVEN AFTER A TOUCHDOWN. STILL TIED AFTER THAT, THE NEXT SCORE WINS. A SEASON GAME CAN END IN A TIE, A PLAYOFF GAME PLAYS ON.'],
     ['clutch', 'CLUTCH', 'CLOSE GAMES COME DOWN TO YOU. LATE IN THE 4TH AND IN OVERTIME THE OTHER TEAM IS LESS LIKELY TO PUT IT OUT OF REACH OR RUN OUT THE CLOCK. IF YOU LEAD BY ONE SCORE THEY SCORE MORE, BUT LEAVE YOU TIME: ABOUT 45 SECONDS, 35 ON EXTREME, 30 ON LEGEND. HAPPENS ABOUT 2 TIMES IN 3. PICK PLAYOFFS, SEASON OR BOTH.'],
   ];
@@ -260,9 +260,10 @@
   // fresh: the next play starts from the chosen spot. Otherwise a dynamic drive carries on.
   const loop = (n, max) => (n - 1 + max) % max + 1;      // 1 to max, wrapping around at both ends
   const MODES = ['static', 'dynamic', 'kicking'];
+  const FARTHEST = 15;                                   // the yard line of a 99 yard field goal: about as far as a maxed out leg with BIG LEG gets
   const PLAYS = ['PLAYS', () => practice.mode.toUpperCase(), (d) => {
     practice.mode = MODES[(MODES.indexOf(practice.mode) + d + 3) % 3];
-    if (practice.mode === 'kicking') practice.spot = Math.max(practice.spot, 45);   // nobody makes one from farther
+    if (practice.mode === 'kicking') practice.spot = Math.max(practice.spot, 45);   // starts at 69 yards at most: only the best legs get farther
     practice.fresh = true;
   }];
   const DEFENSE = ['DEFENSE', () => ['NORMAL', 'NONE', '7 ON 7'][practice.defense], (d) => { practice.defense = (practice.defense + d + 3) % 3; }];
@@ -274,8 +275,8 @@
   const READOUT = ['THROW YDS', () => (practice.readout ? 'ON' : 'OFF'), () => { practice.readout = !practice.readout; }];
   const DOWN = ['DOWN', () => String(practice.down), (d) => { practice.down = loop(practice.down + d, 4); practice.fresh = true; }];
   const TOGO = ['TO GO', () => String(practice.togo), (d) => { practice.togo = loop(practice.togo + d, 100 - practice.spot); practice.fresh = true; }];
-  // Kicks go from 19 yards out to 69. The game adds the end zone and the hold: 114 minus the yard line.
-  const KICK = ['DISTANCE', () => `${114 - practice.spot} YDS`, (d) => { practice.spot = 40 + loop((practice.spot - 40) / 5 - d, 11) * 5; practice.fresh = true; }];
+  // Kicks go from 19 yards out to 99. The game adds the end zone and the hold: 114 minus the yard line.
+  const KICK = ['DISTANCE', () => `${114 - practice.spot} YDS`, (d) => { practice.spot = FARTHEST - 5 + loop((practice.spot - FARTHEST) / 5 + 1 - d, (95 - FARTHEST) / 5 + 1) * 5; practice.fresh = true; }];
   const STEPS = { static: [PLAYS, DEFENSE, YARDS, READOUT], dynamic: [PLAYS, DEFENSE, YARDS, READOUT, DOWN, TOGO], kicking: [PLAYS, KICK] };
   const steps = () => STEPS[practice.mode];
 
@@ -522,6 +523,9 @@
     all_pro2: [                 // second team: a silver one
       '.KNNK..KNNK.', '.KNNK..KNNK.', '..KNNKKNNK..', '...KKKKKK...', '..KCCCCCCK..', '.KCCKKKCCCK.',
       '.KCCCCKKCCK.', '.KCCCKKCCcK.', '.KCCKKCCCcK.', '.KCCKKKKCcK.', '..KCCCCccK..', '...KKKKKK...'],
+    mip: [                      // an arrow going up
+      '.....KK.....', '....KGGK....', '...KGGGGK...', '..KGGGGGGK..', '.KGGGGGGGGK.', 'KGGGGGGGGGGK',
+      'KKKKGGGGKKKK', '...KGGGGK...', '...KGGGGK...', '...KGGGGK...', '...KGGGGK...', '...KKKKKK...'],
   };
   function drawIcon(g, rows, x, y, size) {
     rows.forEach((row, r) => {
@@ -2953,9 +2957,10 @@
   const on = (name) => !!window.__brb && window.__brb.on(name);
 
   // Ball flight as the game does it: drag 0.986, gravity 0.08, lift 0.35 of speed. 20 px = 1 yard.
-  function carry(v) {
+  // push: how far the wind moves it each tick, by its height.
+  function carry(v, push) {
     let x = 0, z = 8, vz = v * 0.35;
-    for (let i = 0; i < 400 && z > 1; i++) { v *= 0.986; vz -= 0.08; x += v; z += vz; }
+    for (let i = 0; i < 400 && z > 1; i++) { v *= 0.986; vz -= 0.08; z += vz; x += v + (push ? push(z) : 0); }
     return x;
   }
   // How much to multiply throw power so a full drag goes 1.15x (arm 1) to 1.5x (arm 10) as far.
@@ -3078,7 +3083,7 @@
       return seen.keys();
     }
     let badges = { has: () => false, helped() {} }, legend = { active: () => false, cover() {}, receiver() {}, chase() {}, coverKick() {} };   // until installed below
-    let weather = { long: () => on('longThrow'), arm: () => 1, drops: () => null, losesPick: () => null };
+    let weather = { long: () => on('longThrow'), arm: () => 1, drops: () => null, losesPick: () => null, wind: () => null };
     let elapsed = 0, last = 0;   // time since the snap, not counting pauses
 
     // The pull back is measured from where you first pressed and capped at MAX_DRAG, so pulling past the cap left
@@ -3491,11 +3496,19 @@
     const DOT = 999;
     const landing = new RegExp(`(\\d+)\\s*\\)\\.${N.bounce_x}\\b`).exec(aimSource);   // the object marking where a pass lands
     if (!landing) console.warn('[brb] landing spot not found, receivers may stop early');
-    let reach = 0;                   // the QB's longest throw this play
-    // How far his best throw goes with the options and badges that are on right now.
-    function longest(qb) {
+    // How far his best throw to this man goes, with the options, badges and weather there are right now.
+    function longest(qb, man) {
       const { base } = qb.__brbThrow;
-      return carry(base * (weather.long() ? powerBoost(base) : 1) * weather.arm() * 100);
+      return carry(base * (weather.long() ? powerBoost(base) : 1) * weather.arm() * 100, weather.wind(man.x - qb.x, man.y - qb.y));
+    }
+    // Out of range he waits, or comes back toward the QB when it is by more than TOO_FAR (px).
+    const TOO_FAR = 20, comingBack = new WeakSet();
+    function waitInRange(self, qb, range) {
+      if (range < -TOO_FAR) comingBack.add(self);
+      else if (range > -4) comingBack.delete(self);
+      const back = qb && comingBack.has(self);
+      if (back) self[N.jdir] = (Math.atan2(self.y - qb.y, qb.x - self.x) * 180 / Math.PI + 360) % 360;
+      self[N.jforce] = back ? 1 : 0;
     }
     function runDeep(self) {
       if (self[N.position] !== 3 && self[N.position] !== 4) return;
@@ -3508,14 +3521,14 @@
       }
       const ball = inst(window.global[N.master_ball]), inAir = ball[N.state] === 3, qb = passer();
       const dir = inst(controllerId)[N.drivedir];
-      if (qb && qb.__brbThrow) reach = longest(qb);
+      const reach = qb && qb.__brbThrow ? longest(qb, self) : 0;       // the QB's longest throw to him
       if (drawn.get(self) === DOT && qb && !inAir) {             // a hitch, curl or comeback: he stays where it ends
         self[N.my_route_end_dir] = DOT;
         if (self[N.jforce] === 1 || on('longThrow')) self[N.jforce] = 0;
         return;
       }
       if (!on('longThrow')) {        // the game's own way, but nobody runs on past what this QB can throw
-        if (qb && reach && Math.hypot(self.x - qb.x, self.y - qb.y) >= reach && (self.x - qb.x) * dir > 0) self[N.jforce] = 0;
+        if (qb && reach && Math.hypot(self.x - qb.x, self.y - qb.y) >= reach && (self.x - qb.x) * dir > 0) waitInRange(self, qb, reach - Math.hypot(self.x - qb.x, self.y - qb.y));
         return;
       }
       if (inAir ? !landing || self[N.bouncedist] < 100 : !qb) return;      // close to the ball the game takes him to it
@@ -3523,7 +3536,7 @@
         || Math.cos(heading.get(self) * Math.PI / 180) * dir > 0.95);   // or he was running straight upfield
       const range = inAir ? (inst(Number(landing[1]))[N.bounce_x] - self.x) * dir : reach - Math.hypot(self.x - qb.x, self.y - qb.y);
       const end = self[N.my_route_end_dir];                    // set near a sideline, where he runs on upfield
-      if (range <= 0) { if (deep || end !== 999) self[N.jforce] = 0; return; }
+      if (range <= 0) { if (deep || end !== 999) waitInRange(self, qb, inAir ? 0 : range); return; }
       if (!deep) {
         if (inAir || self[N.jforce] !== 0.1) return;           // 0.1 is the game walking him back
         self[N.jforce] = end === 999 ? 0 : 1;
@@ -4894,6 +4907,8 @@
       }
       flying = thrown;
     }
+    // How far the wind moves a pass each tick, by how high it is. null: not at all.
+    const push = (sky) => (sky[N.wind] > 0 && !badges.steady() ? (height) => (height > 1 ? (BREEZE + GUST * sky[N.wind]) * (LOW + ALOFT * height) : 0) : null);
     const fly = hooks.fly && window[hooks.fly];
     if (fly) window[hooks.fly] = function (ball) {
       if (!arguments[2]) hooks.safe(() => slip(ball));
@@ -4905,10 +4920,11 @@
         try { return fly.apply(this, arguments); } finally { sky[N.wind] = wind; }
       }
       const result = fly.apply(this, arguments);
-      if (!kick && on('weather') && !badges.steady() && wind > 0 && ball[N.height] > 1 && (arguments[2] || hooks.ball()[N.state] === 3)) {
-        const push = (BREEZE + GUST * wind) * (LOW + ALOFT * ball[N.height]), angle = sky[N.wind_dir] * Math.PI / 4;
-        ball.x += Math.cos(angle) * push;
-        ball.y -= Math.sin(angle) * push;
+      const blow = !kick && on('weather') && (arguments[2] || hooks.ball()[N.state] === 3) && push(sky);
+      if (blow) {
+        const far = blow(ball[N.height]), angle = sky[N.wind_dir] * Math.PI / 4;
+        ball.x += Math.cos(angle) * far;
+        ball.y -= Math.sin(angle) * far;
       }
       return result;
     };
@@ -4938,23 +4954,6 @@
       if (self[N.anim] === ANIM_ENGAGED) setAnim(self, self, 0);
       return undefined;
     };
-    // The teams switch sides after the first and third quarters and before overtime. With the drive direction locked, the game
-    // keeps your side of the screen the same, so there the wind has to turn around instead.
-    const sides = Object.keys(window).find((k) => {
-      const fn = read(window, k);
-      return typeof fn === 'function' && fn.length === 2 && source(fn).includes('"op_drivedir"') && new RegExp(`\\.${N.drivedir}\\s*=\\s*(\\w+\\()?-`).test(source(fn)) && source(fn).length < 3000;
-    });
-    const swap = sides && window[sides];
-    if (!swap) console.warn('[brb] switching sides not found: the wind keeps its direction');
-    else window[sides] = function () {
-      const way = hooks.safe(() => Number(hooks.match()[N.drivedir]), 0);
-      const result = swap.apply(this, arguments);
-      hooks.safe(() => {
-        const sky = on('weather') && !practice.active && hooks.weather(true);
-        if (sky && way && Number(hooks.match()[N.drivedir]) === way) sky[N.wind_dir] = (Number(sky[N.wind_dir]) + 4) % 8;
-      });
-      return result;
-    };
     // For the sign at the top of the screen before the snap, and during a replay.
     if (window.__brb) window.__brb.sky = () => {
       if (!on('weather') || practice.active) return null;
@@ -4969,6 +4968,13 @@
     return {
       long: () => on('longThrow') && safeKind() !== RAIN,                    // does LONG PASS help right now?
       arm: () => { const now = safeKind(); return now === SNOW ? ARM.snow : now === RAIN && !on('longThrow') ? ARM.rain : 1; },
+      // The part of the wind that helps (+) or holds back (-) a pass this way, for carry().
+      wind: (dx, dy) => hooks.safe(() => {
+        const sky = on('weather') && !practice.active && hooks.weather(), blow = sky && push(sky);
+        if (!blow) return null;
+        const angle = sky[N.wind_dir] * Math.PI / 4, along = (Math.cos(angle) * dx - Math.sin(angle) * dy) / (Math.hypot(dx, dy) || 1);
+        return (height) => blow(height) * along;
+      }, null),
       // Does he drop this one? luck: his roll for this throw, 0 to 1.
       drops: (skill, luck) => {
         const now = kind(), match = hooks.match();
@@ -6514,7 +6520,7 @@
     'attempts', 'complete', 'yards', 'longest', 'touchdowns', 'fumbles', 'int', 'sacks', 'tackles', 'rush_attempts', 'rush_yards', 'rush_longest',
     'rush_touchdowns', 'return_attempts', 'return_yards', 'return_longest', 'return_tds', 'attempts_XP', 'complete_XP',
   ];
-  const AWARDS = [['rings', 'RING'], ['mvp', 'MVP'], ['opoy', 'OPOY'], ['dpoy', 'DPOY'], ['roty', 'ROTY'], ['rbmvp', 'RBMVP'], ['pro_bowl', 'PRO BOWL'], ['all_pro', '1ST AP'], ['all_pro2', '2ND AP']];       // the last three: 47-better-awards.js. Add new ones at the end
+  const AWARDS = [['rings', 'RING'], ['mvp', 'MVP'], ['opoy', 'OPOY'], ['dpoy', 'DPOY'], ['roty', 'ROTY'], ['rbmvp', 'RBMVP'], ['pro_bowl', 'PRO BOWL'], ['all_pro', '1ST AP'], ['all_pro2', '2ND AP'], ['mip', 'MIP']];       // the last four: 47-better-awards.js. Add new ones at the end
   const DIFFICULTIES = ['DY', 'EA', 'M', 'H', 'EX', 'L'];        // dynamic first, as the game numbers them, then LEGEND
   const rate = (part, all, digits, times = 1) => (all ? (part * times / all).toFixed(digits) : '-');
   // The tables: a heading, and what goes under it.
@@ -6573,6 +6579,12 @@
       const result = over.apply(this, arguments);
       hooks.safe(() => record(hooks.team()));
       return result;
+    };
+
+    // The season before this one, for MOST IMPROVED: how many games and what he did in them. null if the mod did not see it.
+    mod.seasonBefore = (map) => {
+      const year = Number(hooks.game()[N.year]), row = (mod.seasons(mod.careerNow())[idOf(map)] || []).filter((one) => one.year < year).pop();
+      return row ? { games: row.games, stats: Object.fromEntries(STAT_KEYS.map((key, i) => [key, row.stats[i] || 0])) } : null;
     };
 
     // To the next player (1) or the one before (-1), like the arrows of the game's own page, but without the wait for a click.
@@ -7142,9 +7154,11 @@
 
   // BETTER AWARDS. The game only gives awards to a team that won its division, and never in a career's first year. With this
   // on, OPOY, DPOY and ROTY only take the numbers, and an MVP without a division title takes ridiculous ones. It also adds
-  // PRO BOWL and ALL PRO. The game gives its own awards first, and this only fills in what is missing.
+  // PRO BOWL, ALL PRO and MOST IMPROVED. The game gives its own awards first, and this only fills in what is missing.
   // PRO BOWL is the easiest, then the second ALL PRO team, then the first. 75 is where the game starts to call a season great, 90 incredible.
   const PRO_BOWL = 70, ALL_PRO_SECOND = 80, ALL_PRO = 90;
+  // MOST IMPROVED: one player, who rates this much better than the season before, had this many games in it and is good now.
+  const MIP_JUMP = 30, MIP_BEFORE = 8, MIP_NEEDS = 60;
   const MVP_NEEDS = 90, OPOY_NEEDS = 90, ROOKIE_NEEDS = 85, DPOY_NEEDS = 85, FULL_SEASON = 12;       // the game's own: more than 12 games
   const MVP_ALONE = { 1: 180, 2: 170, 3: 130, 4: 120 };            // by position. About 5000 yards and 40 touchdowns for a QB, 2000 and 20 for a back or receiver, 1500 and 15 for a tight end
   const FULL_YARDS = { 1: 3300, 2: 1750, 3: 1350, 4: 2100 };       // the game's own: worth 100 points
@@ -7155,15 +7169,22 @@
     const missing = ['awards', 'set', 'words', 'addNews', 'swap', 'shortName', 'jobName', 'leader', 'rookieAge'].filter((name) => !hooks[name]);
     if (missing.length || !team.read || typeof N.myconference !== 'string' || typeof N.mydivision !== 'string') { console.warn('[brb] BETTER AWARDS not available, not found:', missing.join(', ')); return; }
     const number = (map, key) => Number(window[team.read](map, key)) || 0;
-    // How good his season was, by the game's own sums.
-    const rate = (map) => {
-      const s = (key) => number(map, `season_${key}`), job = number(map, 'position');
+    // How good a season was, by the game's own sums. s: how much he had of something.
+    const rate = (job, s) => {
       const yards = s('yards') + 1.35 * s('rush_yards'), share = (full, most) => clamp(yards / full * 100, 1, most);
       if (job === 1) return Math.round(share(FULL_YARDS[1], 150) + s('touchdowns') - s('int') - s('sacks') / 2);
       if (FULL_YARDS[job]) return Math.round(share(FULL_YARDS[job], 150) - 5 * s('fumbles') + 1.25 * s('touchdowns'));
       if (job === 5) return Math.round(1.25 * s('tackles'));
       if (job === 10) return Math.round((share(4000, 100) + (s('attempts') ? s('complete') / s('attempts') * 100 : 0)) / 2);
       return Math.round(s('tackles') / 2 + 3 * (s('int') + s('sacks') + s('fumbles')));
+    };
+    const rateNow = (man) => rate(man.job, (key) => number(man.map, `season_${key}`));
+    // How much better he got. The season before counts as if he had played as many games as now, so an injury is not a bad season.
+    const jump = (man) => {
+      const last = window.__brb.seasonBefore && window.__brb.seasonBefore(man.map);
+      if (!last || last.games < MIP_BEFORE) return 0;
+      const more = Math.max(1, number(man.map, 'season_games') / last.games), had = { ...last.stats, touchdowns: last.stats.touchdowns + last.stats.rush_touchdowns };      // as this season's are, see installSeasonRushing
+      return man.rating - rate(man.job, (key) => had[key] * more);
     };
     const AWARD_KEYS = ['mvp', 'opoy', 'dpoy', 'roty'];
     window[hooks.awards] = function (self, other) {
@@ -7178,7 +7199,7 @@
       const winner = {};
       for (const man of men) AWARD_KEYS.forEach((key, i) => { if (number(man.map, key) > man.had[i]) winner[key] = man; });
       const full = men.filter((man) => number(man.map, 'season_games') > FULL_SEASON);
-      for (const man of full) man.rating = rate(man.map);
+      for (const man of full) man.rating = rateNow(man);
       const best = (list, needs) => list.filter((man) => man.rating >= needs(man)).sort((a, b) => b.rating - a.rating)[0];
       const hand = (key, list, needs) => {
         const man = winner[key] ? null : best(list, needs);
@@ -7200,6 +7221,11 @@
         const named = full.filter((man) => man.rating >= needs && man.rating < under).sort((a, b) => b.rating - a.rating);
         for (const man of named) add(man, key);
         if (named.length) call('addNews', `${title}: ${named.map((man) => call('shortName', man.map, true)).join(', ')}`);
+      }
+      const [improved] = full.filter((man) => man.rating >= MIP_NEEDS).map((man) => ({ man, by: jump(man) })).filter(({ by }) => by >= MIP_JUMP).sort((a, b) => b.by - a.by);
+      if (improved) {
+        add(improved.man, 'mip');
+        call('addNews', `MOST IMPROVED PLAYER: ${call('shortName', improved.man.map, true)}`);
       }
     }
   }

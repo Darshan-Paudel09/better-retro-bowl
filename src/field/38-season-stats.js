@@ -6,7 +6,7 @@
     'attempts', 'complete', 'yards', 'longest', 'touchdowns', 'fumbles', 'int', 'sacks', 'tackles', 'rush_attempts', 'rush_yards', 'rush_longest',
     'rush_touchdowns', 'return_attempts', 'return_yards', 'return_longest', 'return_tds', 'attempts_XP', 'complete_XP',
   ];
-  const AWARDS = [['rings', 'RING'], ['mvp', 'MVP'], ['opoy', 'OPOY'], ['dpoy', 'DPOY'], ['roty', 'ROTY'], ['rbmvp', 'RBMVP'], ['pro_bowl', 'PRO BOWL'], ['all_pro', '1ST AP'], ['all_pro2', '2ND AP']];       // the last three: 47-better-awards.js. Add new ones at the end
+  const AWARDS = [['rings', 'RING'], ['mvp', 'MVP'], ['opoy', 'OPOY'], ['dpoy', 'DPOY'], ['roty', 'ROTY'], ['rbmvp', 'RBMVP'], ['pro_bowl', 'PRO BOWL'], ['all_pro', '1ST AP'], ['all_pro2', '2ND AP'], ['mip', 'MIP']];       // the last four: 47-better-awards.js. Add new ones at the end
   const DIFFICULTIES = ['DY', 'EA', 'M', 'H', 'EX', 'L'];        // dynamic first, as the game numbers them, then LEGEND
   const rate = (part, all, digits, times = 1) => (all ? (part * times / all).toFixed(digits) : '-');
   // The tables: a heading, and what goes under it.
@@ -65,6 +65,12 @@
       const result = over.apply(this, arguments);
       hooks.safe(() => record(hooks.team()));
       return result;
+    };
+
+    // The season before this one, for MOST IMPROVED: how many games and what he did in them. null if the mod did not see it.
+    mod.seasonBefore = (map) => {
+      const year = Number(hooks.game()[N.year]), row = (mod.seasons(mod.careerNow())[idOf(map)] || []).filter((one) => one.year < year).pop();
+      return row ? { games: row.games, stats: Object.fromEntries(STAT_KEYS.map((key, i) => [key, row.stats[i] || 0])) } : null;
     };
 
     // To the next player (1) or the one before (-1), like the arrows of the game's own page, but without the wait for a click.

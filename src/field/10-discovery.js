@@ -1,7 +1,8 @@
   // Ball flight as the game does it: drag 0.986, gravity 0.08, lift 0.35 of speed. 20 px = 1 yard.
-  function carry(v) {
+  // push: how far the wind moves it each tick, by its height.
+  function carry(v, push) {
     let x = 0, z = 8, vz = v * 0.35;
-    for (let i = 0; i < 400 && z > 1; i++) { v *= 0.986; vz -= 0.08; x += v; z += vz; }
+    for (let i = 0; i < 400 && z > 1; i++) { v *= 0.986; vz -= 0.08; z += vz; x += v + (push ? push(z) : 0); }
     return x;
   }
   // How much to multiply throw power so a full drag goes 1.15x (arm 1) to 1.5x (arm 10) as far.
