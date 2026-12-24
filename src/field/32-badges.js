@@ -13,9 +13,8 @@
   const ESCAPES = 0.33, PANCAKES = 0.25, ONSIDE = 30;   // onside: points added to the chance out of 100
   const WRECKS = 1, WRECK_FROM = 20, WRECK_TO = 200, WRECK_REACH = 28;   // hits a play, from and to how many px past the line, and how close is a hit
   const BURST = 1.25, BURST_FOR = 200;    // speed, and px past the line
-  const SHED_TIME = 700, TRUCK_TIME = 120;   // ms nobody else can bring him down
+  const SHED_TIME = 700, TRUCK_TIME = 450;   // ms nobody else can bring him down
   const TRUCK_SLOWS = 0.2, TRUCK_BACK = 0.65 / 60, TRUCK_TIRES = 8;   // what running a man over costs him: speed, which comes back bit by bit in about a second, and points of stamina
-  const TRUCKS = 0.5;                    // on how many plays he runs over the first man who would bring him down. Never a second one
   const SECOND_WIND = 0.01, SECOND_WIND_LEG = 0.005;   // per point above 10 and quarter played. 12 stamina in the 4th: 6% faster, a kicker's leg 3%
   const DEEP_YARD = 0.01, DEEP_YARD_TE = 0.015, DEEP_MOST = 0.15;     // DEEP THREAT: faster by this for each yard past the line, and at most
   const DEEP_EDGE = 1.05, DEEP_EDGE_LEGEND = 1.08, DEEP_EDGE_FROM = 300;   // 15 yards deep: at least this much of their fastest man's speed
@@ -151,7 +150,15 @@
       man[N.my_accel] *= by;
       if (play.burst) play.burst *= by;                             // what BURST gives back when it ends
     };
-    const canTruck = ({ brbPlay: play }) => { if (play.tested) return false; play.tested = true; return Math.random() < TRUCKS; };
+    // He runs over the first man who would bring him down, never a second one, on one of every two plays he is tackled on. In
+    // pairs and not a coin toss each time, so it never stays away for long.
+    let trucks = [];
+    const canTruck = ({ brbPlay: play }) => {
+      if (play.tested) return false;
+      play.tested = true;
+      if (!trucks.length) trucks = Math.random() < 0.5 ? [true, false] : [false, true];
+      return trucks.pop();
+    };
     const runOver = (man) => {
       slow(man, TRUCK_SLOWS);
       man[N.stamina] -= TRUCK_TIRES;
