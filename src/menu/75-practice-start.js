@@ -97,6 +97,7 @@
     if (onCheats) { clickCheats(hit); drawPage(); return; }
     if (onClips) { clickClips(hit); drawPage(); return; }
     if (hit(spotOf(HIGHLIGHTS_AT))) { openClips(); drawPage(); return; }
+    if (hit(spotOf(TEAM_AT))) { onCheats = 'team'; teamNote = ''; drawPage(); return; }
     if (hit(CHEATS)) { onCheats = cheatsOn() ? 'menu' : 'ask'; teamNote = ''; drawPage(); return; }
     if (hit(spotOf(PLAYBOOK_AT))) {
       if (!settings.myPlays) { settings.myPlays = true; save(); }       // it says OFF: this switches both on

@@ -27,15 +27,31 @@
   const LEVEL_INFO = 'LEGEND goes past EXTREME, with a faster defense that learns who you throw to and how often you run.';
   const LEVEL_RED = 0x261fd6;                                    // blue, green, red
 
-  // Which career this is: the save slot, plus two numbers the game picks when a career starts. null if none is loaded.
+  // Which career this is: the save slot, plus two numbers the game picks when a career starts. null if none is loaded. Those
+  // numbers come up again every dozen careers or so, so its players and coaches settle it (sameCareer in 00-settings.js).
+  function peopleOf(N, team, game) {
+    const out = [];
+    for (const list of [game[N.roster], game[N.stafflist]]) {
+      for (let i = 0; i < 80; i++) {
+        let map;
+        try { map = window[team.at](list, i); } catch (e) { break; }
+        if (!(map >= 0)) break;
+        out.push(['fname', 'lname', 'randnum'].map((key) => window[team.read](map, key)).join(' '));
+      }
+    }
+    return out;
+  }
   function careerId(N, team, game) {
     if (!game || !(game[N.map_options] >= 0) || !(game[N.roster] >= 0)) return null;
-    return [Number(window[team.read](game[N.map_options], 'saveslot')) || 1, game[N.start_year], game[N.year_stagger]].join('|');
+    const people = peopleOf(N, team, game);
+    if (!people.length) return null;
+    return window.__brb.sameCareer([Number(window[team.read](game[N.map_options], 'saveslot')) || 1, game[N.start_year], game[N.year_stagger]].join('|'), Number(game[N.matchcount]) || 0, people);
   }
 
   function installLegend(N, hooks, team) {
     const mod = window.__brb || {};
-    const ready = !!mod.legends && !!team.read && ['map_options', 'start_year', 'year_stagger', 'matchcount', 'colour'].every((name) => typeof N[name] === 'string');
+    team.at = hooks.at;
+    const ready = !!hooks.at && typeof N.stafflist === 'string' && !!mod.legends && !!team.read && ['map_options', 'start_year', 'year_stagger', 'matchcount', 'colour'].every((name) => typeof N[name] === 'string');
     if (!ready) console.warn('[brb] LEGEND not available: career details not found');
     const careerOf = (game) => (ready ? careerId(N, team, game) : null);
     mod.careerNow = () => { try { return careerOf(hooks.game()); } catch (e) { return null; } };      // for the options, which each career has its own of

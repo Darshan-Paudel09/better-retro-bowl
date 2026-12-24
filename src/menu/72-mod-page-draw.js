@@ -19,12 +19,12 @@
     });
     gridOf(modPage).forEach((i) => {
       if (i === undefined) return;
-      const [name, label] = FEATURES[i] || (i === REPLAYS_AT ? ['replays', 'REPLAYS'] : ['', i === PLAYBOOK_AT ? 'PLAYBOOK' : 'HIGHLIGHTS']);
+      const [name, label] = FEATURES[i] || (i === REPLAYS_AT ? ['replays', 'REPLAYS'] : ['', i === PLAYBOOK_AT ? 'PLAYBOOK' : i === TEAM_AT ? 'TEAM FILE' : 'HIGHLIGHTS']);
       const [x, y] = spotOf(i);
       if (i > REPLAYS_AT) {
         const off = i === PLAYBOOK_AT && !settings.myPlays;       // no playbook without MY PLAYS
         text(g, label, x - 4, y + 26, 1);
-        button(g, spotOf(i), off ? BLUE : RED, off ? 'OFF' : 'OPEN');
+        button(g, spotOf(i), off || (i === TEAM_AT && !teamImported()) ? BLUE : RED, off ? 'OFF' : i === TEAM_AT && teamImported() ? 'IMPORTED' : 'OPEN');
         return;
       }
       text(g, label, x - 4, y + 10, 1);

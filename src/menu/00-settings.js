@@ -65,8 +65,37 @@
     for (const [id, over] of team) if (Object.keys(over).length) extras[id] = over; else delete extras[id];
     if (JSON.stringify(extras) !== was) try { localStorage.setItem(EXTRA_KEY, JSON.stringify(extras)); } catch (err) { console.warn('[brb] could not save ratings', err); }
   };
-  // Careers with cheats switched on, and how many games each had played. Nothing ever takes one off this list.
-  const CHEAT_KEY = 'brb.cheats';
+  // Careers seen so far, by the name 28-legend.js makes for one: games played, and who is on the team. Two careers can get the
+  // same name. If nobody from before is left and no games were added, it is a new one and gets a name of its own.
+  const WHO_KEY = 'brb.who';
+  const seen = readStored(WHO_KEY);
+  const isSeen = (c) => !!c && typeof c.id === 'string' && Number.isFinite(c.played) && Array.isArray(c.people);
+  for (const name of Object.keys(seen)) if (!Array.isArray(seen[name]) || !seen[name].length || !seen[name].every(isSeen)) delete seen[name];
+  window.__brb.sameCareer = (name, played, people) => {
+    const all = seen[name] || [], last = all[all.length - 1];
+    let one = all.filter((c) => c.people.some((p) => people.includes(p))).pop() || (last && played > last.played ? last : null);
+    if (practice.active || practice.started) return one ? one.id : name;
+    if (!one) { one = { id: last ? `${name}|${all.length + 1}` : name }; seen[name] = [...all, one]; }
+    window.__brb.keepPeople(one, played, people);
+    return one.id;
+  };
+  window.__brb.keepPeople = (one, played, people) => {      // one: a career above, or its id
+    const c = typeof one === 'string' ? Object.values(seen).flat().find(({ id }) => id === one) : one;
+    if (!c || (c.played === played && String(c.people) === String(people))) return;
+    Object.assign(c, { played, people });
+    try { localStorage.setItem(WHO_KEY, JSON.stringify(seen)); } catch (err) { console.warn('[brb] could not save which career this is', err); }
+  };
+  // Careers a team file was imported into. Nothing ever takes one off this list.
+  const IMPORT_KEY = 'brb.imports';
+  const imports = readStored(IMPORT_KEY);
+  window.__brb.imported = (id) => imports[id] === true;
+  window.__brb.keepImport = (id) => {
+    imports[id] = true;
+    try { localStorage.setItem(IMPORT_KEY, JSON.stringify(imports)); } catch (err) { console.warn('[brb] could not save the import', err); }
+  };
+  // Careers with cheats switched on, and how many games each had played. Nothing ever takes one off this list. The list from
+  // before careers had names of their own ('brb.cheats') could hold the wrong ones, so it is not used.
+  const CHEAT_KEY = 'brb.cheats2';
   let cheaters = {};
   try { cheaters = JSON.parse(localStorage.getItem(CHEAT_KEY)) || {}; } catch (e) { /* start clean */ }
   for (const id of Object.keys(cheaters)) if (!Number.isFinite(cheaters[id])) delete cheaters[id];

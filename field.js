@@ -1666,15 +1666,31 @@
   const LEVEL_INFO = 'LEGEND goes past EXTREME, with a faster defense that learns who you throw to and how often you run.';
   const LEVEL_RED = 0x261fd6;                                    // blue, green, red
 
-  // Which career this is: the save slot, plus two numbers the game picks when a career starts. null if none is loaded.
+  // Which career this is: the save slot, plus two numbers the game picks when a career starts. null if none is loaded. Those
+  // numbers come up again every dozen careers or so, so its players and coaches settle it (sameCareer in 00-settings.js).
+  function peopleOf(N, team, game) {
+    const out = [];
+    for (const list of [game[N.roster], game[N.stafflist]]) {
+      for (let i = 0; i < 80; i++) {
+        let map;
+        try { map = window[team.at](list, i); } catch (e) { break; }
+        if (!(map >= 0)) break;
+        out.push(['fname', 'lname', 'randnum'].map((key) => window[team.read](map, key)).join(' '));
+      }
+    }
+    return out;
+  }
   function careerId(N, team, game) {
     if (!game || !(game[N.map_options] >= 0) || !(game[N.roster] >= 0)) return null;
-    return [Number(window[team.read](game[N.map_options], 'saveslot')) || 1, game[N.start_year], game[N.year_stagger]].join('|');
+    const people = peopleOf(N, team, game);
+    if (!people.length) return null;
+    return window.__brb.sameCareer([Number(window[team.read](game[N.map_options], 'saveslot')) || 1, game[N.start_year], game[N.year_stagger]].join('|'), Number(game[N.matchcount]) || 0, people);
   }
 
   function installLegend(N, hooks, team) {
     const mod = window.__brb || {};
-    const ready = !!mod.legends && !!team.read && ['map_options', 'start_year', 'year_stagger', 'matchcount', 'colour'].every((name) => typeof N[name] === 'string');
+    team.at = hooks.at;
+    const ready = !!hooks.at && typeof N.stafflist === 'string' && !!mod.legends && !!team.read && ['map_options', 'start_year', 'year_stagger', 'matchcount', 'colour'].every((name) => typeof N[name] === 'string');
     if (!ready) console.warn('[brb] LEGEND not available: career details not found');
     const careerOf = (game) => (ready ? careerId(N, team, game) : null);
     mod.careerNow = () => { try { return careerOf(hooks.game()); } catch (e) { return null; } };      // for the options, which each career has its own of
@@ -2980,6 +2996,7 @@
   }
   // CHEATS: coaching credits and attributes, for a career that has switched them on. That is for good: the mark is kept in
   // the mod's own storage, and nothing here can take it off. The screens are in src/menu/71-cheats.js.
+  // The team as a file is here too, but needs no cheats: a career that imported one is marked for good instead.
   // Unlike the rest of the mod this does change the career save, by setting the game's own values and letting it save.
   const TRAITS = ['NONE', 'EXPERIENCE', 'TALENT SPOTTER', 'MOTIVATOR', 'NEGOTIATOR', 'FAN FAVORITE', 'PHYSIO', 'LIKEABLE', 'POSITIVE', 'SCOUT'];
   const JOBS = { 1: 'QB', 2: 'RB', 3: 'TE', 4: 'WR', 5: 'OL', 6: 'DL', 7: 'LB', 8: 'DB', 9: 'DB', 10: 'K', 100: 'HEAD COACH', 101: 'DEFENSE COACH', 102: 'OFFENSE COACH' };
@@ -2997,7 +3014,6 @@
     }
     const get = (map, key) => window[team.read](map, key);
     const loaded = () => { const game = hooks.game(); return game && game[N.roster] >= 0 && window[hooks.at](game[N.roster], 0) >= 0 ? game : null; };
-    // One with fewer games played than when we last looked is a new career in the same slot.
     const idOf = (game) => careerId(N, team, game);
     const list = (kind) => {
       const game = loaded(), ids = [];
@@ -3015,7 +3031,7 @@
       const game = loaded();
       if (!game) return false;
       const id = idOf(game), played = Number(game[N.matchcount]) || 0, last = mod.cheaters()[id];
-      if (last === undefined || played < last) return false;
+      if (last === undefined) return false;
       if (played > last) mod.keepCheater(id, played);
       return true;
     };
@@ -3037,14 +3053,18 @@
       }
     };
     const change = (fn, fallback) => { try { return fn(); } catch (e) { console.warn('[brb] cheat did not work', e); return fallback; } };
-    // The team as a file, and back. Players are matched by their number for life, or by name and position.
+    // The team as a file, and back. A player already on the team, by his number for life or by name and position, gets his
+    // ratings back. Anyone else takes the place of one of yours: of the same position if there is one, on his contract.
     const playerId = (map) => ['randnum', 'position', 'skin'].map((key) => get(map, key)).join('|');
     const LIMITS = [...RATINGS, ...RATINGS.map((key) => `max_${key}`)];
+    const LOOKS = { age: [20, 45], face_x: [0, 100], face_y: [0, 100] };       // lowest and highest
+    const HISTORY = ['career_games', ...STAT_KEYS.map((key) => `career_${key}`), ...AWARDS.map(([key]) => key)];
+    const thisYear = ['season_games', ...STAT_KEYS.flatMap((key) => [`season_${key}`, `stat_${key}`]), 'xp', 'xp_gain', 'skill_points', 'injury_week', 'suspended', 'hof'];
     const exportTeam = () => ({
       file: TEAM_FILE, version: 1,
       players: list('players').map((map) => ({
         id: playerId(map), name: `${get(map, 'fname')} ${get(map, 'lname')}`, position: get(map, 'position'),
-        ...Object.fromEntries([...LIMITS, 'attitude', 'condition'].map((key) => [key, Number(get(map, key)) || 0])),
+        ...Object.fromEntries([...LIMITS, 'attitude', 'condition', 'xp_level', ...Object.keys(LOOKS), ...HISTORY].map((key) => [key, Number(get(map, key)) || 0])),
         badges: ((mod.careers()[playerId(map)] || {}).badges || []).slice(),
       })),
     });
@@ -3055,23 +3075,41 @@
       if (!data || data.file !== TEAM_FILE || data.version !== 1 || !Array.isArray(data.players) || data.players.length > 60) return 'THAT IS NOT A TEAM FILE.';
       const whole = (v, low, high) => Number.isInteger(v) && v >= low && v <= high;
       const known = Object.values(BADGES).flat().map(([id]) => id);
-      const good = (p) => p && typeof p === 'object' && typeof p.id === 'string' && typeof p.name === 'string' && LIMITS.every((key) => whole(p[key], 1, TOP_RATING))
+      const good = (p) => p && typeof p === 'object' && /^\d+\|\d+\|[0-2]$/.test(p.id) && typeof p.name === 'string' && /^[\p{L}\p{N} .,'’-]{1,40}$/u.test(p.name) && whole(p.position, 1, 10) && LIMITS.every((key) => whole(p[key], 1, TOP_RATING))
         && ['attitude', 'condition'].every((key) => Number.isFinite(p[key]) && p[key] >= 0 && p[key] <= 100)
+        && Object.entries(LOOKS).every(([key, [low, high]]) => p[key] === undefined || whole(p[key], low, high))              // files from before had none of these
+        && ['xp_level', ...HISTORY].every((key) => p[key] === undefined || (Number.isFinite(p[key]) && Math.abs(p[key]) <= 1e6))
         && Array.isArray(p.badges) && p.badges.length <= 2 && p.badges.every((b) => known.includes(b));
       if (!data.players.every(good)) return 'THAT FILE HAS BAD NUMBERS IN IT. NOTHING CHANGED.';
       if (!mod.backUp()) return 'COULD NOT MAKE A BACKUP. NOTHING CHANGED.';
       const all = list('players'), nameOf = (map) => `${get(map, 'fname')} ${get(map, 'lname')}`;
-      let done = 0;
-      for (const p of data.players) {
-        const map = all.find((m) => playerId(m) === p.id) ?? all.find((m) => nameOf(m) === p.name && get(m, 'position') === p.position);
-        if (map === undefined) continue;
-        for (const key of LIMITS) window[hooks.set](map, key, Math.min(p[key], six.limit(map)));
-        for (const key of ['attitude', 'condition']) window[hooks.set](map, key, p[key]);
+      const career = idOf(loaded());
+      const spots = new Map(), taken = new Set(), open = () => all.filter((m) => !taken.has(m)), at = (m) => get(m, 'position');
+      const fill = (find) => { for (const p of data.players) { const m = spots.has(p) ? undefined : find(p); if (m !== undefined) { spots.set(p, m); taken.add(m); } } };
+      fill((p) => open().find((m) => playerId(m) === p.id) ?? open().find((m) => nameOf(m) === p.name && at(m) === p.position));
+      const back = new Set(spots.keys());
+      fill((p) => open().find((m) => at(m) === p.position));
+      fill(() => open().find((m) => all.filter((other) => at(other) === at(m)).length > 1));          // never the last one at his position
+      for (const [p, map] of spots) {
+        const put = (key, value) => window[hooks.set](map, key, value);
+        if (!back.has(p)) {
+          const [randnum, , skin] = p.id.split('|').map(Number), [first, ...rest] = p.name.trim().split(' ');
+          put('fname', rest.length ? first : '');
+          put('lname', rest.length ? rest.join(' ') : first);
+          for (const [key, value] of Object.entries({ randnum, skin, position: p.position, xp_level: Math.max(1, Math.round(p.xp_level || 1)) })) put(key, value);
+          for (const key of Object.keys(LOOKS)) if (p[key] !== undefined) put(key, p[key]);
+          for (const key of HISTORY) put(key, p[key] || 0);
+          for (const key of thisYear) put(key, 0);
+        }
+        for (const key of LIMITS) put(key, Math.min(p[key], six.limit(map)));
+        for (const key of ['attitude', 'condition']) put(key, p[key]);
         mod.keepCareer(playerId(map), { badges: p.badges });
-        done++;
       }
+      mod.keepPeople(career, Number(loaded()[N.matchcount]) || 0, peopleOf(N, team, loaded()));        // still the same career
+      mod.keepImport(career);
       saveNow(loaded());
-      return `${done} OF ${data.players.length} PLAYERS UPDATED.`;
+      const left = data.players.length - spots.size;
+      return left ? `${spots.size} IMPORTED. NO ROOM FOR ${left}: SIGN MORE PLAYERS.` : `ALL ${spots.size} PLAYERS IMPORTED.`;
     }
     // Injuries: off, or most of them passed over. Someone already hurt heals as usual.
     const roll = hooks.injured && window[hooks.injured];
@@ -3083,7 +3121,8 @@
     else console.warn('[brb] injuries not found: that cheat does nothing');
     mod.cheats = {
       exportTeam: () => change(() => JSON.stringify(exportTeam(), null, 1), ''),
-      importTeam: (text) => change(() => (isOn() ? importTeam(text) : 'TURN CHEATS ON FIRST.'), 'THAT DID NOT WORK.'),
+      importTeam: (text) => change(() => (loaded() ? importTeam(text) : 'LOAD A CAREER FIRST.'), 'THAT DID NOT WORK.'),
+      imported: () => change(() => !!loaded() && mod.imported(idOf(loaded())), false),
       loaded: () => change(() => !!loaded(), false),
       on: () => change(isOn, false),
       turnOn: () => change(() => {

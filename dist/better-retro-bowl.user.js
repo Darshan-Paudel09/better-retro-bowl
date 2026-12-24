@@ -78,8 +78,37 @@
     for (const [id, over] of team) if (Object.keys(over).length) extras[id] = over; else delete extras[id];
     if (JSON.stringify(extras) !== was) try { localStorage.setItem(EXTRA_KEY, JSON.stringify(extras)); } catch (err) { console.warn('[brb] could not save ratings', err); }
   };
-  // Careers with cheats switched on, and how many games each had played. Nothing ever takes one off this list.
-  const CHEAT_KEY = 'brb.cheats';
+  // Careers seen so far, by the name 28-legend.js makes for one: games played, and who is on the team. Two careers can get the
+  // same name. If nobody from before is left and no games were added, it is a new one and gets a name of its own.
+  const WHO_KEY = 'brb.who';
+  const seen = readStored(WHO_KEY);
+  const isSeen = (c) => !!c && typeof c.id === 'string' && Number.isFinite(c.played) && Array.isArray(c.people);
+  for (const name of Object.keys(seen)) if (!Array.isArray(seen[name]) || !seen[name].length || !seen[name].every(isSeen)) delete seen[name];
+  window.__brb.sameCareer = (name, played, people) => {
+    const all = seen[name] || [], last = all[all.length - 1];
+    let one = all.filter((c) => c.people.some((p) => people.includes(p))).pop() || (last && played > last.played ? last : null);
+    if (practice.active || practice.started) return one ? one.id : name;
+    if (!one) { one = { id: last ? `${name}|${all.length + 1}` : name }; seen[name] = [...all, one]; }
+    window.__brb.keepPeople(one, played, people);
+    return one.id;
+  };
+  window.__brb.keepPeople = (one, played, people) => {      // one: a career above, or its id
+    const c = typeof one === 'string' ? Object.values(seen).flat().find(({ id }) => id === one) : one;
+    if (!c || (c.played === played && String(c.people) === String(people))) return;
+    Object.assign(c, { played, people });
+    try { localStorage.setItem(WHO_KEY, JSON.stringify(seen)); } catch (err) { console.warn('[brb] could not save which career this is', err); }
+  };
+  // Careers a team file was imported into. Nothing ever takes one off this list.
+  const IMPORT_KEY = 'brb.imports';
+  const imports = readStored(IMPORT_KEY);
+  window.__brb.imported = (id) => imports[id] === true;
+  window.__brb.keepImport = (id) => {
+    imports[id] = true;
+    try { localStorage.setItem(IMPORT_KEY, JSON.stringify(imports)); } catch (err) { console.warn('[brb] could not save the import', err); }
+  };
+  // Careers with cheats switched on, and how many games each had played. Nothing ever takes one off this list. The list from
+  // before careers had names of their own ('brb.cheats') could hold the wrong ones, so it is not used.
+  const CHEAT_KEY = 'brb.cheats2';
   let cheaters = {};
   try { cheaters = JSON.parse(localStorage.getItem(CHEAT_KEY)) || {}; } catch (e) { /* start clean */ }
   for (const id of Object.keys(cheaters)) if (!Number.isFinite(cheaters[id])) delete cheaters[id];
@@ -596,8 +625,8 @@
   const page = surface(960, 540, 'cursor:pointer;');
   const BACK = [16, 464, 68, 68];
   const rowOf = (i) => [166 + (i % 3) * 315, 108 + Math.floor(i / 3) * 96, 148, 68];
-  // Two pages, one group to a column. REPLAYS_AT, PLAYBOOK_AT and HIGHLIGHTS_AT stand for the buttons that aren't on or off.
-  const REPLAYS_AT = FEATURES.length, PLAYBOOK_AT = FEATURES.length + 1, HIGHLIGHTS_AT = FEATURES.length + 2;
+  // Two pages, one group to a column. REPLAYS_AT, PLAYBOOK_AT, HIGHLIGHTS_AT and TEAM_AT stand for the buttons that aren't on or off.
+  const REPLAYS_AT = FEATURES.length, PLAYBOOK_AT = FEATURES.length + 1, HIGHLIGHTS_AT = FEATURES.length + 2, TEAM_AT = FEATURES.length + 3;
   const CHEATS = [590, 464, 168, 68];                 // next to PRACTICE
   const at = (name) => FEATURES.findIndex(([key]) => key === name);
   const MOD_PAGES = [
@@ -607,7 +636,7 @@
       ['PLAYERS', [at('badges'), at('positions'), at('runBlock')]],
     ]],
     ['SEASON', [
-      ['REWARDS', [at('bonus'), at('awards')]],
+      ['CAREER', [at('bonus'), at('awards'), TEAM_AT]],
       ['CHALLENGE', [at('legend'), at('weather'), at('clutch')]],
       ['GAME DAY', [at('nflOt'), REPLAYS_AT, HIGHLIGHTS_AT]],
     ]],
@@ -668,13 +697,13 @@
     button(g, BACK, RED, '<');
   }
   // The CHEATS screens, opened from the mod page. What they change is in src/field/33-cheats.js.
-  let onCheats = null, person = 0;                 // null, 'ask', 'menu', 'players' or 'coaches'
+  let onCheats = null, person = 0;                 // null, 'ask', 'menu', 'players' or 'coaches', or 'team' for the team file, which is no cheat
   const cheats = () => window.__brb.cheats || null;
   const cheatsOn = () => !!cheats() && cheats().on();
   const TURN_ON = [248, 380, 224, 68], CANCEL = [488, 380, 224, 68];
   const CREDITS = [130, 84, 700, 130], PLUS_10 = [398, 132, 194, 68], PLUS_100 = [608, 132, 194, 68];
   const PLAYERS = [130, 224, 340, 68], COACHES = [490, 224, 340, 68],
-    EXPORT = [130, 300, 340, 68], IMPORT = [490, 300, 340, 68], HURT = [310, 376, 340, 68], MAX = [406, 464, 148, 68];
+    EXPORT = [130, 300, 340, 68], IMPORT = [490, 300, 340, 68], HURT = [310, 300, 340, 68], MAX = [406, 464, 148, 68];
   const EARLIER_MAN = [90, 72, 64, 56], LATER_MAN = [806, 72, 64, 56];
   const valueCard = (i) => [i === 6 ? 290 : i % 2 ? 490 : 90, 142 + Math.floor(i / 2) * 79, 380, 74];
   const down = (i) => { const [x, y] = valueCard(i); return [x + 12, y + 14, 64, 46]; };
@@ -695,6 +724,7 @@
     teamFile.value = '';                           // so the same file can be picked again
     drawPage();
   });
+  const teamImported = () => !!cheats() && cheats().imported();
   function saveTeam() {
     const text = cheats().exportTeam();
     if (!text) { teamNote = 'THAT DID NOT WORK.'; return; }
@@ -720,6 +750,16 @@
       button(g, CANCEL, BLUE, 'CANCEL');
       return;
     }
+    if (onCheats === 'team') {
+      const has = c && c.loaded();
+      text(g, 'TEAM FILE', 480, 19, 0.5, 2);
+      ['EXPORT SAVES YOUR PLAYERS AND THEIR BADGES', 'TO A FILE. IMPORT PUTS THE PLAYERS FROM A', 'FILE ON THIS TEAM, IN PLACE OF YOURS.'].forEach((line, i) => text(g, line, 480, 120 + i * 34, 0.5));
+      if (has) { button(g, EXPORT, BLUE, 'EXPORT TEAM'); button(g, IMPORT, c.imported() ? RED : BLUE, 'IMPORT TEAM'); }
+      text(g, !c ? 'NOT AVAILABLE HERE.' : !has ? 'LOAD A CAREER FIRST.' : teamNote, 480, has ? 392 : 300, 0.5);
+      if (has) text(g, c.imported() ? 'THIS SAVE HAS IMPORTED A TEAM.' : 'IMPORTING MARKS THIS SAVE FOR GOOD.', 480, 240, 0.5, 1, '#ffe14d');
+      button(g, BACK, RED, '<');
+      return;
+    }
     if (onCheats === 'menu') {
       text(g, 'CHEATS', 480, 19, 0.5, 2);
       panel(g, CREDITS);
@@ -729,11 +769,7 @@
       button(g, PLUS_100, RED, 'ADD 100');
       button(g, PLAYERS, RED, 'EDIT PLAYERS');
       button(g, COACHES, RED, 'EDIT COACHES');
-      button(g, EXPORT, BLUE, 'EXPORT TEAM');
-      button(g, IMPORT, RED, 'IMPORT TEAM');
       button(g, HURT, injuries() === 'ON' ? BLUE : RED, `INJURIES: ${injuries()}`);
-      text(g, teamNote || 'EXPORT SAVES EVERY RATING AND BADGE', 480, teamNote ? 480 : 466, 0.5);
-      if (!teamNote) text(g, 'TO A FILE. IMPORT PUTS THEM BACK.', 480, 494, 0.5);
       button(g, BACK, RED, '<');
       return;
     }
@@ -765,13 +801,17 @@
       else if (c && c.loaded() && hit(TURN_ON) && c.turnOn()) onCheats = 'menu';
       return;
     }
-    if (hit(BACK)) { onCheats = onCheats === 'menu' ? null : 'menu'; return; }
+    if (hit(BACK)) { onCheats = ['menu', 'team'].includes(onCheats) ? null : 'menu'; return; }
+    if (onCheats === 'team') {
+      if (!c || !c.loaded()) return;
+      if (hit(EXPORT)) saveTeam();
+      else if (hit(IMPORT)) teamFile.click();
+      return;
+    }
     if (onCheats === 'menu') {
       if (hit(PLUS_10)) c.addCredits(10);
       else if (hit(PLUS_100)) c.addCredits(100);
       else if (hit(HURT)) { settings.injuries = INJURIES[(INJURIES.indexOf(injuries()) + 1) % INJURIES.length]; save(); }
-      else if (hit(EXPORT)) saveTeam();
-      else if (hit(IMPORT)) teamFile.click();
       else if (hit(PLAYERS) || hit(COACHES)) { onCheats = hit(PLAYERS) ? 'players' : 'coaches'; person = 0; }
       return;
     }
@@ -804,12 +844,12 @@
     });
     gridOf(modPage).forEach((i) => {
       if (i === undefined) return;
-      const [name, label] = FEATURES[i] || (i === REPLAYS_AT ? ['replays', 'REPLAYS'] : ['', i === PLAYBOOK_AT ? 'PLAYBOOK' : 'HIGHLIGHTS']);
+      const [name, label] = FEATURES[i] || (i === REPLAYS_AT ? ['replays', 'REPLAYS'] : ['', i === PLAYBOOK_AT ? 'PLAYBOOK' : i === TEAM_AT ? 'TEAM FILE' : 'HIGHLIGHTS']);
       const [x, y] = spotOf(i);
       if (i > REPLAYS_AT) {
         const off = i === PLAYBOOK_AT && !settings.myPlays;       // no playbook without MY PLAYS
         text(g, label, x - 4, y + 26, 1);
-        button(g, spotOf(i), off ? BLUE : RED, off ? 'OFF' : 'OPEN');
+        button(g, spotOf(i), off || (i === TEAM_AT && !teamImported()) ? BLUE : RED, off ? 'OFF' : i === TEAM_AT && teamImported() ? 'IMPORTED' : 'OPEN');
         return;
       }
       text(g, label, x - 4, y + 10, 1);
@@ -1319,6 +1359,7 @@
     if (onCheats) { clickCheats(hit); drawPage(); return; }
     if (onClips) { clickClips(hit); drawPage(); return; }
     if (hit(spotOf(HIGHLIGHTS_AT))) { openClips(); drawPage(); return; }
+    if (hit(spotOf(TEAM_AT))) { onCheats = 'team'; teamNote = ''; drawPage(); return; }
     if (hit(CHEATS)) { onCheats = cheatsOn() ? 'menu' : 'ask'; teamNote = ''; drawPage(); return; }
     if (hit(spotOf(PLAYBOOK_AT))) {
       if (!settings.myPlays) { settings.myPlays = true; save(); }       // it says OFF: this switches both on
@@ -4557,15 +4598,31 @@
   const LEVEL_INFO = 'LEGEND goes past EXTREME, with a faster defense that learns who you throw to and how often you run.';
   const LEVEL_RED = 0x261fd6;                                    // blue, green, red
 
-  // Which career this is: the save slot, plus two numbers the game picks when a career starts. null if none is loaded.
+  // Which career this is: the save slot, plus two numbers the game picks when a career starts. null if none is loaded. Those
+  // numbers come up again every dozen careers or so, so its players and coaches settle it (sameCareer in 00-settings.js).
+  function peopleOf(N, team, game) {
+    const out = [];
+    for (const list of [game[N.roster], game[N.stafflist]]) {
+      for (let i = 0; i < 80; i++) {
+        let map;
+        try { map = window[team.at](list, i); } catch (e) { break; }
+        if (!(map >= 0)) break;
+        out.push(['fname', 'lname', 'randnum'].map((key) => window[team.read](map, key)).join(' '));
+      }
+    }
+    return out;
+  }
   function careerId(N, team, game) {
     if (!game || !(game[N.map_options] >= 0) || !(game[N.roster] >= 0)) return null;
-    return [Number(window[team.read](game[N.map_options], 'saveslot')) || 1, game[N.start_year], game[N.year_stagger]].join('|');
+    const people = peopleOf(N, team, game);
+    if (!people.length) return null;
+    return window.__brb.sameCareer([Number(window[team.read](game[N.map_options], 'saveslot')) || 1, game[N.start_year], game[N.year_stagger]].join('|'), Number(game[N.matchcount]) || 0, people);
   }
 
   function installLegend(N, hooks, team) {
     const mod = window.__brb || {};
-    const ready = !!mod.legends && !!team.read && ['map_options', 'start_year', 'year_stagger', 'matchcount', 'colour'].every((name) => typeof N[name] === 'string');
+    team.at = hooks.at;
+    const ready = !!hooks.at && typeof N.stafflist === 'string' && !!mod.legends && !!team.read && ['map_options', 'start_year', 'year_stagger', 'matchcount', 'colour'].every((name) => typeof N[name] === 'string');
     if (!ready) console.warn('[brb] LEGEND not available: career details not found');
     const careerOf = (game) => (ready ? careerId(N, team, game) : null);
     mod.careerNow = () => { try { return careerOf(hooks.game()); } catch (e) { return null; } };      // for the options, which each career has its own of
@@ -5871,6 +5928,7 @@
   }
   // CHEATS: coaching credits and attributes, for a career that has switched them on. That is for good: the mark is kept in
   // the mod's own storage, and nothing here can take it off. The screens are in src/menu/71-cheats.js.
+  // The team as a file is here too, but needs no cheats: a career that imported one is marked for good instead.
   // Unlike the rest of the mod this does change the career save, by setting the game's own values and letting it save.
   const TRAITS = ['NONE', 'EXPERIENCE', 'TALENT SPOTTER', 'MOTIVATOR', 'NEGOTIATOR', 'FAN FAVORITE', 'PHYSIO', 'LIKEABLE', 'POSITIVE', 'SCOUT'];
   const JOBS = { 1: 'QB', 2: 'RB', 3: 'TE', 4: 'WR', 5: 'OL', 6: 'DL', 7: 'LB', 8: 'DB', 9: 'DB', 10: 'K', 100: 'HEAD COACH', 101: 'DEFENSE COACH', 102: 'OFFENSE COACH' };
@@ -5888,7 +5946,6 @@
     }
     const get = (map, key) => window[team.read](map, key);
     const loaded = () => { const game = hooks.game(); return game && game[N.roster] >= 0 && window[hooks.at](game[N.roster], 0) >= 0 ? game : null; };
-    // One with fewer games played than when we last looked is a new career in the same slot.
     const idOf = (game) => careerId(N, team, game);
     const list = (kind) => {
       const game = loaded(), ids = [];
@@ -5906,7 +5963,7 @@
       const game = loaded();
       if (!game) return false;
       const id = idOf(game), played = Number(game[N.matchcount]) || 0, last = mod.cheaters()[id];
-      if (last === undefined || played < last) return false;
+      if (last === undefined) return false;
       if (played > last) mod.keepCheater(id, played);
       return true;
     };
@@ -5928,14 +5985,18 @@
       }
     };
     const change = (fn, fallback) => { try { return fn(); } catch (e) { console.warn('[brb] cheat did not work', e); return fallback; } };
-    // The team as a file, and back. Players are matched by their number for life, or by name and position.
+    // The team as a file, and back. A player already on the team, by his number for life or by name and position, gets his
+    // ratings back. Anyone else takes the place of one of yours: of the same position if there is one, on his contract.
     const playerId = (map) => ['randnum', 'position', 'skin'].map((key) => get(map, key)).join('|');
     const LIMITS = [...RATINGS, ...RATINGS.map((key) => `max_${key}`)];
+    const LOOKS = { age: [20, 45], face_x: [0, 100], face_y: [0, 100] };       // lowest and highest
+    const HISTORY = ['career_games', ...STAT_KEYS.map((key) => `career_${key}`), ...AWARDS.map(([key]) => key)];
+    const thisYear = ['season_games', ...STAT_KEYS.flatMap((key) => [`season_${key}`, `stat_${key}`]), 'xp', 'xp_gain', 'skill_points', 'injury_week', 'suspended', 'hof'];
     const exportTeam = () => ({
       file: TEAM_FILE, version: 1,
       players: list('players').map((map) => ({
         id: playerId(map), name: `${get(map, 'fname')} ${get(map, 'lname')}`, position: get(map, 'position'),
-        ...Object.fromEntries([...LIMITS, 'attitude', 'condition'].map((key) => [key, Number(get(map, key)) || 0])),
+        ...Object.fromEntries([...LIMITS, 'attitude', 'condition', 'xp_level', ...Object.keys(LOOKS), ...HISTORY].map((key) => [key, Number(get(map, key)) || 0])),
         badges: ((mod.careers()[playerId(map)] || {}).badges || []).slice(),
       })),
     });
@@ -5946,23 +6007,41 @@
       if (!data || data.file !== TEAM_FILE || data.version !== 1 || !Array.isArray(data.players) || data.players.length > 60) return 'THAT IS NOT A TEAM FILE.';
       const whole = (v, low, high) => Number.isInteger(v) && v >= low && v <= high;
       const known = Object.values(BADGES).flat().map(([id]) => id);
-      const good = (p) => p && typeof p === 'object' && typeof p.id === 'string' && typeof p.name === 'string' && LIMITS.every((key) => whole(p[key], 1, TOP_RATING))
+      const good = (p) => p && typeof p === 'object' && /^\d+\|\d+\|[0-2]$/.test(p.id) && typeof p.name === 'string' && /^[\p{L}\p{N} .,'’-]{1,40}$/u.test(p.name) && whole(p.position, 1, 10) && LIMITS.every((key) => whole(p[key], 1, TOP_RATING))
         && ['attitude', 'condition'].every((key) => Number.isFinite(p[key]) && p[key] >= 0 && p[key] <= 100)
+        && Object.entries(LOOKS).every(([key, [low, high]]) => p[key] === undefined || whole(p[key], low, high))              // files from before had none of these
+        && ['xp_level', ...HISTORY].every((key) => p[key] === undefined || (Number.isFinite(p[key]) && Math.abs(p[key]) <= 1e6))
         && Array.isArray(p.badges) && p.badges.length <= 2 && p.badges.every((b) => known.includes(b));
       if (!data.players.every(good)) return 'THAT FILE HAS BAD NUMBERS IN IT. NOTHING CHANGED.';
       if (!mod.backUp()) return 'COULD NOT MAKE A BACKUP. NOTHING CHANGED.';
       const all = list('players'), nameOf = (map) => `${get(map, 'fname')} ${get(map, 'lname')}`;
-      let done = 0;
-      for (const p of data.players) {
-        const map = all.find((m) => playerId(m) === p.id) ?? all.find((m) => nameOf(m) === p.name && get(m, 'position') === p.position);
-        if (map === undefined) continue;
-        for (const key of LIMITS) window[hooks.set](map, key, Math.min(p[key], six.limit(map)));
-        for (const key of ['attitude', 'condition']) window[hooks.set](map, key, p[key]);
+      const career = idOf(loaded());
+      const spots = new Map(), taken = new Set(), open = () => all.filter((m) => !taken.has(m)), at = (m) => get(m, 'position');
+      const fill = (find) => { for (const p of data.players) { const m = spots.has(p) ? undefined : find(p); if (m !== undefined) { spots.set(p, m); taken.add(m); } } };
+      fill((p) => open().find((m) => playerId(m) === p.id) ?? open().find((m) => nameOf(m) === p.name && at(m) === p.position));
+      const back = new Set(spots.keys());
+      fill((p) => open().find((m) => at(m) === p.position));
+      fill(() => open().find((m) => all.filter((other) => at(other) === at(m)).length > 1));          // never the last one at his position
+      for (const [p, map] of spots) {
+        const put = (key, value) => window[hooks.set](map, key, value);
+        if (!back.has(p)) {
+          const [randnum, , skin] = p.id.split('|').map(Number), [first, ...rest] = p.name.trim().split(' ');
+          put('fname', rest.length ? first : '');
+          put('lname', rest.length ? rest.join(' ') : first);
+          for (const [key, value] of Object.entries({ randnum, skin, position: p.position, xp_level: Math.max(1, Math.round(p.xp_level || 1)) })) put(key, value);
+          for (const key of Object.keys(LOOKS)) if (p[key] !== undefined) put(key, p[key]);
+          for (const key of HISTORY) put(key, p[key] || 0);
+          for (const key of thisYear) put(key, 0);
+        }
+        for (const key of LIMITS) put(key, Math.min(p[key], six.limit(map)));
+        for (const key of ['attitude', 'condition']) put(key, p[key]);
         mod.keepCareer(playerId(map), { badges: p.badges });
-        done++;
       }
+      mod.keepPeople(career, Number(loaded()[N.matchcount]) || 0, peopleOf(N, team, loaded()));        // still the same career
+      mod.keepImport(career);
       saveNow(loaded());
-      return `${done} OF ${data.players.length} PLAYERS UPDATED.`;
+      const left = data.players.length - spots.size;
+      return left ? `${spots.size} IMPORTED. NO ROOM FOR ${left}: SIGN MORE PLAYERS.` : `ALL ${spots.size} PLAYERS IMPORTED.`;
     }
     // Injuries: off, or most of them passed over. Someone already hurt heals as usual.
     const roll = hooks.injured && window[hooks.injured];
@@ -5974,7 +6053,8 @@
     else console.warn('[brb] injuries not found: that cheat does nothing');
     mod.cheats = {
       exportTeam: () => change(() => JSON.stringify(exportTeam(), null, 1), ''),
-      importTeam: (text) => change(() => (isOn() ? importTeam(text) : 'TURN CHEATS ON FIRST.'), 'THAT DID NOT WORK.'),
+      importTeam: (text) => change(() => (loaded() ? importTeam(text) : 'LOAD A CAREER FIRST.'), 'THAT DID NOT WORK.'),
+      imported: () => change(() => !!loaded() && mod.imported(idOf(loaded())), false),
       loaded: () => change(() => !!loaded(), false),
       on: () => change(isOn, false),
       turnOn: () => change(() => {

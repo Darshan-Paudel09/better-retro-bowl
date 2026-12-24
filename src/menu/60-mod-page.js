@@ -23,8 +23,8 @@
   const page = surface(960, 540, 'cursor:pointer;');
   const BACK = [16, 464, 68, 68];
   const rowOf = (i) => [166 + (i % 3) * 315, 108 + Math.floor(i / 3) * 96, 148, 68];
-  // Two pages, one group to a column. REPLAYS_AT, PLAYBOOK_AT and HIGHLIGHTS_AT stand for the buttons that aren't on or off.
-  const REPLAYS_AT = FEATURES.length, PLAYBOOK_AT = FEATURES.length + 1, HIGHLIGHTS_AT = FEATURES.length + 2;
+  // Two pages, one group to a column. REPLAYS_AT, PLAYBOOK_AT, HIGHLIGHTS_AT and TEAM_AT stand for the buttons that aren't on or off.
+  const REPLAYS_AT = FEATURES.length, PLAYBOOK_AT = FEATURES.length + 1, HIGHLIGHTS_AT = FEATURES.length + 2, TEAM_AT = FEATURES.length + 3;
   const CHEATS = [590, 464, 168, 68];                 // next to PRACTICE
   const at = (name) => FEATURES.findIndex(([key]) => key === name);
   const MOD_PAGES = [
@@ -34,7 +34,7 @@
       ['PLAYERS', [at('badges'), at('positions'), at('runBlock')]],
     ]],
     ['SEASON', [
-      ['REWARDS', [at('bonus'), at('awards')]],
+      ['CAREER', [at('bonus'), at('awards'), TEAM_AT]],
       ['CHALLENGE', [at('legend'), at('weather'), at('clutch')]],
       ['GAME DAY', [at('nflOt'), REPLAYS_AT, HIGHLIGHTS_AT]],
     ]],

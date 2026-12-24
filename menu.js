@@ -68,8 +68,37 @@
     for (const [id, over] of team) if (Object.keys(over).length) extras[id] = over; else delete extras[id];
     if (JSON.stringify(extras) !== was) try { localStorage.setItem(EXTRA_KEY, JSON.stringify(extras)); } catch (err) { console.warn('[brb] could not save ratings', err); }
   };
-  // Careers with cheats switched on, and how many games each had played. Nothing ever takes one off this list.
-  const CHEAT_KEY = 'brb.cheats';
+  // Careers seen so far, by the name 28-legend.js makes for one: games played, and who is on the team. Two careers can get the
+  // same name. If nobody from before is left and no games were added, it is a new one and gets a name of its own.
+  const WHO_KEY = 'brb.who';
+  const seen = readStored(WHO_KEY);
+  const isSeen = (c) => !!c && typeof c.id === 'string' && Number.isFinite(c.played) && Array.isArray(c.people);
+  for (const name of Object.keys(seen)) if (!Array.isArray(seen[name]) || !seen[name].length || !seen[name].every(isSeen)) delete seen[name];
+  window.__brb.sameCareer = (name, played, people) => {
+    const all = seen[name] || [], last = all[all.length - 1];
+    let one = all.filter((c) => c.people.some((p) => people.includes(p))).pop() || (last && played > last.played ? last : null);
+    if (practice.active || practice.started) return one ? one.id : name;
+    if (!one) { one = { id: last ? `${name}|${all.length + 1}` : name }; seen[name] = [...all, one]; }
+    window.__brb.keepPeople(one, played, people);
+    return one.id;
+  };
+  window.__brb.keepPeople = (one, played, people) => {      // one: a career above, or its id
+    const c = typeof one === 'string' ? Object.values(seen).flat().find(({ id }) => id === one) : one;
+    if (!c || (c.played === played && String(c.people) === String(people))) return;
+    Object.assign(c, { played, people });
+    try { localStorage.setItem(WHO_KEY, JSON.stringify(seen)); } catch (err) { console.warn('[brb] could not save which career this is', err); }
+  };
+  // Careers a team file was imported into. Nothing ever takes one off this list.
+  const IMPORT_KEY = 'brb.imports';
+  const imports = readStored(IMPORT_KEY);
+  window.__brb.imported = (id) => imports[id] === true;
+  window.__brb.keepImport = (id) => {
+    imports[id] = true;
+    try { localStorage.setItem(IMPORT_KEY, JSON.stringify(imports)); } catch (err) { console.warn('[brb] could not save the import', err); }
+  };
+  // Careers with cheats switched on, and how many games each had played. Nothing ever takes one off this list. The list from
+  // before careers had names of their own ('brb.cheats') could hold the wrong ones, so it is not used.
+  const CHEAT_KEY = 'brb.cheats2';
   let cheaters = {};
   try { cheaters = JSON.parse(localStorage.getItem(CHEAT_KEY)) || {}; } catch (e) { /* start clean */ }
   for (const id of Object.keys(cheaters)) if (!Number.isFinite(cheaters[id])) delete cheaters[id];
@@ -586,8 +615,8 @@
   const page = surface(960, 540, 'cursor:pointer;');
   const BACK = [16, 464, 68, 68];
   const rowOf = (i) => [166 + (i % 3) * 315, 108 + Math.floor(i / 3) * 96, 148, 68];
-  // Two pages, one group to a column. REPLAYS_AT, PLAYBOOK_AT and HIGHLIGHTS_AT stand for the buttons that aren't on or off.
-  const REPLAYS_AT = FEATURES.length, PLAYBOOK_AT = FEATURES.length + 1, HIGHLIGHTS_AT = FEATURES.length + 2;
+  // Two pages, one group to a column. REPLAYS_AT, PLAYBOOK_AT, HIGHLIGHTS_AT and TEAM_AT stand for the buttons that aren't on or off.
+  const REPLAYS_AT = FEATURES.length, PLAYBOOK_AT = FEATURES.length + 1, HIGHLIGHTS_AT = FEATURES.length + 2, TEAM_AT = FEATURES.length + 3;
   const CHEATS = [590, 464, 168, 68];                 // next to PRACTICE
   const at = (name) => FEATURES.findIndex(([key]) => key === name);
   const MOD_PAGES = [
@@ -597,7 +626,7 @@
       ['PLAYERS', [at('badges'), at('positions'), at('runBlock')]],
     ]],
     ['SEASON', [
-      ['REWARDS', [at('bonus'), at('awards')]],
+      ['CAREER', [at('bonus'), at('awards'), TEAM_AT]],
       ['CHALLENGE', [at('legend'), at('weather'), at('clutch')]],
       ['GAME DAY', [at('nflOt'), REPLAYS_AT, HIGHLIGHTS_AT]],
     ]],
@@ -658,13 +687,13 @@
     button(g, BACK, RED, '<');
   }
   // The CHEATS screens, opened from the mod page. What they change is in src/field/33-cheats.js.
-  let onCheats = null, person = 0;                 // null, 'ask', 'menu', 'players' or 'coaches'
+  let onCheats = null, person = 0;                 // null, 'ask', 'menu', 'players' or 'coaches', or 'team' for the team file, which is no cheat
   const cheats = () => window.__brb.cheats || null;
   const cheatsOn = () => !!cheats() && cheats().on();
   const TURN_ON = [248, 380, 224, 68], CANCEL = [488, 380, 224, 68];
   const CREDITS = [130, 84, 700, 130], PLUS_10 = [398, 132, 194, 68], PLUS_100 = [608, 132, 194, 68];
   const PLAYERS = [130, 224, 340, 68], COACHES = [490, 224, 340, 68],
-    EXPORT = [130, 300, 340, 68], IMPORT = [490, 300, 340, 68], HURT = [310, 376, 340, 68], MAX = [406, 464, 148, 68];
+    EXPORT = [130, 300, 340, 68], IMPORT = [490, 300, 340, 68], HURT = [310, 300, 340, 68], MAX = [406, 464, 148, 68];
   const EARLIER_MAN = [90, 72, 64, 56], LATER_MAN = [806, 72, 64, 56];
   const valueCard = (i) => [i === 6 ? 290 : i % 2 ? 490 : 90, 142 + Math.floor(i / 2) * 79, 380, 74];
   const down = (i) => { const [x, y] = valueCard(i); return [x + 12, y + 14, 64, 46]; };
@@ -685,6 +714,7 @@
     teamFile.value = '';                           // so the same file can be picked again
     drawPage();
   });
+  const teamImported = () => !!cheats() && cheats().imported();
   function saveTeam() {
     const text = cheats().exportTeam();
     if (!text) { teamNote = 'THAT DID NOT WORK.'; return; }
@@ -710,6 +740,16 @@
       button(g, CANCEL, BLUE, 'CANCEL');
       return;
     }
+    if (onCheats === 'team') {
+      const has = c && c.loaded();
+      text(g, 'TEAM FILE', 480, 19, 0.5, 2);
+      ['EXPORT SAVES YOUR PLAYERS AND THEIR BADGES', 'TO A FILE. IMPORT PUTS THE PLAYERS FROM A', 'FILE ON THIS TEAM, IN PLACE OF YOURS.'].forEach((line, i) => text(g, line, 480, 120 + i * 34, 0.5));
+      if (has) { button(g, EXPORT, BLUE, 'EXPORT TEAM'); button(g, IMPORT, c.imported() ? RED : BLUE, 'IMPORT TEAM'); }
+      text(g, !c ? 'NOT AVAILABLE HERE.' : !has ? 'LOAD A CAREER FIRST.' : teamNote, 480, has ? 392 : 300, 0.5);
+      if (has) text(g, c.imported() ? 'THIS SAVE HAS IMPORTED A TEAM.' : 'IMPORTING MARKS THIS SAVE FOR GOOD.', 480, 240, 0.5, 1, '#ffe14d');
+      button(g, BACK, RED, '<');
+      return;
+    }
     if (onCheats === 'menu') {
       text(g, 'CHEATS', 480, 19, 0.5, 2);
       panel(g, CREDITS);
@@ -719,11 +759,7 @@
       button(g, PLUS_100, RED, 'ADD 100');
       button(g, PLAYERS, RED, 'EDIT PLAYERS');
       button(g, COACHES, RED, 'EDIT COACHES');
-      button(g, EXPORT, BLUE, 'EXPORT TEAM');
-      button(g, IMPORT, RED, 'IMPORT TEAM');
       button(g, HURT, injuries() === 'ON' ? BLUE : RED, `INJURIES: ${injuries()}`);
-      text(g, teamNote || 'EXPORT SAVES EVERY RATING AND BADGE', 480, teamNote ? 480 : 466, 0.5);
-      if (!teamNote) text(g, 'TO A FILE. IMPORT PUTS THEM BACK.', 480, 494, 0.5);
       button(g, BACK, RED, '<');
       return;
     }
@@ -755,13 +791,17 @@
       else if (c && c.loaded() && hit(TURN_ON) && c.turnOn()) onCheats = 'menu';
       return;
     }
-    if (hit(BACK)) { onCheats = onCheats === 'menu' ? null : 'menu'; return; }
+    if (hit(BACK)) { onCheats = ['menu', 'team'].includes(onCheats) ? null : 'menu'; return; }
+    if (onCheats === 'team') {
+      if (!c || !c.loaded()) return;
+      if (hit(EXPORT)) saveTeam();
+      else if (hit(IMPORT)) teamFile.click();
+      return;
+    }
     if (onCheats === 'menu') {
       if (hit(PLUS_10)) c.addCredits(10);
       else if (hit(PLUS_100)) c.addCredits(100);
       else if (hit(HURT)) { settings.injuries = INJURIES[(INJURIES.indexOf(injuries()) + 1) % INJURIES.length]; save(); }
-      else if (hit(EXPORT)) saveTeam();
-      else if (hit(IMPORT)) teamFile.click();
       else if (hit(PLAYERS) || hit(COACHES)) { onCheats = hit(PLAYERS) ? 'players' : 'coaches'; person = 0; }
       return;
     }
@@ -794,12 +834,12 @@
     });
     gridOf(modPage).forEach((i) => {
       if (i === undefined) return;
-      const [name, label] = FEATURES[i] || (i === REPLAYS_AT ? ['replays', 'REPLAYS'] : ['', i === PLAYBOOK_AT ? 'PLAYBOOK' : 'HIGHLIGHTS']);
+      const [name, label] = FEATURES[i] || (i === REPLAYS_AT ? ['replays', 'REPLAYS'] : ['', i === PLAYBOOK_AT ? 'PLAYBOOK' : i === TEAM_AT ? 'TEAM FILE' : 'HIGHLIGHTS']);
       const [x, y] = spotOf(i);
       if (i > REPLAYS_AT) {
         const off = i === PLAYBOOK_AT && !settings.myPlays;       // no playbook without MY PLAYS
         text(g, label, x - 4, y + 26, 1);
-        button(g, spotOf(i), off ? BLUE : RED, off ? 'OFF' : 'OPEN');
+        button(g, spotOf(i), off || (i === TEAM_AT && !teamImported()) ? BLUE : RED, off ? 'OFF' : i === TEAM_AT && teamImported() ? 'IMPORTED' : 'OPEN');
         return;
       }
       text(g, label, x - 4, y + 10, 1);
@@ -1309,6 +1349,7 @@
     if (onCheats) { clickCheats(hit); drawPage(); return; }
     if (onClips) { clickClips(hit); drawPage(); return; }
     if (hit(spotOf(HIGHLIGHTS_AT))) { openClips(); drawPage(); return; }
+    if (hit(spotOf(TEAM_AT))) { onCheats = 'team'; teamNote = ''; drawPage(); return; }
     if (hit(CHEATS)) { onCheats = cheatsOn() ? 'menu' : 'ask'; teamNote = ''; drawPage(); return; }
     if (hit(spotOf(PLAYBOOK_AT))) {
       if (!settings.myPlays) { settings.myPlays = true; save(); }       // it says OFF: this switches both on
