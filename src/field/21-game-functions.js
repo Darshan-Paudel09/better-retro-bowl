@@ -73,6 +73,8 @@
       }
       const pat = fn.length === 2 && /^function \w+\(\w+, \w+\)[\s{]*(\w+)\(\w+, \w+, 2\);\s*\w+\(\w+, \w+\);[\s}]*$/.exec(s);
       if (pat) (g.kicks2 = g.kicks2 || []).push([k, pat[1]]);
+      const rookie = N.x_rookie && new RegExp(`(\\w+)\\(\\s*\\w+,\\s*(\\d+),\\s*0,\\s*\\w+\\.${N.x_rookie},`).exec(s);
+      if (rookie) { g.drawIcon = rookie[1]; g.rookieIcon = Number(rookie[2]); }        // (self, sprite, frame, x, y), and the rookie label
       const loads = s.includes('"roster size="') && new RegExp(`(\\w+) = (\\w+)\\(\\);\\s*\\w+\\(\\s*\\1,[\\s\\S]{0,120}?"roster_"[\\s\\S]{0,900}?(\\w+)\\(\\s*\\w+\\.${N.roster},\\s*\\1\\s*\\)`).exec(s);
       if (loads) [, , g.newRecord, g.addTo] = loads;                                // (), and (list, record): for one more on the team
       from('at', s, new RegExp(`(\\w+)\\(\\w+\\.${N.roster},\\s*\\w+\\)`));                                // (list, index)
@@ -137,7 +139,7 @@
         if (now || time - skyAt > 250) { skyAt = time; try { sky = inst(g.weatherId) || null; } catch (e) { sky = null; } }
         return sky;
       },
-      ball: () => { const id = window.global[N.master_ball]; return (id > 0 && inst(id)) || NO_BALL; },
+      ball: () => { const id = window.global[N.master_ball]; return ((id > 0 || (id && typeof id === 'object')) && inst(id)) || NO_BALL; },     // the newest builds keep a reference here, not a number
       mine: (p) => p[N.offense] !== false && p[N.pmap] >= 0,                                   // one of your own players, on offense
     };
   }

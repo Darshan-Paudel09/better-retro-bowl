@@ -1,6 +1,6 @@
 
   // BADGES, for your own offense and kicker: one at 5 stars, a second at 6 (31-six-stars.js). The picks are kept in the mod's
-  // own storage (src/menu/74-badges.js). Filling an open spot is free, taking a badge off or swapping it costs credits.
+  // own storage (src/menu/74-badges.js). Filling an open spot is free, taking a badge off costs credits.
   // Every badge is good at one thing, so there is no single right pick.
   const BADGES = {                      // by position: id, name, what it says
     1: [['run', 'ON THE RUN', 'FULL POWER THROWS WHILE MOVING. RUNS 15% FASTER'], ['dime', 'DIME', 'SHOWS WHERE THE BALL LANDS. WEATHER NEVER MOVES IT'], ['escape', 'ESCAPE ARTIST', 'ESCAPES 1 IN 3 SACKS']],
@@ -25,7 +25,7 @@
   const ONE_HAND_REACH = 1.5;
   const FIVE_STARS = 10;                 // in half stars
   const NOBODY = -4;
-  const CHANGE_COST = 25;                // coaching credits to take a badge off or swap it
+  const CHANGE_COST = 25;                // coaching credits to take a badge off
 
   const BADGE_NAME = {};
   for (const all of Object.values(BADGES)) for (const [id, name] of all) BADGE_NAME[id] = name;
@@ -67,12 +67,35 @@
         return result;
       };
       const icon = (self, id, x, y) => { for (const [px, py, n, colour] of mod.badgeArt(id)) S.fill(self, x + px * ICON, y + py * ICON, n * ICON, ICON, colour, 1); };
-      // In a match, next to the name of the man with the ball, in the corner of the screen.
       const write = hooks.text && window[hooks.text];
       const width = (words) => Math.max(0, ...(hooks.measures || []).map((k) => Number(window[k](null, null, words)) || 0));
+      // A rookie's label sits where his first badge goes. So with a badge it is held back, and drawn next to his name.
+      const plain = hooks.drawIcon && window[hooks.drawIcon], ICON_WIDE = 11, ROOM = 60;   // px: the label, and the inside of a card
+      let rookie = null;
+      if (!plain || !write || !hooks.measures) console.warn('[brb] rookie label not found: it stays under the badge');
+      else {
+        window[hooks.drawIcon] = function (self, sprite, frame, x, y) {
+          const held = sprite === hooks.rookieIcon && self && self[N.pmap] > 0 && self[N.sprite_width] === 64 && self[N.sprite_height] === 80 && on('badges')
+            && hooks.safe(() => picksOf(self[N.pmap]).length > 0, false);
+          if (held) { rookie = self; return undefined; }
+          return plain.apply(this, arguments);
+        };
+        window[hooks.text] = function (self, other, x, y, words) {
+          if (rookie !== self || !self || y < self.y + 40) return write.apply(this, arguments);
+          rookie = null;
+          const wide = hooks.safe(() => width(words), ROOM), beside = wide + 2 + ICON_WIDE <= ROOM;
+          const left = beside ? Math.round(x - ICON_WIDE / 2) - 2 : x;
+          const result = write.call(this, self, other, left, y, words);
+          if (beside) plain(self, hooks.rookieIcon, 0, Math.round(left + wide / 2) + 2 + 5, y);
+          else plain(self, hooks.rookieIcon, 0, self.x + 10, y - 15);                  // a long name: right above where it starts
+          return result;
+        };
+      }
+      // In a match, next to the name of the man with the ball, in the corner of the screen.
+      const named = hooks.text && window[hooks.text];
       if (!write || !hooks.measures) console.warn('[brb] ball carrier name not found: his badges only show on his card');
       else window[hooks.text] = function (self, other, x, y, words) {
-        const result = write.apply(this, arguments);
+        const result = named.apply(this, arguments);
         if (typeof words === 'string' && words.endsWith(']') && on('badges')) hooks.safe(() => {
           const ball = hooks.ball(), man = ball && ball[N.holder] > 0 && inst(ball[N.holder]);
           if (man && man.brbBadges && man[N.pos_name] === words) man.brbBadges.forEach((id, i) => icon(self, id, x + width(words) + 6 + i * 16, y - 7));
@@ -80,6 +103,19 @@
         return result;
       };
     }
+
+    // Before the snap: small, under the initials of whoever can get the ball, so you see who to look for.
+    const initials = S && mod.badgeArt && hooks.initials && window[hooks.initials], BESIDE = 30, SMALL = 16;     // px behind him, like the game's initials, and how wide one is
+    if (!initials) console.warn('[brb] initials not found: no badges before the snap');
+    else window[hooks.initials] = function (self, other, x, y, words) {
+      const result = initials.apply(this, arguments);
+      if (self && self.brbBadges && words && words === self[N.pos_name3] && [POS_RB, POS_TE, 4].includes(Number(self[N.position])) && on('badges')) hooks.safe(() => {
+        if (hooks.ball()[N.state] !== 0 || (mod.replaying && mod.replaying())) return;
+        const list = self.brbBadges, left = Math.round(self.x - BESIDE * hooks.match()[N.drivedir] - (list.length * (SMALL + 2) - 2) / 2), top = Math.round(self.y) - 5;
+        list.forEach((id, i) => { for (const [px, py, n, colour] of mod.badgeArt(id)) S.fill(self, left + i * (SMALL + 2) + px, top + py, n, 1, colour, 1); });
+      });
+      return result;
+    };
 
     // Ratings above 10 count, and a kicker's onside badge in the part of the game that rolls for them.
     // The game adds little per point (2 points of speed are 3%), so on the field each point above 10 counts double.
@@ -231,13 +267,15 @@
           return list ? { name: `${field(map, 'fname')} ${field(map, 'lname')}`.toUpperCase(), list, picked: picksOf(map), slots: slotsOf(map), cost: canCharge ? CHANGE_COST : 0, credits: Math.floor(Number(hooks.game()[N.coach_credit]) || 0), id: map, upgrading: Number(field(map, 'xp_gain')) > 0 || Number(field(map, 'skill_points')) > 0 } : null;
         } catch (e) { return null; }
       },
-      // Puts a badge on, or takes it off. With no room left the older one makes way. An open spot is free, the rest costs credits.
+      // Puts a badge on an open spot, which is free, or takes one off, which costs credits. With no room left one has to come off first.
       pick(id) {
         const now = this.profile();
         if (!now || !now.slots || !now.list.some(([b]) => b === id)) return false;
-        const badges = now.picked.includes(id) ? now.picked.filter((b) => b !== id) : [...now.picked, id].slice(-now.slots);
+        const off = now.picked.includes(id);
+        if (!off && now.picked.length >= now.slots) return false;
+        const badges = off ? now.picked.filter((b) => b !== id) : [...now.picked, id];
         const game = hooks.game(), map = game[N.player_profile];
-        const cost = now.picked.includes(id) || now.picked.length >= now.slots ? now.cost : 0;
+        const cost = off ? now.cost : 0;
         if (now.credits < cost) return false;
         // The game can be late with a player's number. Without one he would share his badges with anyone who looks like him.
         if (hooks.set && !(Number(field(map, 'randnum')) >= 0)) window[hooks.set](map, 'randnum', Math.floor(Math.random() * 1000));

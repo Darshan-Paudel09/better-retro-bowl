@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Better Retro Bowl
 // @namespace    https://github.com/Darshan-Paudel09
-// @version      1.0.1
+// @version      1.0.2
 // @description  Unofficial mod for Retro Bowl on the web: new plays, badges, weather, a harder difficulty, longer throws, replays and practice.
 // @author       Darshan Paudel
 // @homepageURL  https://github.com/Darshan-Paudel09/better-retro-bowl
@@ -41,7 +41,7 @@
     ['myPlays', 'MY PLAYS', 'DRAW UP TO 3 PLAYS AND CALL EACH ONCE A GAME. UNLOCKED BY A 4 STAR OFFENSE COACH, A 4 STAR QB, AND BOTH AT 5 STARS.'],
     ['legend', 'LEGEND', 'A LEVEL HARDER THAN EXTREME, WITH A DEFENSE THAT LEARNS. TURN THIS ON, THEN PICK LEGEND UNDER DIFFICULTY.'],
     ['weather', 'WEATHER', 'RAIN: SHORTER THROWS AND MORE MISTAKES. SNOW: EVERYONE IS SLOWER. WIND PUSHES PASSES. IT ONLY SWITCHES ON YOU WITH DRIVE DIRECTION ON BOTH. STARTS NEXT GAME.'],
-    ['badges', 'BADGES', '1 BADGE AT 5 STARS, 2 AT 6, FOR OFFENSE AND KICKERS. PICK THEM ON HIS PAGE. CHANGING ONE COSTS 25 CREDITS. 6 STARS NEEDS A TALENT SPOTTER ON OFFENSE AND TAKES A FEW SEASONS.'],
+    ['badges', 'BADGES', '1 BADGE AT 5 STARS, 2 AT 6, FOR OFFENSE AND KICKERS. PICK THEM ON HIS PAGE. REMOVING ONE COSTS 25 CREDITS. 6 STARS NEEDS A TALENT SPOTTER ON OFFENSE AND TAKES A FEW SEASONS.'],
     ['positions', 'POSITIONS', 'PLAY ONE RB, TE OR WR AT ANOTHER OF THOSE SPOTS. PRESS SWITCH ON THE ROSTER.'],
     ['bonus', 'BONUS', 'EARN DOUBLE ON EXTREME AND TRIPLE ON LEGEND. PICK COACHING CREDITS, XP OR BOTH. NO EXTRA XP PAST 5 STARS.'],
     ['awards', 'AWARDS', 'NO DIVISION TITLE NEEDED FOR OPOY, DPOY AND ROTY. ADDS PRO BOWL, ALL PRO AND MOST IMPROVED, WHICH TAKES A BIG JUMP AND 13+ GAMES.'],
@@ -1173,7 +1173,8 @@
   const PICKS = [0, 1, 2].map((i) => [40 + i * 300, 112, 280, 330]);
   const pickOf = ([x, y, w]) => [x + (w - 180) / 2, y + 264, 180, 54];
   let badgesOpen = false, sureOf = null;           // sureOf: the badge that costs credits if it is pressed once more
-  const costOf = (p, id) => (p.picked.includes(id) || p.picked.length >= p.slots ? p.cost : 0);
+  const costOf = (p, id) => (p.picked.includes(id) ? p.cost : 0);           // only taking one off costs
+  const isFull = (p, id) => p.picked.length >= p.slots && !p.picked.includes(id);
   const profileOf = () => (window.__brb.badges ? window.__brb.badges.profile() : null);
   // The button in the row under a player's page.
   function drawBadgeOpen() { const g = badgeOpen.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, 148, 68); button(g, [0, 0, 148, 68], RED, 'BADGES'); }
@@ -1219,11 +1220,12 @@
       lines.forEach((line, n) => text(g, line, x + w / 2, Math.round(y + 112 + n * step), 0.5));
       if (!p.slots) return;
       const spot = pickOf(PICKS[i]), price = p.cost ? ` ${p.cost}$` : '', poor = p.credits < p.cost;
-      button(g, spot, sureOf === id ? (poor ? '#5b6480' : PAY_COLOR) : has ? NAVY : BLUE);
-      creditText(g, sureOf === id ? (poor ? price.trim() : `PAY${price}`) : has ? 'ON' : p.picked.length >= p.slots ? `SWAP${price}` : 'PICK', spot[0] + 92, spot[1] + 18, 0.5);
+      button(g, spot, sureOf === id ? (poor ? '#5b6480' : PAY_COLOR) : has ? NAVY : isFull(p, id) ? '#5b6480' : BLUE);
+      creditText(g, sureOf === id ? (poor ? price.trim() : `PAY${price}`) : has ? `REMOVE${price}` : isFull(p, id) ? 'FULL' : 'PICK', spot[0] + 92, spot[1] + 18, 0.5);
     });
     const nameOf = (id) => p.list.find(([one]) => one === id)[1];
-    if (sureOf && p.credits >= p.cost) text(g, `${nameOf(p.picked.includes(sureOf) ? sureOf : p.picked[0])} COMES OFF. PRESS AGAIN TO PAY.`, 480, 454, 0.5, 1, '#ffe14d');
+    if (sureOf) text(g, p.credits >= p.cost ? `${nameOf(sureOf)} COMES OFF. PRESS AGAIN TO PAY.` : 'NOT ENOUGH CREDITS.', 480, 454, 0.5, 1, '#ffe14d');
+    else if (p.slots && p.picked.length >= p.slots) text(g, 'REMOVE A BADGE TO PICK ANOTHER.', 480, 454, 0.5);
     else if (p.slots === 1) text(g, 'A SECOND BADGE OPENS AT 6 STARS.', 480, 454, 0.5);
     button(g, BACK, RED, '<');
   }
@@ -1234,6 +1236,7 @@
     if (!p || hit(BACK)) { badgesOpen = false; return; }
     const at = PICKS.findIndex((card) => hit(pickOf(card)));
     const id = at >= 0 && p.slots ? p.list[at][0] : null, again = id !== null && sureOf === id;
+    if (id && isFull(p, id)) return;
     if (again && p.credits < p.cost) return;
     sureOf = id && !again && costOf(p, id) ? id : null;
     if (id && !sureOf) window.__brb.badges.pick(id);
@@ -4039,6 +4042,8 @@
       }
       const pat = fn.length === 2 && /^function \w+\(\w+, \w+\)[\s{]*(\w+)\(\w+, \w+, 2\);\s*\w+\(\w+, \w+\);[\s}]*$/.exec(s);
       if (pat) (g.kicks2 = g.kicks2 || []).push([k, pat[1]]);
+      const rookie = N.x_rookie && new RegExp(`(\\w+)\\(\\s*\\w+,\\s*(\\d+),\\s*0,\\s*\\w+\\.${N.x_rookie},`).exec(s);
+      if (rookie) { g.drawIcon = rookie[1]; g.rookieIcon = Number(rookie[2]); }        // (self, sprite, frame, x, y), and the rookie label
       const loads = s.includes('"roster size="') && new RegExp(`(\\w+) = (\\w+)\\(\\);\\s*\\w+\\(\\s*\\1,[\\s\\S]{0,120}?"roster_"[\\s\\S]{0,900}?(\\w+)\\(\\s*\\w+\\.${N.roster},\\s*\\1\\s*\\)`).exec(s);
       if (loads) [, , g.newRecord, g.addTo] = loads;                                // (), and (list, record): for one more on the team
       from('at', s, new RegExp(`(\\w+)\\(\\w+\\.${N.roster},\\s*\\w+\\)`));                                // (list, index)
@@ -4103,7 +4108,7 @@
         if (now || time - skyAt > 250) { skyAt = time; try { sky = inst(g.weatherId) || null; } catch (e) { sky = null; } }
         return sky;
       },
-      ball: () => { const id = window.global[N.master_ball]; return (id > 0 && inst(id)) || NO_BALL; },
+      ball: () => { const id = window.global[N.master_ball]; return ((id > 0 || (id && typeof id === 'object')) && inst(id)) || NO_BALL; },     // the newest builds keep a reference here, not a number
       mine: (p) => p[N.offense] !== false && p[N.pmap] >= 0,                                   // one of your own players, on offense
     };
   }
@@ -5669,7 +5674,7 @@
   }
 
   // BADGES, for your own offense and kicker: one at 5 stars, a second at 6 (31-six-stars.js). The picks are kept in the mod's
-  // own storage (src/menu/74-badges.js). Filling an open spot is free, taking a badge off or swapping it costs credits.
+  // own storage (src/menu/74-badges.js). Filling an open spot is free, taking a badge off costs credits.
   // Every badge is good at one thing, so there is no single right pick.
   const BADGES = {                      // by position: id, name, what it says
     1: [['run', 'ON THE RUN', 'FULL POWER THROWS WHILE MOVING. RUNS 15% FASTER'], ['dime', 'DIME', 'SHOWS WHERE THE BALL LANDS. WEATHER NEVER MOVES IT'], ['escape', 'ESCAPE ARTIST', 'ESCAPES 1 IN 3 SACKS']],
@@ -5694,7 +5699,7 @@
   const ONE_HAND_REACH = 1.5;
   const FIVE_STARS = 10;                 // in half stars
   const NOBODY = -4;
-  const CHANGE_COST = 25;                // coaching credits to take a badge off or swap it
+  const CHANGE_COST = 25;                // coaching credits to take a badge off
 
   const BADGE_NAME = {};
   for (const all of Object.values(BADGES)) for (const [id, name] of all) BADGE_NAME[id] = name;
@@ -5736,12 +5741,35 @@
         return result;
       };
       const icon = (self, id, x, y) => { for (const [px, py, n, colour] of mod.badgeArt(id)) S.fill(self, x + px * ICON, y + py * ICON, n * ICON, ICON, colour, 1); };
-      // In a match, next to the name of the man with the ball, in the corner of the screen.
       const write = hooks.text && window[hooks.text];
       const width = (words) => Math.max(0, ...(hooks.measures || []).map((k) => Number(window[k](null, null, words)) || 0));
+      // A rookie's label sits where his first badge goes. So with a badge it is held back, and drawn next to his name.
+      const plain = hooks.drawIcon && window[hooks.drawIcon], ICON_WIDE = 11, ROOM = 60;   // px: the label, and the inside of a card
+      let rookie = null;
+      if (!plain || !write || !hooks.measures) console.warn('[brb] rookie label not found: it stays under the badge');
+      else {
+        window[hooks.drawIcon] = function (self, sprite, frame, x, y) {
+          const held = sprite === hooks.rookieIcon && self && self[N.pmap] > 0 && self[N.sprite_width] === 64 && self[N.sprite_height] === 80 && on('badges')
+            && hooks.safe(() => picksOf(self[N.pmap]).length > 0, false);
+          if (held) { rookie = self; return undefined; }
+          return plain.apply(this, arguments);
+        };
+        window[hooks.text] = function (self, other, x, y, words) {
+          if (rookie !== self || !self || y < self.y + 40) return write.apply(this, arguments);
+          rookie = null;
+          const wide = hooks.safe(() => width(words), ROOM), beside = wide + 2 + ICON_WIDE <= ROOM;
+          const left = beside ? Math.round(x - ICON_WIDE / 2) - 2 : x;
+          const result = write.call(this, self, other, left, y, words);
+          if (beside) plain(self, hooks.rookieIcon, 0, Math.round(left + wide / 2) + 2 + 5, y);
+          else plain(self, hooks.rookieIcon, 0, self.x + 10, y - 15);                  // a long name: right above where it starts
+          return result;
+        };
+      }
+      // In a match, next to the name of the man with the ball, in the corner of the screen.
+      const named = hooks.text && window[hooks.text];
       if (!write || !hooks.measures) console.warn('[brb] ball carrier name not found: his badges only show on his card');
       else window[hooks.text] = function (self, other, x, y, words) {
-        const result = write.apply(this, arguments);
+        const result = named.apply(this, arguments);
         if (typeof words === 'string' && words.endsWith(']') && on('badges')) hooks.safe(() => {
           const ball = hooks.ball(), man = ball && ball[N.holder] > 0 && inst(ball[N.holder]);
           if (man && man.brbBadges && man[N.pos_name] === words) man.brbBadges.forEach((id, i) => icon(self, id, x + width(words) + 6 + i * 16, y - 7));
@@ -5749,6 +5777,19 @@
         return result;
       };
     }
+
+    // Before the snap: small, under the initials of whoever can get the ball, so you see who to look for.
+    const initials = S && mod.badgeArt && hooks.initials && window[hooks.initials], BESIDE = 30, SMALL = 16;     // px behind him, like the game's initials, and how wide one is
+    if (!initials) console.warn('[brb] initials not found: no badges before the snap');
+    else window[hooks.initials] = function (self, other, x, y, words) {
+      const result = initials.apply(this, arguments);
+      if (self && self.brbBadges && words && words === self[N.pos_name3] && [POS_RB, POS_TE, 4].includes(Number(self[N.position])) && on('badges')) hooks.safe(() => {
+        if (hooks.ball()[N.state] !== 0 || (mod.replaying && mod.replaying())) return;
+        const list = self.brbBadges, left = Math.round(self.x - BESIDE * hooks.match()[N.drivedir] - (list.length * (SMALL + 2) - 2) / 2), top = Math.round(self.y) - 5;
+        list.forEach((id, i) => { for (const [px, py, n, colour] of mod.badgeArt(id)) S.fill(self, left + i * (SMALL + 2) + px, top + py, n, 1, colour, 1); });
+      });
+      return result;
+    };
 
     // Ratings above 10 count, and a kicker's onside badge in the part of the game that rolls for them.
     // The game adds little per point (2 points of speed are 3%), so on the field each point above 10 counts double.
@@ -5900,13 +5941,15 @@
           return list ? { name: `${field(map, 'fname')} ${field(map, 'lname')}`.toUpperCase(), list, picked: picksOf(map), slots: slotsOf(map), cost: canCharge ? CHANGE_COST : 0, credits: Math.floor(Number(hooks.game()[N.coach_credit]) || 0), id: map, upgrading: Number(field(map, 'xp_gain')) > 0 || Number(field(map, 'skill_points')) > 0 } : null;
         } catch (e) { return null; }
       },
-      // Puts a badge on, or takes it off. With no room left the older one makes way. An open spot is free, the rest costs credits.
+      // Puts a badge on an open spot, which is free, or takes one off, which costs credits. With no room left one has to come off first.
       pick(id) {
         const now = this.profile();
         if (!now || !now.slots || !now.list.some(([b]) => b === id)) return false;
-        const badges = now.picked.includes(id) ? now.picked.filter((b) => b !== id) : [...now.picked, id].slice(-now.slots);
+        const off = now.picked.includes(id);
+        if (!off && now.picked.length >= now.slots) return false;
+        const badges = off ? now.picked.filter((b) => b !== id) : [...now.picked, id];
         const game = hooks.game(), map = game[N.player_profile];
-        const cost = now.picked.includes(id) || now.picked.length >= now.slots ? now.cost : 0;
+        const cost = off ? now.cost : 0;
         if (now.credits < cost) return false;
         // The game can be late with a player's number. Without one he would share his badges with anyone who looks like him.
         if (hooks.set && !(Number(field(map, 'randnum')) >= 0)) window[hooks.set](map, 'randnum', Math.floor(Math.random() * 1000));

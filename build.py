@@ -12,7 +12,7 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS = ['menu', 'qb', 'field']      # the order they load in
-VERSION = '1.0.1'
+VERSION = '1.0.2'
 REPO = 'https://github.com/Darshan-Paudel09/better-retro-bowl'
 
 

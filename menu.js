@@ -12,7 +12,7 @@
     ['myPlays', 'MY PLAYS', 'DRAW UP TO 3 PLAYS AND CALL EACH ONCE A GAME. UNLOCKED BY A 4 STAR OFFENSE COACH, A 4 STAR QB, AND BOTH AT 5 STARS.'],
     ['legend', 'LEGEND', 'A LEVEL HARDER THAN EXTREME, WITH A DEFENSE THAT LEARNS. TURN THIS ON, THEN PICK LEGEND UNDER DIFFICULTY.'],
     ['weather', 'WEATHER', 'RAIN: SHORTER THROWS AND MORE MISTAKES. SNOW: EVERYONE IS SLOWER. WIND PUSHES PASSES. IT ONLY SWITCHES ON YOU WITH DRIVE DIRECTION ON BOTH. STARTS NEXT GAME.'],
-    ['badges', 'BADGES', '1 BADGE AT 5 STARS, 2 AT 6, FOR OFFENSE AND KICKERS. PICK THEM ON HIS PAGE. CHANGING ONE COSTS 25 CREDITS. 6 STARS NEEDS A TALENT SPOTTER ON OFFENSE AND TAKES A FEW SEASONS.'],
+    ['badges', 'BADGES', '1 BADGE AT 5 STARS, 2 AT 6, FOR OFFENSE AND KICKERS. PICK THEM ON HIS PAGE. REMOVING ONE COSTS 25 CREDITS. 6 STARS NEEDS A TALENT SPOTTER ON OFFENSE AND TAKES A FEW SEASONS.'],
     ['positions', 'POSITIONS', 'PLAY ONE RB, TE OR WR AT ANOTHER OF THOSE SPOTS. PRESS SWITCH ON THE ROSTER.'],
     ['bonus', 'BONUS', 'EARN DOUBLE ON EXTREME AND TRIPLE ON LEGEND. PICK COACHING CREDITS, XP OR BOTH. NO EXTRA XP PAST 5 STARS.'],
     ['awards', 'AWARDS', 'NO DIVISION TITLE NEEDED FOR OPOY, DPOY AND ROTY. ADDS PRO BOWL, ALL PRO AND MOST IMPROVED, WHICH TAKES A BIG JUMP AND 13+ GAMES.'],
@@ -1144,7 +1144,8 @@
   const PICKS = [0, 1, 2].map((i) => [40 + i * 300, 112, 280, 330]);
   const pickOf = ([x, y, w]) => [x + (w - 180) / 2, y + 264, 180, 54];
   let badgesOpen = false, sureOf = null;           // sureOf: the badge that costs credits if it is pressed once more
-  const costOf = (p, id) => (p.picked.includes(id) || p.picked.length >= p.slots ? p.cost : 0);
+  const costOf = (p, id) => (p.picked.includes(id) ? p.cost : 0);           // only taking one off costs
+  const isFull = (p, id) => p.picked.length >= p.slots && !p.picked.includes(id);
   const profileOf = () => (window.__brb.badges ? window.__brb.badges.profile() : null);
   // The button in the row under a player's page.
   function drawBadgeOpen() { const g = badgeOpen.getContext('2d'); g.imageSmoothingEnabled = false; g.clearRect(0, 0, 148, 68); button(g, [0, 0, 148, 68], RED, 'BADGES'); }
@@ -1190,11 +1191,12 @@
       lines.forEach((line, n) => text(g, line, x + w / 2, Math.round(y + 112 + n * step), 0.5));
       if (!p.slots) return;
       const spot = pickOf(PICKS[i]), price = p.cost ? ` ${p.cost}$` : '', poor = p.credits < p.cost;
-      button(g, spot, sureOf === id ? (poor ? '#5b6480' : PAY_COLOR) : has ? NAVY : BLUE);
-      creditText(g, sureOf === id ? (poor ? price.trim() : `PAY${price}`) : has ? 'ON' : p.picked.length >= p.slots ? `SWAP${price}` : 'PICK', spot[0] + 92, spot[1] + 18, 0.5);
+      button(g, spot, sureOf === id ? (poor ? '#5b6480' : PAY_COLOR) : has ? NAVY : isFull(p, id) ? '#5b6480' : BLUE);
+      creditText(g, sureOf === id ? (poor ? price.trim() : `PAY${price}`) : has ? `REMOVE${price}` : isFull(p, id) ? 'FULL' : 'PICK', spot[0] + 92, spot[1] + 18, 0.5);
     });
     const nameOf = (id) => p.list.find(([one]) => one === id)[1];
-    if (sureOf && p.credits >= p.cost) text(g, `${nameOf(p.picked.includes(sureOf) ? sureOf : p.picked[0])} COMES OFF. PRESS AGAIN TO PAY.`, 480, 454, 0.5, 1, '#ffe14d');
+    if (sureOf) text(g, p.credits >= p.cost ? `${nameOf(sureOf)} COMES OFF. PRESS AGAIN TO PAY.` : 'NOT ENOUGH CREDITS.', 480, 454, 0.5, 1, '#ffe14d');
+    else if (p.slots && p.picked.length >= p.slots) text(g, 'REMOVE A BADGE TO PICK ANOTHER.', 480, 454, 0.5);
     else if (p.slots === 1) text(g, 'A SECOND BADGE OPENS AT 6 STARS.', 480, 454, 0.5);
     button(g, BACK, RED, '<');
   }
@@ -1205,6 +1207,7 @@
     if (!p || hit(BACK)) { badgesOpen = false; return; }
     const at = PICKS.findIndex((card) => hit(pickOf(card)));
     const id = at >= 0 && p.slots ? p.list[at][0] : null, again = id !== null && sureOf === id;
+    if (id && isFull(p, id)) return;
     if (again && p.credits < p.cost) return;
     sureOf = id && !again && costOf(p, id) ? id : null;
     if (id && !sureOf) window.__brb.badges.pick(id);
