@@ -761,7 +761,7 @@
     if (onCheats === 'team') {
       const has = c && c.loaded();
       text(g, 'TEAM FILE', 480, 19, 0.5, 2);
-      ['EXPORT SAVES YOUR PLAYERS AND THEIR BADGES', 'TO A FILE. IMPORT PUTS THE PLAYERS FROM A', 'FILE ON THIS TEAM, IN PLACE OF YOURS.'].forEach((line, i) => text(g, line, 480, 120 + i * 34, 0.5));
+      ['EXPORT SAVES YOUR PLAYERS, BADGES, COACHES,', 'CREDITS, STADIUM AND PICKS TO A FILE.', 'IMPORT PUTS THEM ON THIS TEAM INSTEAD.'].forEach((line, i) => text(g, line, 480, 120 + i * 34, 0.5));
       if (has) { button(g, EXPORT, BLUE, 'EXPORT TEAM'); button(g, IMPORT, c.imported() ? RED : BLUE, 'IMPORT TEAM'); }
       text(g, !c ? 'NOT AVAILABLE HERE.' : !has ? 'LOAD A CAREER FIRST.' : teamNote, 480, has ? 392 : 300, 0.5);
       if (has) text(g, c.imported() ? 'THIS SAVE HAS IMPORTED A TEAM.' : 'IMPORTING MARKS THIS SAVE FOR GOOD.', 480, 240, 0.5, 1, '#ffe14d');

@@ -73,6 +73,8 @@
       }
       const pat = fn.length === 2 && /^function \w+\(\w+, \w+\)[\s{]*(\w+)\(\w+, \w+, 2\);\s*\w+\(\w+, \w+\);[\s}]*$/.exec(s);
       if (pat) (g.kicks2 = g.kicks2 || []).push([k, pat[1]]);
+      const loads = s.includes('"roster size="') && new RegExp(`(\\w+) = (\\w+)\\(\\);\\s*\\w+\\(\\s*\\1,[\\s\\S]{0,120}?"roster_"[\\s\\S]{0,900}?(\\w+)\\(\\s*\\w+\\.${N.roster},\\s*\\1\\s*\\)`).exec(s);
+      if (loads) [, , g.newRecord, g.addTo] = loads;                                // (), and (list, record): for one more on the team
       from('at', s, new RegExp(`(\\w+)\\(\\w+\\.${N.roster},\\s*\\w+\\)`));                                // (list, index)
     }
     for (const [name, key] of Object.entries(BY_NAME)) if (named(key)) g[name] = key;

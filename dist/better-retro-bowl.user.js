@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Better Retro Bowl
 // @namespace    https://github.com/Darshan-Paudel09
-// @version      1.0.0
+// @version      1.0.1
 // @description  Unofficial mod for Retro Bowl on the web: new plays, badges, weather, a harder difficulty, longer throws, replays and practice.
 // @author       Darshan Paudel
 // @homepageURL  https://github.com/Darshan-Paudel09/better-retro-bowl
@@ -790,7 +790,7 @@
     if (onCheats === 'team') {
       const has = c && c.loaded();
       text(g, 'TEAM FILE', 480, 19, 0.5, 2);
-      ['EXPORT SAVES YOUR PLAYERS AND THEIR BADGES', 'TO A FILE. IMPORT PUTS THE PLAYERS FROM A', 'FILE ON THIS TEAM, IN PLACE OF YOURS.'].forEach((line, i) => text(g, line, 480, 120 + i * 34, 0.5));
+      ['EXPORT SAVES YOUR PLAYERS, BADGES, COACHES,', 'CREDITS, STADIUM AND PICKS TO A FILE.', 'IMPORT PUTS THEM ON THIS TEAM INSTEAD.'].forEach((line, i) => text(g, line, 480, 120 + i * 34, 0.5));
       if (has) { button(g, EXPORT, BLUE, 'EXPORT TEAM'); button(g, IMPORT, c.imported() ? RED : BLUE, 'IMPORT TEAM'); }
       text(g, !c ? 'NOT AVAILABLE HERE.' : !has ? 'LOAD A CAREER FIRST.' : teamNote, 480, has ? 392 : 300, 0.5);
       if (has) text(g, c.imported() ? 'THIS SAVE HAS IMPORTED A TEAM.' : 'IMPORTING MARKS THIS SAVE FOR GOOD.', 480, 240, 0.5, 1, '#ffe14d');
@@ -4039,6 +4039,8 @@
       }
       const pat = fn.length === 2 && /^function \w+\(\w+, \w+\)[\s{]*(\w+)\(\w+, \w+, 2\);\s*\w+\(\w+, \w+\);[\s}]*$/.exec(s);
       if (pat) (g.kicks2 = g.kicks2 || []).push([k, pat[1]]);
+      const loads = s.includes('"roster size="') && new RegExp(`(\\w+) = (\\w+)\\(\\);\\s*\\w+\\(\\s*\\1,[\\s\\S]{0,120}?"roster_"[\\s\\S]{0,900}?(\\w+)\\(\\s*\\w+\\.${N.roster},\\s*\\1\\s*\\)`).exec(s);
+      if (loads) [, , g.newRecord, g.addTo] = loads;                                // (), and (list, record): for one more on the team
       from('at', s, new RegExp(`(\\w+)\\(\\w+\\.${N.roster},\\s*\\w+\\)`));                                // (list, index)
     }
     for (const [name, key] of Object.entries(BY_NAME)) if (named(key)) g[name] = key;
@@ -6083,63 +6085,120 @@
       }
     };
     const change = (fn, fallback) => { try { return fn(); } catch (e) { console.warn('[brb] cheat did not work', e); return fallback; } };
-    // The team as a file, and back. A player already on the team, by his number for life or by name and position, gets his
-    // ratings back. Anyone else takes the place of one of yours: of the same position if there is one, on his contract.
+    // The team as a file, and back: players, coaches and the club. A player already on the team, by his number for life or by
+    // name and position, gets his ratings back. Anyone else is signed if there is room, or takes the place of one of yours.
     const playerId = (map) => ['randnum', 'position', 'skin'].map((key) => get(map, key)).join('|');
     const LIMITS = [...RATINGS, ...RATINGS.map((key) => `max_${key}`)];
-    const LOOKS = { age: [20, 45], face_x: [0, 100], face_y: [0, 100] };       // lowest and highest
+    const LOOKS = { age: [18, 99], face_x: [0, 100], face_y: [0, 100] };       // lowest and highest
+    const DEAL = { contract: [0, 10], salary: [0, 200] };                      // years left, and millions
     const HISTORY = ['career_games', ...STAT_KEYS.map((key) => `career_${key}`), ...AWARDS.map(([key]) => key)];
     const thisYear = ['season_games', ...STAT_KEYS.flatMap((key) => [`season_${key}`, `stat_${key}`]), 'xp', 'xp_gain', 'skill_points', 'injury_week', 'suspended', 'hof'];
-    const exportTeam = () => ({
-      file: TEAM_FILE, version: 1,
-      players: list('players').map((map) => ({
-        id: playerId(map), name: `${get(map, 'fname')} ${get(map, 'lname')}`, position: get(map, 'position'),
-        ...Object.fromEntries([...LIMITS, 'attitude', 'condition', 'xp_level', ...Object.keys(LOOKS), ...HISTORY].map((key) => [key, Number(get(map, key)) || 0])),
-        badges: ((mod.careers()[playerId(map)] || {}).badges || []).slice(),
-      })),
-    });
-    // Everything in the file is checked before anything changes. Returns what to tell the player.
+    const NEW_MAN = { creditcost: 0, resting: 0, signed_year: -1, outtrade_pick: 0, intrade_pick: 0, flash_time: -9999, meetingdone: 0, scouted: 0, backup: 0 };
+    const STAFF = { ...LOOKS, attitude: [0, 100], rating: [1, 10], trait: [0, 9], contract: [0, 10], xp_level: [0, 100] };
+    const CLUB = { coach_credit: [0, 1e6], salary_cap: [150, 200], boost_salary_cap: [0, 1000], fans: [0, 100], coach_rating: [0, 1000],
+      ...Object.fromEntries(['stadium', 'training', 'rehab'].flatMap((key) => [[`facility_${key}`, [0, 10]], [`facility_upgraded_${key}`, [0, 10]]])) };
+    const BIG_CAP = 150, SPOTS = [10, 12];                                     // the game's own room: 12 on your team with a salary cap above this
+    const within = (v, [low, high]) => clamp(Math.round(v), low, high);
+    const numbers = (map, keys) => Object.fromEntries(keys.map((key) => [key, Number(get(map, key))]).filter(([, v]) => Number.isFinite(v)));
+    const nameOf = (map) => `${get(map, 'fname')} ${get(map, 'lname')}`;
+    const exportTeam = () => {
+      const game = loaded();
+      return {
+        file: TEAM_FILE, version: 1,
+        players: list('players').map((map) => ({
+          id: playerId(map), name: nameOf(map), position: get(map, 'position'),
+          ...numbers(map, [...LIMITS, 'attitude', 'condition', 'xp_level', ...Object.keys(LOOKS), ...Object.keys(DEAL), ...HISTORY]),
+          badges: ((mod.careers()[playerId(map)] || {}).badges || []).slice(),
+        })),
+        coaches: list('coaches').map((map) => ({ id: playerId(map), name: nameOf(map), position: get(map, 'position'), ...numbers(map, Object.keys(STAFF)) })),
+        club: { ...Object.fromEntries(Object.keys(CLUB).map((key) => [key, Number(game[N[key]])]).filter(([, v]) => Number.isFinite(v))), draft_picks: [0, 1, 2].map((i) => Number((game[N.draft_picks] || [])[i]) || 0) },
+      };
+    };
+    // Everything in the file is checked before anything changes. A number the game can't use is made to fit, so an odd one
+    // from a real career never stops the file. Anything that is no number stops it. Returns what to tell the player.
     function importTeam(text) {
       let data = null;
       try { data = JSON.parse(text); } catch (e) { /* not one of ours */ }
-      if (!data || data.file !== TEAM_FILE || data.version !== 1 || !Array.isArray(data.players) || data.players.length > 60) return 'THAT IS NOT A TEAM FILE.';
-      const whole = (v, low, high) => Number.isInteger(v) && v >= low && v <= high;
+      if (!data || data.file !== TEAM_FILE || data.version !== 1 || !Array.isArray(data.players) || !data.players.length || data.players.length > 60) return 'THAT IS NOT A TEAM FILE.';
+      const { players, coaches = [], club = {} } = data;                       // files from before had only players
+      const isMap = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+      const fine = (p, keys) => keys.every((key) => p[key] === undefined || Number.isFinite(p[key]));
       const known = Object.values(BADGES).flat().map(([id]) => id);
-      const good = (p) => p && typeof p === 'object' && /^\d+\|\d+\|[0-2]$/.test(p.id) && typeof p.name === 'string' && /^[\p{L}\p{N} .,'’-]{1,40}$/u.test(p.name) && whole(p.position, 1, 10) && LIMITS.every((key) => whole(p[key], 1, TOP_RATING))
-        && ['attitude', 'condition'].every((key) => Number.isFinite(p[key]) && p[key] >= 0 && p[key] <= 100)
-        && Object.entries(LOOKS).every(([key, [low, high]]) => p[key] === undefined || whole(p[key], low, high))              // files from before had none of these
-        && ['xp_level', ...HISTORY].every((key) => p[key] === undefined || (Number.isFinite(p[key]) && Math.abs(p[key]) <= 1e6))
+      const person = (p, low, high) => isMap(p) && /^\d{1,9}\|\d{1,3}\|\d$/.test(p.id) && typeof p.name === 'string' && /^[^\p{C}]{1,40}$/u.test(p.name) && !!p.name.trim() && Number.isInteger(p.position) && p.position >= low && p.position <= high;
+      const player = (p) => person(p, 1, 10) && RATINGS.every((key) => Number.isFinite(p[key])) && fine(p, [...LIMITS, 'attitude', 'condition', 'xp_level', ...Object.keys(LOOKS), ...Object.keys(DEAL), ...HISTORY])
         && Array.isArray(p.badges) && p.badges.length <= 2 && p.badges.every((b) => known.includes(b));
-      if (!data.players.every(good)) return 'THAT FILE HAS BAD NUMBERS IN IT. NOTHING CHANGED.';
+      const bad = players.find((p) => !player(p)) || (Array.isArray(coaches) && coaches.length <= 10 ? coaches.find((p) => !(person(p, 100, 102) && fine(p, Object.keys(STAFF)))) : {});
+      const picks = isMap(club) ? club.draft_picks : null;
+      if (bad !== undefined) return `${typeof (bad && bad.name) === 'string' ? bad.name.slice(0, 20).toUpperCase() : 'SOMEONE'} IS DAMAGED IN THAT FILE. NOTHING CHANGED.`;
+      if (!isMap(club) || !fine(club, Object.keys(CLUB)) || !(picks === undefined || (Array.isArray(picks) && picks.length === 3 && picks.every((n) => Number.isFinite(n))))) return 'THAT FILE IS DAMAGED. NOTHING CHANGED.';
       if (!mod.backUp()) return 'COULD NOT MAKE A BACKUP. NOTHING CHANGED.';
-      const all = list('players'), nameOf = (map) => `${get(map, 'fname')} ${get(map, 'lname')}`;
-      const career = idOf(loaded());
+      const game = loaded(), career = idOf(game);
+      const putter = (map) => (key, value) => window[hooks.set](map, key, value);
+      const putAll = (put, p, ranges) => { for (const key of Object.keys(ranges)) if (p[key] !== undefined) put(key, within(p[key], ranges[key])); };
+      const putWho = (put, p) => {
+        const [randnum, , skin] = p.id.split('|').map(Number), [first, ...rest] = p.name.trim().split(' ');
+        put('fname', rest.length ? first : '');
+        put('lname', rest.length ? rest.join(' ') : first);
+        for (const [key, value] of Object.entries({ randnum, skin, position: p.position })) put(key, value);
+      };
+      const sign = (kind) => { const map = window[hooks.newRecord](); window[hooks.addTo](game[N[kind]], map); return map; };
+      const canSign = !!hooks.newRecord && !!hooks.addTo;
+
+      for (const key of Object.keys(CLUB)) if (club[key] !== undefined && Number.isFinite(Number(game[N[key]]))) game[N[key]] = within(club[key], CLUB[key]);
+      if (club.salary_cap > BIG_CAP || players.length > SPOTS[0]) game[N.salary_cap] = 200;        // the only two there are, and it takes the big one to have that many
+      else if (club.salary_cap !== undefined) game[N.salary_cap] = BIG_CAP;
+      if (picks && Array.isArray(game[N.draft_picks])) picks.forEach((n, i) => { game[N.draft_picks][i] = within(n, [0, 9]); });
+      for (const p of coaches) {
+        let map = list('coaches').find((m) => get(m, 'position') === p.position);
+        if (map === undefined) {
+          if (!canSign) continue;
+          map = sign('stafflist');
+          for (const [key, value] of Object.entries({ teamid: -1, flash_time: -9999, condition: 100, rating: 1, trait: 0, attitude: 75, contract: 3, xp_level: 1 })) putter(map)(key, value);
+        }
+        const put = putter(map);
+        putWho(put, p);
+        putAll(put, p, STAFF);
+        for (const key of ['xp', 'xp_gain']) put(key, 0);
+      }
+
+      const all = list('players');
       const spots = new Map(), taken = new Set(), open = () => all.filter((m) => !taken.has(m)), at = (m) => get(m, 'position');
-      const fill = (find) => { for (const p of data.players) { const m = spots.has(p) ? undefined : find(p); if (m !== undefined) { spots.set(p, m); taken.add(m); } } };
+      const fill = (find) => { for (const p of players) { const m = spots.has(p) ? undefined : find(p); if (m !== undefined) { spots.set(p, m); taken.add(m); } } };
       fill((p) => open().find((m) => playerId(m) === p.id) ?? open().find((m) => nameOf(m) === p.name && at(m) === p.position));
       const back = new Set(spots.keys());
       fill((p) => open().find((m) => at(m) === p.position));
       fill(() => open().find((m) => all.filter((other) => at(other) === at(m)).length > 1));          // never the last one at his position
+      let room = SPOTS[Number(game[N.salary_cap]) > BIG_CAP ? 1 : 0] - all.length;
+      const like = all[0], signed = new Set();
+      fill((p) => {
+        if (!canSign || room-- <= 0) return undefined;
+        const map = sign('roster'), put = putter(map);
+        for (const [key, value] of Object.entries({ ...NEW_MAN, teamid: get(like, 'teamid'), contract: 3, salary: 5, attitude: 75 })) put(key, value);
+        signed.add(p);
+        return map;
+      });
       for (const [p, map] of spots) {
-        const put = (key, value) => window[hooks.set](map, key, value);
+        const put = putter(map);
         if (!back.has(p)) {
-          const [randnum, , skin] = p.id.split('|').map(Number), [first, ...rest] = p.name.trim().split(' ');
-          put('fname', rest.length ? first : '');
-          put('lname', rest.length ? rest.join(' ') : first);
-          for (const [key, value] of Object.entries({ randnum, skin, position: p.position, xp_level: Math.max(1, Math.round(p.xp_level || 1)) })) put(key, value);
-          for (const key of Object.keys(LOOKS)) if (p[key] !== undefined) put(key, p[key]);
-          for (const key of HISTORY) put(key, p[key] || 0);
+          putWho(put, p);
+          put('xp_level', Math.max(1, Math.round(p.xp_level || 1)));
+          putAll(put, p, LOOKS);
+          if (signed.has(p) && p.age === undefined) for (const [key, value] of Object.entries({ age: 25, face_x: 0, face_y: 0 })) put(key, value);
+          for (const key of HISTORY) put(key, clamp(p[key] || 0, -1e6, 1e6));
           for (const key of thisYear) put(key, 0);
         }
-        for (const key of LIMITS) put(key, Math.min(p[key], six.limit(map)));
-        for (const key of ['attitude', 'condition']) put(key, p[key]);
+        putAll(put, p, DEAL);
+        for (const key of LIMITS) put(key, within(p[key] ?? p[key.replace('max_', '')], [1, six.limit(map)]));
+        if (p.attitude !== undefined) put('attitude', clamp(p.attitude, 0, 100));
+        put('condition', p.condition > 0 ? Math.min(p.condition, 100) : 100);                 // below 0 is weeks out injured: he comes back healthy
+        put('injury_week', 0);
         mod.keepCareer(playerId(map), { badges: p.badges });
       }
-      mod.keepPeople(career, Number(loaded()[N.matchcount]) || 0, peopleOf(N, team, loaded()));        // still the same career
+      mod.keepPeople(career, Number(game[N.matchcount]) || 0, peopleOf(N, team, game));        // still the same career
       mod.keepImport(career);
-      saveNow(loaded());
-      const left = data.players.length - spots.size;
-      return left ? `${spots.size} IMPORTED. NO ROOM FOR ${left}: SIGN MORE PLAYERS.` : `ALL ${spots.size} PLAYERS IMPORTED.`;
+      saveNow(game);
+      const left = players.length - spots.size, more = data.club ? ', COACHES AND CLUB' : '';
+      return left ? `${spots.size} PLAYERS${more} IMPORTED. NO ROOM FOR ${left}.` : `ALL ${spots.size} PLAYERS${more} IMPORTED.`;
     }
     // Injuries: off, or most of them passed over. Someone already hurt heals as usual.
     const roll = hooks.injured && window[hooks.injured];
