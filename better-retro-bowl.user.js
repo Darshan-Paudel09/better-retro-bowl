@@ -4,6 +4,7 @@
 // @version      1.0.2
 // @description  Unofficial mod for Retro Bowl on the web: new plays, badges, weather, a harder difficulty, longer throws, replays and practice.
 // @author       Darshan Paudel
+// @license      MIT
 // @homepageURL  https://github.com/Darshan-Paudel09/better-retro-bowl
 // @supportURL   https://github.com/Darshan-Paudel09/better-retro-bowl/issues
 // @downloadURL  https://github.com/Darshan-Paudel09/better-retro-bowl/releases/latest/download/better-retro-bowl.user.js
