@@ -12,7 +12,8 @@ import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 SCRIPTS = ['menu', 'qb', 'field']      # the order they load in
-VERSION = '0.9.0'
+VERSION = '1.0.0'
+REPO = 'https://github.com/Darshan-Paudel09/better-retro-bowl'
 
 
 def read(*path):
@@ -49,6 +50,10 @@ def main():
         f'// @version      {VERSION}',
         '// @description  Unofficial mod for Retro Bowl on the web: new plays, badges, weather, a harder difficulty, longer throws, replays and practice.',
         '// @author       Darshan Paudel',
+        f'// @homepageURL  {REPO}',
+        f'// @supportURL   {REPO}/issues',
+        f'// @downloadURL  {REPO}/releases/latest/download/better-retro-bowl.user.js',
+        f'// @updateURL    {REPO}/releases/latest/download/better-retro-bowl.user.js',
         *[f'// @match        {site}' for site in sites()],
         '// @run-at       document-idle',
         '// @grant        none',

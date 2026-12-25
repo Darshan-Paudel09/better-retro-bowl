@@ -21,6 +21,7 @@
       const v = read(window, k);
       if (v && typeof v === 'object' && read(v, 'window') !== v && typeof read(v, 'x_scrim') === 'string') { N = v; break; }
     }
+    if (!N && READABLE()) N = readableNames();
     if (!N) return 'name table';
     const missing = NAMES.find((n) => typeof N[n] !== 'string');
     if (missing) return missing;

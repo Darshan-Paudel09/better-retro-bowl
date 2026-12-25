@@ -33,6 +33,7 @@
       if (fn.length === 2 && s.includes('is not a valid map reference')) team.read = team.read || k;
       for (const name of ['coach', 'starter', 'sprite']) if (!team[name]) { const m = wanted[name].exec(s); if (m) team[name] = m[1]; }
     }
+    team.starter = findStarter() || team.starter;
     const stars = new RegExp(`,\\s*${team.sprite},\\s*(\\w+)\\(\\w+,\\s*\\w+,\\s*\\w+\\.${N.pmap}\\)`);
     for (const s of sources) { const m = stars.exec(s); if (m) { team.stars = m[1]; break; } }
     // What the game's question boxes are made of (4th down or punt, and so on): their most common parts.
@@ -50,7 +51,7 @@
     book.ratings = () => {
       const me = {}, found = { oc: null, qb: null };
       try { const c = window[team.coach](me, me, OFFENSE_COACH); if (c !== -4 && c !== undefined) found.oc = Math.floor(window[team.read](c, 'rating')); } catch (e) { /* no career yet */ }
-      try { const q = window[team.starter](me, me, POS_QB, 1); if (q !== -4 && q !== undefined) found.qb = Math.floor(window[team.stars](me, me, q)); } catch (e) { /* no career yet */ }
+      try { const q = window[team.starter](me, me, POS_QB, 1, window.__brb.gameNow()[N.roster]); if (q !== -4 && q !== undefined) found.qb = Math.floor(window[team.stars](me, me, q)); } catch (e) { /* no career yet */ }
       return found;
     };
     book.unlocked = (n, { oc, qb } = book.ratings()) => oc >= (UNLOCKS[n].oc || 0) && qb >= (UNLOCKS[n].qb || 0);
@@ -72,14 +73,14 @@
     book.calls = () => {
       if (!on('myPlays')) return [];
       try {
-        const match = inst(controllerId), state = inst(window.global[N.master_ball])[N.state], mine = book.play && book.play.slot;
+        const match = inst(controllerId), state = (inst(window.global[N.master_ball]) || NO_BALL)[N.state], mine = book.play && book.play.slot;
         if (mine && state > 1 && !practice.active) used.add(mine);
         if (state !== PLAY_ON || Number(match[N.state]) !== PLAYING || match[N.kicking] || match[N.down] >= 99 || asking()) return [];
         const ratings = book.ratings();
         return UNLOCKS.map((_, n) => ({ n, on: mine === n + 1, used: used.has(n + 1), locked: !book.unlocked(n, ratings) })).filter((c) => saved(c.n));
       } catch (e) { return []; }
     };
-    book.snapped = () => { try { return Number(inst(window.global[N.master_ball])[N.state]) !== PLAY_ON; } catch (e) { return true; } };
+    book.snapped = () => { try { return Number((inst(window.global[N.master_ball]) || NO_BALL)[N.state]) !== PLAY_ON; } catch (e) { return true; } };
     book.call = (n) => {
       const c = book.calls().find((x) => x.n === n);
       if (c && !c.on && !c.used && !c.locked) lineUpAs(n);

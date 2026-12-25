@@ -132,7 +132,7 @@
       const stats = practice.stats = { attempts: 0, complete: 0, yards: 0, touchdowns: 0, longest: 0, int: 0, sacked: 0, rush_attempts: 0, rush_yards: 0, rush_touchdowns: 0,
         kicks: 0, kicked: 0, kickLongest: 0 };
       const sacked = () => {
-        const ball = inst(window.global[N.master_ball]);
+        const ball = (inst(window.global[N.master_ball]) || NO_BALL);
         return ball[N.state] !== BALL_WITH_QB && ball[N.state] !== 3 && ball[N.holder] > 0 && inst(ball[N.holder])[N.position] === POS_QB;
       };
       let counting = false;                            // one setter may use another
@@ -221,7 +221,7 @@
       requestAnimationFrame(follow);
       if (!practice.playing) return;
       try {
-        const ball = inst(window.global[N.master_ball]);
+        const ball = (inst(window.global[N.master_ball]) || NO_BALL);
         if (ball[N.state] === BALL_WITH_QB) practice.thrown = null;   // it stays up until the next snap
         if (ball[N.state] !== 3) { from = null; return; }
         if (from === null) from = ball.x;

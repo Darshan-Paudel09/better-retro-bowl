@@ -1,10 +1,20 @@
 // ==UserScript==
 // @name         Better Retro Bowl
 // @namespace    https://github.com/Darshan-Paudel09
-// @version      0.9.0
+// @version      1.0.0
 // @description  Unofficial mod for Retro Bowl on the web: new plays, badges, weather, a harder difficulty, longer throws, replays and practice.
 // @author       Darshan Paudel
+// @homepageURL  https://github.com/Darshan-Paudel09/better-retro-bowl
+// @supportURL   https://github.com/Darshan-Paudel09/better-retro-bowl/issues
+// @downloadURL  https://github.com/Darshan-Paudel09/better-retro-bowl/releases/latest/download/better-retro-bowl.user.js
+// @updateURL    https://github.com/Darshan-Paudel09/better-retro-bowl/releases/latest/download/better-retro-bowl.user.js
 // @match        https://retrobowl.org/*
+// @match        https://freegamesunblocked76.github.io/retro-bowl/*
+// @match        https://4yqt7wrhtx-ship-it.github.io/driving-games/retro-bowl/*
+// @match        https://game316009.konggames.com/gamez/0031/6009/live/*
+// @match        https://coolubg2.github.io/coolubg-list/retro-bowl/*
+// @match        https://retrobowl.me/g/retro-bowl/*
+// @match        https://g.w3technic.com/games/retro-bowl/*
 // @run-at       document-idle
 // @grant        none
 // ==/UserScript==
@@ -221,11 +231,16 @@
         const other = m && window[m[1]] && typeof window[m[1]][m[2]] === 'function' && fns.find(([, k, t]) => k === 13 && t.includes(`${m[1]}.${m[2]}(`) && /~~\w+\.\w+/.test(t));
         if (other) { draw = name; [, table, find] = m; [part, , partSource] = other; break; }
       }
+      if (typeof window.gml_Script_s_qb_run === 'function') {                         // builds that keep the real names
+        draw = 'draw_sprite_ext'; part = 'draw_sprite_part_ext';
+        partSource = Function.prototype.toString.call(window[part]);
+        [, table, find] = /=\s*(\w+)\.(\w+)\(\w+\)/.exec(partSource);
+      }
       const [, inner, frames] = /(\w+)\(\s*\w+\.(\w+)\[/.exec(partSource);
       const cut = Function.prototype.toString.call(window[inner]);
-      const image = /\.(\w+)\.complete/.exec(cut)[1];
-      const [offX, offY] = [...cut.matchAll(/< \w+\.(\w+)\)/g)].map((m) => m[1]);
-      const [w, h] = [...cut.matchAll(/> \w+\.(\w+) - /g)].map((m) => m[1]);
+      const image = (/\.(\w+)\.complete/.exec(cut) || /if\s*\(!\w+\.(\w+)\)/.exec(cut))[1];
+      const [offX, offY] = [...cut.matchAll(/<\s*\w+\.(\w+)\)/g)].map((m) => m[1]);
+      const [w, h] = [...cut.matchAll(/>\s*\(?\s*\w+\.(\w+)\s*-/g)].map((m) => m[1]);
       const get = (id) => window[table][find](id);
       let origin = null, white = null;
       const findOrigin = (s) => {
@@ -2277,7 +2292,8 @@
     place(reel, canvas, ...SCREEN.map((v) => v / 2), !!clip && !!reel.src);
     const behind = name === 'rm_home' ? BLUE : '#000';
     if (behind !== backdrop) { backdrop = behind; drawTitle(); }
-    place(title, canvas, 155, 7.5, 170, 17, !!art.fonts.fnt_tecmo && /^rm_(title|master|home)$/.test(name));
+    place(title, canvas, 155, 7.5, 170, 17, !!art.fonts.fnt_tecmo && /^rm_(title|master|home)$/.test(name)
+      && !(boxed && typeof window.gml_Script_s_qb_run === 'function'));          // newer builds welcome you on this page, under another title
     const inMatch = (name === 'rm_match' || lost) && (!practice.active || practice.playing);
     if (practice.started && name && name !== 'rm_match') location.reload();   // never carry a practice back
     place(pause, canvas, 292, 2, 17, 15, inMatch && !paused && !boxed);       // the game dims behind a message, these can't
@@ -3022,10 +3038,40 @@
 
   const log = (...a) => console.log('[brb]', ...a);
   const read = (o, k) => { try { return o[k]; } catch (e) { return undefined; } };
-  const source = (fn) => { try { return Function.prototype.toString.call(fn); } catch (e) { return ''; } };
+  const source = (fn) => { try { const text = Function.prototype.toString.call(fn); return READABLE() ? tidy(fn, text) : text; } catch (e) { return ''; } };
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const on = (name) => !!window.__brb && window.__brb.on(name);
 
+
+  // Many sites run a newer build that keeps the game's real names: functions are gml_Script_..., and a player's jforce is gmljforce.
+  // It is the same code from the same compiler, only packed tighter. So the mod reads it as if it were written like the other build.
+  const READABLE = () => typeof read(window, 'gml_Script_s_qb_run') === 'function';
+  // What every GameMaker object has keeps its plain name.
+  const BUILT_IN = new Set(['x', 'y', 'id', 'hspeed', 'vspeed', 'speed', 'direction', 'depth', 'visible', 'alarm', 'sprite_index', 'sprite_width',
+    'sprite_height', 'image_index', 'image_speed', 'image_xscale', 'image_yscale', 'image_angle', 'image_alpha', 'image_blend', 'layer', 'object_index', 'get_mouse_x', 'get_mouse_y']);
+  const readableNames = () => new Proxy({}, { get: (_, name) => (typeof name !== 'string' ? undefined : BUILT_IN.has(name) ? name : `gml${name}`) });
+
+  // Functions some of these builds write differently, so their code can't be recognized: found by name instead.
+  const BY_NAME = {
+    kickIt: 'gml_Script_btn_match_kick', goForIt: 'gml_Script_btn_match_goforit', catching: 'gml_Script_s_check_ball_collision',
+    setUpPlayer: 'gml_Script_s_set_skills_and_skin', teCount: 'gml_Script_s_count_players_onfield_by_position',
+    offenseStars: 'gml_Script_s_get_team_offense', defenseStars: 'gml_Script_s_get_team_defense', drawSize: 'display_set_gui_size',
+  };
+  const named = (...names) => (READABLE() ? names.find((name) => typeof read(window, name) === 'function') : undefined);
+  const findStarter = () => named('gml_Script_s_get_player_by_position_from_roster', 'gml_Script_s_get_player_by_position');   // the newest one also wants the roster, last
+
+  // The text of a function, spaced like the other build. Strings stay as they are.
+  const PARTS = /("(?:[^"\\]|\\.)*")|\bYYASSET_REF\((0x[\da-fA-F]+)\)|\((-\d+)\)|\s*([=!<>]==?|[-+*/%&|^]=|=>|&&|\|\||=)\s*|,\s*|;(?=\s*[;}])|\}\s*;|\b(if|for|switch|while)\(|\)\{/g;
+  const tidied = new WeakMap();
+  function tidy(fn, text) {
+    if (!tidied.has(fn)) {
+      tidied.set(fn, text.replace(PARTS, (all, string, asset, minus, sign, word) => (string || (asset ? String(Number(asset) & 0xffffff) : minus
+        || (sign ? ` ${sign} ` : word ? `${word} (` : all[0] === ',' ? ', ' : all[0] === '}' ? '} ' : all === '){' ? ') {' : ';')))));
+    }
+    return tidied.get(fn);
+  }
+  // The newest builds take the ball away for a moment between plays. This one is in no state and held by nobody.
+  const NO_BALL = Object.freeze({});
   // Ball flight as the game does it: drag 0.986, gravity 0.08, lift 0.35 of speed. 20 px = 1 yard.
   // push: how far the wind moves it each tick, by its height.
   function carry(v, push) {
@@ -3049,6 +3095,7 @@
       const v = read(window, k);
       if (v && typeof v === 'object' && read(v, 'window') !== v && typeof read(v, 'x_scrim') === 'string') { N = v; break; }
     }
+    if (!N && READABLE()) N = readableNames();
     if (!N) return 'name table';
     const missing = NAMES.find((n) => typeof N[n] !== 'string');
     if (missing) return missing;
@@ -3191,7 +3238,7 @@
 
     // The QB while he has the ball on a dropback, otherwise null.
     function passer() {
-      const ball = inst(window.global[N.master_ball]);
+      const ball = (inst(window.global[N.master_ball]) || NO_BALL);
       const qb = ball[N.state] === BALL_WITH_QB && ball[N.holder] > 0 ? inst(ball[N.holder]) : null;
       // On a kick the game gives the kicker the quarterback's position.
       if (!qb || qb[N.position] !== POS_QB || inst(controllerId)[N.kicking]) { if (!runner()) newPlay(); return null; }
@@ -3218,7 +3265,7 @@
       t.y = qb.y; t.at = now;
       let power = t.base;
       if (on('longThrow')) {
-        const ball = inst(window.global[N.master_ball]);
+        const ball = (inst(window.global[N.master_ball]) || NO_BALL);
         const drag = clamp(((ball[N.dragdist] || 0) - 20) / 80, 0, 1);
         // The game's own drop back costs nothing, only moving him with the keys does.
         const steered = now - (window.__brb.steeredAt || -1000) < 100;
@@ -3297,7 +3344,7 @@
     // The ball carrier after a handoff, otherwise null. A scrambling QB or a catch is not a run play.
     let handedOff = false;
     function runner() {
-      const ball = inst(window.global[N.master_ball]), state = ball[N.state];
+      const ball = (inst(window.global[N.master_ball]) || NO_BALL), state = ball[N.state];
       if (state === BALL_HANDOFF) handedOff = true;
       else if (state !== BALL_CARRIED) handedOff = false;
       if (!handedOff || !(ball[N.holder] > 0)) return null;
@@ -3323,7 +3370,7 @@
       return lane.points[lane.next] || null;
     }
     // The handoff takes most of a second, and the quarterback still holds the ball then.
-    const handing = () => inst(window.global[N.master_ball])[N.state] === BALL_HANDOFF;
+    const handing = () => (inst(window.global[N.master_ball]) || NO_BALL)[N.state] === BALL_HANDOFF;
 
     // Before the back has the ball: run the path that is drawn, then wait there, and only take on a man who comes close.
     function leadOut(self, lane) {
@@ -3391,7 +3438,7 @@
     function carrier(self) {
       const back = runner();
       if (back) return back;
-      const ball = inst(window.global[N.master_ball]), p = [BALL_CARRIED, BALL_HANDOFF].includes(ball[N.state]) && ball[N.holder] > 0 ? inst(ball[N.holder]) : null;
+      const ball = (inst(window.global[N.master_ball]) || NO_BALL), p = [BALL_CARRIED, BALL_HANDOFF].includes(ball[N.state]) && ball[N.holder] > 0 ? inst(ball[N.holder]) : null;
       return p && p !== self && p[N.offense] === self[N.offense] && (p[N.position] === POS_QB || self[N.position] === POS_BLOCKER) ? p : null;
     }
     const isEnd = (self) => self[N.inum] === 8 || self[N.inum] === 10;
@@ -3547,7 +3594,7 @@
     // turns and runs back toward the QB. During a pass, move that point to the back of the end zone.
     const moved = new Map();     // player -> his real goal line
     function aimPastGoal(self) {
-      const ball = inst(window.global[N.master_ball]), state = ball[N.state];
+      const ball = (inst(window.global[N.master_ball]) || NO_BALL), state = ball[N.state];
       if (!on('longThrow') || (state !== BALL_WITH_QB && state !== 3)) {
         for (const [player, goal] of moved) player[N.goalline_attack] = goal;
         moved.clear();
@@ -3590,7 +3637,7 @@
         heading.set(self, arrow === DOT ? self[N.jdir] : arrow);
         return;
       }
-      const ball = inst(window.global[N.master_ball]), inAir = ball[N.state] === 3, qb = passer();
+      const ball = (inst(window.global[N.master_ball]) || NO_BALL), inAir = ball[N.state] === 3, qb = passer();
       const dir = inst(controllerId)[N.drivedir];
       const reach = qb && qb.__brbThrow ? longest(qb, self) : 0;       // the QB's longest throw to him
       if (drawn.get(self) === DOT && qb && !inAir) {             // a hitch, curl or comeback: he stays where it ends
@@ -3631,7 +3678,7 @@
     const settled = new WeakMap();   // player -> { x, y: where his route ended, to: where he is going, at: when he picked it }
     function getOpen(self) {
       if (self[N.position] !== POS_RB && self[N.position] !== POS_TE) return;
-      const state = inst(window.global[N.master_ball])[N.state], qb = passer();
+      const state = (inst(window.global[N.master_ball]) || NO_BALL)[N.state], qb = passer();
       if (hasRoute(self) && state !== 0) { settled.set(self, null); return; }
       if (!settled.has(self) || !qb || state !== BALL_WITH_QB || !CAN_MOVE.includes(self[N.anim]) || self[N.jforce] > 0.5) return;   // still running
       let spot = settled.get(self);
@@ -3710,7 +3757,7 @@
     // with him and knocks him down. On a pass, nobody holds a receiver past 5 yards, and before that it is only a bump.
     const untouchable = new WeakMap();     // player -> how close the game locks him up with someone, while that is switched off
     function handsOff(self) {
-      const state = inst(window.global[N.master_ball])[N.state], job = Number(self[N.position]), mine = self[N.offense] !== false;
+      const state = (inst(window.global[N.master_ball]) || NO_BALL)[N.state], job = Number(self[N.position]), mine = self[N.offense] !== false;
       const depth = -field().depthOf(self), passing = (state === BALL_WITH_QB || state === BALL_IN_AIR) && !inst(controllerId)[N.kicking];
       const target = mine && [POS_RB, POS_TE, POS_WR].includes(job) && !self[N.te_blocking];
       // Defenders from a yard earlier, so a pair on either side of the 5 yards can't lock up. Blockers still get to them.
@@ -3957,7 +4004,7 @@
       const label = new RegExp(`(\\d+)\\)\\.${N.text} = \\w+\\(\\w+, \\w+, "ui_Difficulty4"\\)`).exec(s);
       if (label) { g.showOptions = k; g.levelText = Number(label[1]); }             // writes the options screen's buttons
       from('words', s, /(\w+)\(\w+,\s*\w+,\s*"ui_Extreme"\)/);                                             // (self, other, key): a line of the game's text
-      const tip = />>> Tipped: low"\);\s*(\w+)\(\w+, \w+\);\s*(\w+)\(\w+, \w+, false\)/.exec(s);
+      const tip = />>> Tipped: low2?"\);\s*(\w+)\(\w+, \w+\);\s*(\w+)\(\w+, \w+, false\)/.exec(s);
       if (tip) { g.tipped = k; [, g.bump, g.drop] = tip; }                          // broken up? and what happens when it is
       const weather = /(\w+)\(0,\s*0,\s*"Weather",\s*(\d+)\)/.exec(s);
       if (weather) { g.create = weather[1]; g.weatherId = Number(weather[2]); }     // (x, y, layer, object)
@@ -3972,7 +4019,7 @@
       const wide = fn.length === 3 && /return yyfdivide\(\s*\w+\((\w+)\(\w+\)\),\s*4\s*\)/.exec(s);
       if (wide) (g.measures = g.measures || []).push(k);                            // (self, other, words): how wide, and how tall
       const button = () => {                                                         // where the game puts a switch button, and which object it is
-        const m = /\((\w+)\(\)\),\s*(\d+)\s*\),\s*\w+\((\w+)\((\d+)\)\)\s*\);\s*var \w+ = (\d+);\s*if[^{]*\{[^}]*\}\s*var \w+ = \w+\([^;]*?"Text",\s*(\d+)\)/.exec(s);
+        const m = /\((\w+)\(\)\),\s*(\d+)\s*\),\s*\w+\((\w+)\((\d+)\)\)\s*\);\s*var \w+ = (\d+);\s*if[^{]*\{[^}]*\}[\s;]*var \w+ = \w+\([^;]*?"Text",\s*(\d+)\)/.exec(s);
         return m && { width: m[1], edge: Number(m[2]), size: m[3], sprite: Number(m[4]), y: Number(m[5]), object: Number(m[6]) };
       };
       if (s.includes('"s_set_up_fieldgoal"')) { g.setUpKick = k; g.goButton = button(); }          // (match, other, kind)
@@ -3985,6 +4032,7 @@
       if (pat) (g.kicks2 = g.kicks2 || []).push([k, pat[1]]);
       from('at', s, new RegExp(`(\\w+)\\(\\w+\\.${N.roster},\\s*\\w+\\)`));                                // (list, index)
     }
+    for (const [name, key] of Object.entries(BY_NAME)) if (named(key)) g[name] = key;
     g.extraPoint = ((g.kicks2 || []).find(([, calls]) => calls === g.setUpKick) || [])[0];
     // Is a layer of the page showing? The runtime's own question, next to the function that sets it.
     const flag = g.showLayer && /\.(\w+) = yyGetBool\(\w+\)/.exec(source(window[g.showLayer]));
@@ -4044,19 +4092,19 @@
         if (now || time - skyAt > 250) { skyAt = time; try { sky = inst(g.weatherId) || null; } catch (e) { sky = null; } }
         return sky;
       },
-      ball: () => { const id = window.global[N.master_ball]; return id > 0 ? inst(id) : null; },
+      ball: () => { const id = window.global[N.master_ball]; return (id > 0 && inst(id)) || NO_BALL; },
       mine: (p) => p[N.offense] !== false && p[N.pmap] >= 0,                                   // one of your own players, on offense
     };
   }
   // A bug in the game: with one healthy tight end it can line him up in both tight end spots. Always on.
   // He keeps the spot that runs a route, and the other spot goes to a player with no name, like any empty spot.
   function installOneOfEach(N) {
-    const key = Object.keys(window).find((k) => {
+    const key = named(BY_NAME.setUpPlayer) || Object.keys(window).find((k) => {
       const fn = read(window, k);
       return typeof fn === 'function' && fn.length === 2 && source(fn).includes('"strenth"');
     });                                    // gives each player on the field his name and ratings
     const original = key && window[key];
-    const [, pick] = (key && new RegExp(`\\.${N.pmap} = (\\w+)\\(\\w+,\\s*\\w+,\\s*10,\\s*1\\)`).exec(source(original))) || [];   // finds him on the roster
+    const [, pick] = (findStarter() && [0, findStarter()]) || (key && new RegExp(`\\.${N.pmap} = (\\w+)\\(\\w+,\\s*\\w+,\\s*10,\\s*1\\)`).exec(source(original))) || [];   // finds him on the roster
     if (!pick || !N.pos_name) { console.warn('[brb] roster not found: an only tight end can line up twice'); return key; }
     let lined = [];                        // the offense so far this play: { p, position, other }
     window[key] = function (p, other) {
@@ -4389,6 +4437,7 @@
       if (fn.length === 2 && s.includes('is not a valid map reference')) team.read = team.read || k;
       for (const name of ['coach', 'starter', 'sprite']) if (!team[name]) { const m = wanted[name].exec(s); if (m) team[name] = m[1]; }
     }
+    team.starter = findStarter() || team.starter;
     const stars = new RegExp(`,\\s*${team.sprite},\\s*(\\w+)\\(\\w+,\\s*\\w+,\\s*\\w+\\.${N.pmap}\\)`);
     for (const s of sources) { const m = stars.exec(s); if (m) { team.stars = m[1]; break; } }
     // What the game's question boxes are made of (4th down or punt, and so on): their most common parts.
@@ -4406,7 +4455,7 @@
     book.ratings = () => {
       const me = {}, found = { oc: null, qb: null };
       try { const c = window[team.coach](me, me, OFFENSE_COACH); if (c !== -4 && c !== undefined) found.oc = Math.floor(window[team.read](c, 'rating')); } catch (e) { /* no career yet */ }
-      try { const q = window[team.starter](me, me, POS_QB, 1); if (q !== -4 && q !== undefined) found.qb = Math.floor(window[team.stars](me, me, q)); } catch (e) { /* no career yet */ }
+      try { const q = window[team.starter](me, me, POS_QB, 1, window.__brb.gameNow()[N.roster]); if (q !== -4 && q !== undefined) found.qb = Math.floor(window[team.stars](me, me, q)); } catch (e) { /* no career yet */ }
       return found;
     };
     book.unlocked = (n, { oc, qb } = book.ratings()) => oc >= (UNLOCKS[n].oc || 0) && qb >= (UNLOCKS[n].qb || 0);
@@ -4428,14 +4477,14 @@
     book.calls = () => {
       if (!on('myPlays')) return [];
       try {
-        const match = inst(controllerId), state = inst(window.global[N.master_ball])[N.state], mine = book.play && book.play.slot;
+        const match = inst(controllerId), state = (inst(window.global[N.master_ball]) || NO_BALL)[N.state], mine = book.play && book.play.slot;
         if (mine && state > 1 && !practice.active) used.add(mine);
         if (state !== PLAY_ON || Number(match[N.state]) !== PLAYING || match[N.kicking] || match[N.down] >= 99 || asking()) return [];
         const ratings = book.ratings();
         return UNLOCKS.map((_, n) => ({ n, on: mine === n + 1, used: used.has(n + 1), locked: !book.unlocked(n, ratings) })).filter((c) => saved(c.n));
       } catch (e) { return []; }
     };
-    book.snapped = () => { try { return Number(inst(window.global[N.master_ball])[N.state]) !== PLAY_ON; } catch (e) { return true; } };
+    book.snapped = () => { try { return Number((inst(window.global[N.master_ball]) || NO_BALL)[N.state]) !== PLAY_ON; } catch (e) { return true; } };
     book.call = (n) => {
       const c = book.calls().find((x) => x.n === n);
       if (c && !c.on && !c.used && !c.locked) lineUpAs(n);
@@ -5212,7 +5261,7 @@
       const stats = practice.stats = { attempts: 0, complete: 0, yards: 0, touchdowns: 0, longest: 0, int: 0, sacked: 0, rush_attempts: 0, rush_yards: 0, rush_touchdowns: 0,
         kicks: 0, kicked: 0, kickLongest: 0 };
       const sacked = () => {
-        const ball = inst(window.global[N.master_ball]);
+        const ball = (inst(window.global[N.master_ball]) || NO_BALL);
         return ball[N.state] !== BALL_WITH_QB && ball[N.state] !== 3 && ball[N.holder] > 0 && inst(ball[N.holder])[N.position] === POS_QB;
       };
       let counting = false;                            // one setter may use another
@@ -5301,7 +5350,7 @@
       requestAnimationFrame(follow);
       if (!practice.playing) return;
       try {
-        const ball = inst(window.global[N.master_ball]);
+        const ball = (inst(window.global[N.master_ball]) || NO_BALL);
         if (ball[N.state] === BALL_WITH_QB) practice.thrown = null;   // it stays up until the next snap
         if (ball[N.state] !== 3) { from = null; return; }
         if (from === null) from = ball.x;
@@ -7635,7 +7684,7 @@
     // The shirt colouring can't draw anything see-through, so the shading waits until the game is done with the field.
     // Found by its code: it draws one of three crowd pictures at 0, 0. (The pictures themselves aren't loaded yet here.)
     const crowd = (frame, sprite) => `\\b${S.draw.replace(/\$/g, '\\$')}\\(\\s*\\w+,\\s*${sprite},\\s*${frame},\\s*0,\\s*0,\\s*2,\\s*2,`;
-    const call = new RegExp(`${crowd(0, '(\\d+)')}[^]*${crowd(2, '\\1')}`);
+    const call = new RegExp(`${crowd(0, '\\w+')}[^]*${crowd(2, '\\w+')}`);
     for (const k of Object.keys(window)) {
       const field = read(window, k), found = typeof field === 'function' && call.test(source(field));
       if (!found) continue;

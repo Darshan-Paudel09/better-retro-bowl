@@ -57,7 +57,8 @@
     place(reel, canvas, ...SCREEN.map((v) => v / 2), !!clip && !!reel.src);
     const behind = name === 'rm_home' ? BLUE : '#000';
     if (behind !== backdrop) { backdrop = behind; drawTitle(); }
-    place(title, canvas, 155, 7.5, 170, 17, !!art.fonts.fnt_tecmo && /^rm_(title|master|home)$/.test(name));
+    place(title, canvas, 155, 7.5, 170, 17, !!art.fonts.fnt_tecmo && /^rm_(title|master|home)$/.test(name)
+      && !(boxed && typeof window.gml_Script_s_qb_run === 'function'));          // newer builds welcome you on this page, under another title
     const inMatch = (name === 'rm_match' || lost) && (!practice.active || practice.playing);
     if (practice.started && name && name !== 'rm_match') location.reload();   // never carry a practice back
     place(pause, canvas, 292, 2, 17, 15, inMatch && !paused && !boxed);       // the game dims behind a message, these can't

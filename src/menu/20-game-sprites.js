@@ -17,11 +17,16 @@
         const other = m && window[m[1]] && typeof window[m[1]][m[2]] === 'function' && fns.find(([, k, t]) => k === 13 && t.includes(`${m[1]}.${m[2]}(`) && /~~\w+\.\w+/.test(t));
         if (other) { draw = name; [, table, find] = m; [part, , partSource] = other; break; }
       }
+      if (typeof window.gml_Script_s_qb_run === 'function') {                         // builds that keep the real names
+        draw = 'draw_sprite_ext'; part = 'draw_sprite_part_ext';
+        partSource = Function.prototype.toString.call(window[part]);
+        [, table, find] = /=\s*(\w+)\.(\w+)\(\w+\)/.exec(partSource);
+      }
       const [, inner, frames] = /(\w+)\(\s*\w+\.(\w+)\[/.exec(partSource);
       const cut = Function.prototype.toString.call(window[inner]);
-      const image = /\.(\w+)\.complete/.exec(cut)[1];
-      const [offX, offY] = [...cut.matchAll(/< \w+\.(\w+)\)/g)].map((m) => m[1]);
-      const [w, h] = [...cut.matchAll(/> \w+\.(\w+) - /g)].map((m) => m[1]);
+      const image = (/\.(\w+)\.complete/.exec(cut) || /if\s*\(!\w+\.(\w+)\)/.exec(cut))[1];
+      const [offX, offY] = [...cut.matchAll(/<\s*\w+\.(\w+)\)/g)].map((m) => m[1]);
+      const [w, h] = [...cut.matchAll(/>\s*\(?\s*\w+\.(\w+)\s*-/g)].map((m) => m[1]);
       const get = (id) => window[table][find](id);
       let origin = null, white = null;
       const findOrigin = (s) => {

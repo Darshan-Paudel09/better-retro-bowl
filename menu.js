@@ -211,11 +211,16 @@
         const other = m && window[m[1]] && typeof window[m[1]][m[2]] === 'function' && fns.find(([, k, t]) => k === 13 && t.includes(`${m[1]}.${m[2]}(`) && /~~\w+\.\w+/.test(t));
         if (other) { draw = name; [, table, find] = m; [part, , partSource] = other; break; }
       }
+      if (typeof window.gml_Script_s_qb_run === 'function') {                         // builds that keep the real names
+        draw = 'draw_sprite_ext'; part = 'draw_sprite_part_ext';
+        partSource = Function.prototype.toString.call(window[part]);
+        [, table, find] = /=\s*(\w+)\.(\w+)\(\w+\)/.exec(partSource);
+      }
       const [, inner, frames] = /(\w+)\(\s*\w+\.(\w+)\[/.exec(partSource);
       const cut = Function.prototype.toString.call(window[inner]);
-      const image = /\.(\w+)\.complete/.exec(cut)[1];
-      const [offX, offY] = [...cut.matchAll(/< \w+\.(\w+)\)/g)].map((m) => m[1]);
-      const [w, h] = [...cut.matchAll(/> \w+\.(\w+) - /g)].map((m) => m[1]);
+      const image = (/\.(\w+)\.complete/.exec(cut) || /if\s*\(!\w+\.(\w+)\)/.exec(cut))[1];
+      const [offX, offY] = [...cut.matchAll(/<\s*\w+\.(\w+)\)/g)].map((m) => m[1]);
+      const [w, h] = [...cut.matchAll(/>\s*\(?\s*\w+\.(\w+)\s*-/g)].map((m) => m[1]);
       const get = (id) => window[table][find](id);
       let origin = null, white = null;
       const findOrigin = (s) => {
@@ -2267,7 +2272,8 @@
     place(reel, canvas, ...SCREEN.map((v) => v / 2), !!clip && !!reel.src);
     const behind = name === 'rm_home' ? BLUE : '#000';
     if (behind !== backdrop) { backdrop = behind; drawTitle(); }
-    place(title, canvas, 155, 7.5, 170, 17, !!art.fonts.fnt_tecmo && /^rm_(title|master|home)$/.test(name));
+    place(title, canvas, 155, 7.5, 170, 17, !!art.fonts.fnt_tecmo && /^rm_(title|master|home)$/.test(name)
+      && !(boxed && typeof window.gml_Script_s_qb_run === 'function'));          // newer builds welcome you on this page, under another title
     const inMatch = (name === 'rm_match' || lost) && (!practice.active || practice.playing);
     if (practice.started && name && name !== 'rm_match') location.reload();   // never carry a practice back
     place(pause, canvas, 292, 2, 17, 15, inMatch && !paused && !boxed);       // the game dims behind a message, these can't

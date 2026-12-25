@@ -1,12 +1,12 @@
   // A bug in the game: with one healthy tight end it can line him up in both tight end spots. Always on.
   // He keeps the spot that runs a route, and the other spot goes to a player with no name, like any empty spot.
   function installOneOfEach(N) {
-    const key = Object.keys(window).find((k) => {
+    const key = named(BY_NAME.setUpPlayer) || Object.keys(window).find((k) => {
       const fn = read(window, k);
       return typeof fn === 'function' && fn.length === 2 && source(fn).includes('"strenth"');
     });                                    // gives each player on the field his name and ratings
     const original = key && window[key];
-    const [, pick] = (key && new RegExp(`\\.${N.pmap} = (\\w+)\\(\\w+,\\s*\\w+,\\s*10,\\s*1\\)`).exec(source(original))) || [];   // finds him on the roster
+    const [, pick] = (findStarter() && [0, findStarter()]) || (key && new RegExp(`\\.${N.pmap} = (\\w+)\\(\\w+,\\s*\\w+,\\s*10,\\s*1\\)`).exec(source(original))) || [];   // finds him on the roster
     if (!pick || !N.pos_name) { console.warn('[brb] roster not found: an only tight end can line up twice'); return key; }
     let lined = [];                        // the offense so far this play: { p, position, other }
     window[key] = function (p, other) {

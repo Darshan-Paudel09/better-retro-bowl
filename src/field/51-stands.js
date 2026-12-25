@@ -30,7 +30,7 @@
     // The shirt colouring can't draw anything see-through, so the shading waits until the game is done with the field.
     // Found by its code: it draws one of three crowd pictures at 0, 0. (The pictures themselves aren't loaded yet here.)
     const crowd = (frame, sprite) => `\\b${S.draw.replace(/\$/g, '\\$')}\\(\\s*\\w+,\\s*${sprite},\\s*${frame},\\s*0,\\s*0,\\s*2,\\s*2,`;
-    const call = new RegExp(`${crowd(0, '(\\d+)')}[^]*${crowd(2, '\\1')}`);
+    const call = new RegExp(`${crowd(0, '\\w+')}[^]*${crowd(2, '\\w+')}`);
     for (const k of Object.keys(window)) {
       const field = read(window, k), found = typeof field === 'function' && call.test(source(field));
       if (!found) continue;

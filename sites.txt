@@ -4,10 +4,21 @@
 
 https://retrobowl.org/*
 
-# Work with the older QB Scramble script, but not tried with this mod yet:
-# https://rbmod.tech/game/*
-# https://*.gdn.poki.com/*
-# https://retrobowlfree.io/game/*
-# https://*.retrobowl.me/g/*
-# https://g.w3technic.com/games/*
-# https://freegamesunblocked76.github.io/retro-bowl/*
+# retrobowl26.com, ozgames.io, falorant.pro
+https://freegamesunblocked76.github.io/retro-bowl/*
+# retrobowlonline.com
+https://4yqt7wrhtx-ship-it.github.io/driving-games/retro-bowl/*
+# retrobowl25.com, classrooms6xunblocked.github.io, retrobowl.github.io
+https://game316009.konggames.com/gamez/0031/6009/live/*
+# retrobowlunbanned.github.io
+https://coolubg2.github.io/coolubg-list/retro-bowl/*
+# retrobowl.me, retrobowl.gg, retrobowl.app. Retro Bowl College is on the same hosts: keep it out.
+https://retrobowl.me/g/retro-bowl/*
+https://g.w3technic.com/games/retro-bowl/*
+
+# Not tried: the game only starts inside the site's own page.
+# https://games.poki.com/458768/*
+# https://classroom-6x.io/games/retro-bowl/*
+
+# Does not work: the game's code was compressed again and nothing can be found in it.
+# https://retrobowlfree.io/game/retro-bowl/*

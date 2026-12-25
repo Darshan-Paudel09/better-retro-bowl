@@ -47,7 +47,7 @@
       const label = new RegExp(`(\\d+)\\)\\.${N.text} = \\w+\\(\\w+, \\w+, "ui_Difficulty4"\\)`).exec(s);
       if (label) { g.showOptions = k; g.levelText = Number(label[1]); }             // writes the options screen's buttons
       from('words', s, /(\w+)\(\w+,\s*\w+,\s*"ui_Extreme"\)/);                                             // (self, other, key): a line of the game's text
-      const tip = />>> Tipped: low"\);\s*(\w+)\(\w+, \w+\);\s*(\w+)\(\w+, \w+, false\)/.exec(s);
+      const tip = />>> Tipped: low2?"\);\s*(\w+)\(\w+, \w+\);\s*(\w+)\(\w+, \w+, false\)/.exec(s);
       if (tip) { g.tipped = k; [, g.bump, g.drop] = tip; }                          // broken up? and what happens when it is
       const weather = /(\w+)\(0,\s*0,\s*"Weather",\s*(\d+)\)/.exec(s);
       if (weather) { g.create = weather[1]; g.weatherId = Number(weather[2]); }     // (x, y, layer, object)
@@ -62,7 +62,7 @@
       const wide = fn.length === 3 && /return yyfdivide\(\s*\w+\((\w+)\(\w+\)\),\s*4\s*\)/.exec(s);
       if (wide) (g.measures = g.measures || []).push(k);                            // (self, other, words): how wide, and how tall
       const button = () => {                                                         // where the game puts a switch button, and which object it is
-        const m = /\((\w+)\(\)\),\s*(\d+)\s*\),\s*\w+\((\w+)\((\d+)\)\)\s*\);\s*var \w+ = (\d+);\s*if[^{]*\{[^}]*\}\s*var \w+ = \w+\([^;]*?"Text",\s*(\d+)\)/.exec(s);
+        const m = /\((\w+)\(\)\),\s*(\d+)\s*\),\s*\w+\((\w+)\((\d+)\)\)\s*\);\s*var \w+ = (\d+);\s*if[^{]*\{[^}]*\}[\s;]*var \w+ = \w+\([^;]*?"Text",\s*(\d+)\)/.exec(s);
         return m && { width: m[1], edge: Number(m[2]), size: m[3], sprite: Number(m[4]), y: Number(m[5]), object: Number(m[6]) };
       };
       if (s.includes('"s_set_up_fieldgoal"')) { g.setUpKick = k; g.goButton = button(); }          // (match, other, kind)
@@ -75,6 +75,7 @@
       if (pat) (g.kicks2 = g.kicks2 || []).push([k, pat[1]]);
       from('at', s, new RegExp(`(\\w+)\\(\\w+\\.${N.roster},\\s*\\w+\\)`));                                // (list, index)
     }
+    for (const [name, key] of Object.entries(BY_NAME)) if (named(key)) g[name] = key;
     g.extraPoint = ((g.kicks2 || []).find(([, calls]) => calls === g.setUpKick) || [])[0];
     // Is a layer of the page showing? The runtime's own question, next to the function that sets it.
     const flag = g.showLayer && /\.(\w+) = yyGetBool\(\w+\)/.exec(source(window[g.showLayer]));
@@ -134,7 +135,7 @@
         if (now || time - skyAt > 250) { skyAt = time; try { sky = inst(g.weatherId) || null; } catch (e) { sky = null; } }
         return sky;
       },
-      ball: () => { const id = window.global[N.master_ball]; return id > 0 ? inst(id) : null; },
+      ball: () => { const id = window.global[N.master_ball]; return (id > 0 && inst(id)) || NO_BALL; },
       mine: (p) => p[N.offense] !== false && p[N.pmap] >= 0,                                   // one of your own players, on offense
     };
   }

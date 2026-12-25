@@ -2,7 +2,30 @@
 
 Unofficial mod for Retro Bowl on the web. Not made or endorsed by the game's developers, and it includes none of the game's files.
 
-Every option is off until you turn it on in the game's options screen (the red BETTER RB button).
+New plays, badges, weather, a harder level (LEGEND), longer throws, replays, highlights, practice mode, season stats and more. Every option is off until you turn it on in the game's options screen (the red button).
+
+## Install
+
+1. Install [Tampermonkey](https://www.tampermonkey.net/) in your browser. In Chrome, also allow user scripts for it in the extension's settings.
+2. Open [better-retro-bowl.user.js](https://github.com/Darshan-Paudel09/better-retro-bowl/releases/latest/download/better-retro-bowl.user.js) and press Install.
+3. Refresh the game. Tampermonkey updates the mod by itself.
+
+Each site keeps its own save. TEAM FILE in the mod's menu moves a team from one site to another.
+
+## Sites
+
+| Play at | Tried in a match |
+| --- | --- |
+| retrobowl.org | yes |
+| retrobowl.me, retrobowl.gg, retrobowl.app | yes |
+| retrobowl25.com, classrooms6xunblocked.github.io | yes |
+| retrobowl26.com, ozgames.io, falorant.pro | yes |
+| retrobowlonline.com | yes |
+| retrobowlunbanned.github.io | yes |
+
+These sites are not run by this project, and they can change or go away. Poki and Retro Bowl College are not supported yet.
+
+Found a bug? Open an issue with the site, what you did and a screenshot.
 
 ## Editing
 
@@ -14,6 +37,7 @@ Don't edit `menu.js`, `qb.js`, `field.js` or anything in `dist/`: the build over
 
 | Where | What |
 | --- | --- |
+| `src/field/05-readable-builds.js` | Lets the same code work on newer versions of the game, which keep their real names |
 | `sites.txt` | Which sites the mod runs on |
 | `src/menu/` | Settings, the mod's screens, starting practice, pause menu |
 | `src/menu/40-site-fixes.js` | Anything that is only for one site |

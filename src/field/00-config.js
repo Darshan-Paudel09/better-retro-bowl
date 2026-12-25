@@ -63,7 +63,7 @@
 
   const log = (...a) => console.log('[brb]', ...a);
   const read = (o, k) => { try { return o[k]; } catch (e) { return undefined; } };
-  const source = (fn) => { try { return Function.prototype.toString.call(fn); } catch (e) { return ''; } };
+  const source = (fn) => { try { const text = Function.prototype.toString.call(fn); return READABLE() ? tidy(fn, text) : text; } catch (e) { return ''; } };
   const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
   const on = (name) => !!window.__brb && window.__brb.on(name);
 

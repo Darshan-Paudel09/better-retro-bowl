@@ -56,7 +56,7 @@
 
     // The QB while he has the ball on a dropback, otherwise null.
     function passer() {
-      const ball = inst(window.global[N.master_ball]);
+      const ball = (inst(window.global[N.master_ball]) || NO_BALL);
       const qb = ball[N.state] === BALL_WITH_QB && ball[N.holder] > 0 ? inst(ball[N.holder]) : null;
       // On a kick the game gives the kicker the quarterback's position.
       if (!qb || qb[N.position] !== POS_QB || inst(controllerId)[N.kicking]) { if (!runner()) newPlay(); return null; }
@@ -83,7 +83,7 @@
       t.y = qb.y; t.at = now;
       let power = t.base;
       if (on('longThrow')) {
-        const ball = inst(window.global[N.master_ball]);
+        const ball = (inst(window.global[N.master_ball]) || NO_BALL);
         const drag = clamp(((ball[N.dragdist] || 0) - 20) / 80, 0, 1);
         // The game's own drop back costs nothing, only moving him with the keys does.
         const steered = now - (window.__brb.steeredAt || -1000) < 100;
@@ -162,7 +162,7 @@
     // The ball carrier after a handoff, otherwise null. A scrambling QB or a catch is not a run play.
     let handedOff = false;
     function runner() {
-      const ball = inst(window.global[N.master_ball]), state = ball[N.state];
+      const ball = (inst(window.global[N.master_ball]) || NO_BALL), state = ball[N.state];
       if (state === BALL_HANDOFF) handedOff = true;
       else if (state !== BALL_CARRIED) handedOff = false;
       if (!handedOff || !(ball[N.holder] > 0)) return null;
@@ -188,7 +188,7 @@
       return lane.points[lane.next] || null;
     }
     // The handoff takes most of a second, and the quarterback still holds the ball then.
-    const handing = () => inst(window.global[N.master_ball])[N.state] === BALL_HANDOFF;
+    const handing = () => (inst(window.global[N.master_ball]) || NO_BALL)[N.state] === BALL_HANDOFF;
 
     // Before the back has the ball: run the path that is drawn, then wait there, and only take on a man who comes close.
     function leadOut(self, lane) {
@@ -256,7 +256,7 @@
     function carrier(self) {
       const back = runner();
       if (back) return back;
-      const ball = inst(window.global[N.master_ball]), p = [BALL_CARRIED, BALL_HANDOFF].includes(ball[N.state]) && ball[N.holder] > 0 ? inst(ball[N.holder]) : null;
+      const ball = (inst(window.global[N.master_ball]) || NO_BALL), p = [BALL_CARRIED, BALL_HANDOFF].includes(ball[N.state]) && ball[N.holder] > 0 ? inst(ball[N.holder]) : null;
       return p && p !== self && p[N.offense] === self[N.offense] && (p[N.position] === POS_QB || self[N.position] === POS_BLOCKER) ? p : null;
     }
     const isEnd = (self) => self[N.inum] === 8 || self[N.inum] === 10;
@@ -412,7 +412,7 @@
     // turns and runs back toward the QB. During a pass, move that point to the back of the end zone.
     const moved = new Map();     // player -> his real goal line
     function aimPastGoal(self) {
-      const ball = inst(window.global[N.master_ball]), state = ball[N.state];
+      const ball = (inst(window.global[N.master_ball]) || NO_BALL), state = ball[N.state];
       if (!on('longThrow') || (state !== BALL_WITH_QB && state !== 3)) {
         for (const [player, goal] of moved) player[N.goalline_attack] = goal;
         moved.clear();
@@ -455,7 +455,7 @@
         heading.set(self, arrow === DOT ? self[N.jdir] : arrow);
         return;
       }
-      const ball = inst(window.global[N.master_ball]), inAir = ball[N.state] === 3, qb = passer();
+      const ball = (inst(window.global[N.master_ball]) || NO_BALL), inAir = ball[N.state] === 3, qb = passer();
       const dir = inst(controllerId)[N.drivedir];
       const reach = qb && qb.__brbThrow ? longest(qb, self) : 0;       // the QB's longest throw to him
       if (drawn.get(self) === DOT && qb && !inAir) {             // a hitch, curl or comeback: he stays where it ends
@@ -496,7 +496,7 @@
     const settled = new WeakMap();   // player -> { x, y: where his route ended, to: where he is going, at: when he picked it }
     function getOpen(self) {
       if (self[N.position] !== POS_RB && self[N.position] !== POS_TE) return;
-      const state = inst(window.global[N.master_ball])[N.state], qb = passer();
+      const state = (inst(window.global[N.master_ball]) || NO_BALL)[N.state], qb = passer();
       if (hasRoute(self) && state !== 0) { settled.set(self, null); return; }
       if (!settled.has(self) || !qb || state !== BALL_WITH_QB || !CAN_MOVE.includes(self[N.anim]) || self[N.jforce] > 0.5) return;   // still running
       let spot = settled.get(self);
@@ -575,7 +575,7 @@
     // with him and knocks him down. On a pass, nobody holds a receiver past 5 yards, and before that it is only a bump.
     const untouchable = new WeakMap();     // player -> how close the game locks him up with someone, while that is switched off
     function handsOff(self) {
-      const state = inst(window.global[N.master_ball])[N.state], job = Number(self[N.position]), mine = self[N.offense] !== false;
+      const state = (inst(window.global[N.master_ball]) || NO_BALL)[N.state], job = Number(self[N.position]), mine = self[N.offense] !== false;
       const depth = -field().depthOf(self), passing = (state === BALL_WITH_QB || state === BALL_IN_AIR) && !inst(controllerId)[N.kicking];
       const target = mine && [POS_RB, POS_TE, POS_WR].includes(job) && !self[N.te_blocking];
       // Defenders from a yard earlier, so a pair on either side of the 5 yards can't lock up. Blockers still get to them.
