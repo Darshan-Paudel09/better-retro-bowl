@@ -120,3 +120,7 @@ Files in one `src/` folder are joined in name order into one script and share va
 1. Add the address of the game's own page to `sites.txt` (often a frame from another host) and build.
 2. Open the site and check the console for `[brb]` messages. The mod finds the game's functions by what they do, not by name, so most builds need nothing else. It says what it could not find.
 3. Put ad or layout fixes for that site in `src/menu/40-site-fixes.js`.
+
+## License
+
+[MIT](LICENSE). It covers the code of this mod only, not Retro Bowl itself, which belongs to its developers.
