@@ -6,9 +6,32 @@ New plays, badges, weather, a harder level (LEGEND), longer throws, replays, hig
 
 ## Install
 
-1. Install [Tampermonkey](https://www.tampermonkey.net/) in your browser. In Chrome, also allow user scripts for it in the extension's settings.
-2. Open [better-retro-bowl.user.js](https://github.com/Darshan-Paudel09/better-retro-bowl/releases/latest/download/better-retro-bowl.user.js) and press Install.
-3. Refresh the game. Tampermonkey updates the mod by itself.
+It is free and takes about 2 minutes. You don't need a GitHub account, Git, or any coding. You need a computer with Chrome, Edge or Firefox.
+
+**1. Add Tampermonkey.** This is a free browser extension that runs mods like this one. Go to [tampermonkey.net](https://www.tampermonkey.net/), pick your browser and add it.
+
+**2. Chrome and Edge only: let it run mods.**
+   - Right-click the Tampermonkey icon at the top right of the browser (it may be under the puzzle piece) and press **Manage extension**.
+   - Turn on **Allow user scripts**. If you don't see that switch, turn on **Developer mode** on the extensions page instead.
+
+**3. Install the mod.** Click this link: **[Install Better Retro Bowl](https://github.com/Darshan-Paudel09/better-retro-bowl/releases/latest/download/better-retro-bowl.user.js)**. A Tampermonkey page opens. Press **Install**.
+
+**4. Open the game** on one of the [sites below](#sites). If it was already open, refresh the page.
+
+**5. Turn things on.** Everything starts off. In the game, open the options screen, press the red **MENU** button next to **BETTER RB**, and switch on what you want.
+
+You can ignore the green **Code** button and the list of files on this page. They are only for people who want to change the mod.
+
+### It's not working?
+
+- **The link shows a page of code, or downloads a file:** Tampermonkey is not installed or is turned off. Do step 1, then click the link again.
+- **It says installed, but there is no BETTER RB button in the options screen:** do step 2, then refresh the game. Also check that the site is in the list below.
+- **Still stuck:** [open an issue](https://github.com/Darshan-Paudel09/better-retro-bowl/issues) with your browser and the site you play on.
+
+### Good to know
+
+- Tampermonkey updates the mod by itself.
+- To remove it, click the Tampermonkey icon, open **Dashboard**, and press the trash can next to Better Retro Bowl.
 
 Each site keeps its own save. TEAM FILE in the mod's menu moves a team from one site to another.
 
