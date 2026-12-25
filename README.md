@@ -14,16 +14,16 @@ Each site keeps its own save. TEAM FILE in the mod's menu moves a team from one 
 
 ## Sites
 
-| Play at | Tried in a match |
+| Game version | Play at |
 | --- | --- |
-| retrobowl.org | yes |
-| retrobowl.me, retrobowl.gg, retrobowl.app | yes |
-| retrobowl25.com, classrooms6xunblocked.github.io | yes |
-| retrobowl26.com, ozgames.io, falorant.pro | yes |
-| retrobowlonline.com | yes |
-| retrobowlunbanned.github.io | yes |
+| 1.6.8, the newest | poki.com, retrobowl.me, retrobowl.gg, retrobowl.app, retro-bowl.org, retrobowl3d.com, ubg4all.com |
+| 1.5.9 | retrobowlunbanned.github.io |
+| 1.5.8 | kongregate.com, miniplay.com, gameflare.com, retrobowl25.com, retrobowl.pro, retrobowlonline.io, drift-hunters.co, classrooms6xunblocked.github.io |
+| 1.5.5 | retrobowl.org, retrobowl.game, retrobowl26.com, retrobowlonline.com, ozgames.io, falorant.pro, player.work, unblockedgames.ee |
 
-These sites are not run by this project, and they can change or go away. Poki and Retro Bowl College are not supported yet.
+Every version was tried in a match. Some sites with the same game file were not tried one by one, so tell us if one doesn't work.
+
+These sites are not run by this project, and they can change or go away. Retro Bowl College is not supported yet.
 
 Found a bug? Open an issue with the site, what you did and a screenshot.
 

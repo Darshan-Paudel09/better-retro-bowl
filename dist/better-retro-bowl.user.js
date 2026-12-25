@@ -9,12 +9,21 @@
 // @downloadURL  https://github.com/Darshan-Paudel09/better-retro-bowl/releases/latest/download/better-retro-bowl.user.js
 // @updateURL    https://github.com/Darshan-Paudel09/better-retro-bowl/releases/latest/download/better-retro-bowl.user.js
 // @match        https://retrobowl.org/*
-// @match        https://freegamesunblocked76.github.io/retro-bowl/*
-// @match        https://4yqt7wrhtx-ship-it.github.io/driving-games/retro-bowl/*
+// @match        https://retrobowl.game/*
+// @match        https://games.poki.com/458768/*
+// @match        https://806e2242-df99-4dcd-b6ac-2c20175159a8.poki-gdn.com/*
+// @match        https://806e2242-df99-4dcd-b6ac-2c20175159a8.gdn.poki.com/*
+// @match        https://gamecdn.onl/proxy/806e2242-df99-4dcd-b6ac-2c20175159a8.poki-gdn.com/*
 // @match        https://game316009.konggames.com/gamez/0031/6009/live/*
-// @match        https://coolubg2.github.io/coolubg-list/retro-bowl/*
 // @match        https://retrobowl.me/g/retro-bowl/*
 // @match        https://g.w3technic.com/games/retro-bowl/*
+// @match        https://w3admin.w3technic.com/games/retro-bowl/*
+// @match        https://freegamesunblocked76.github.io/retro-bowl/*
+// @match        https://4yqt7wrhtx-ship-it.github.io/driving-games/retro-bowl/*
+// @match        https://player.work/retro-bowl/*
+// @match        https://hhsbest.github.io/SSBMb3ZlIEhheWxl/bowl/*
+// @match        https://unblockedgames.ee/games/retro/*
+// @match        https://coolubg2.github.io/coolubg-list/retro-bowl/*
 // @run-at       document-idle
 // @grant        none
 // ==/UserScript==

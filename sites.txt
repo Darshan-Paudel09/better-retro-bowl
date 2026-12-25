@@ -1,24 +1,37 @@
 # Sites the mod runs on, one address pattern per line. A line starting with # is off.
 # Many sites show the game in a frame from another host: list the address of the game's own page.
 # After changing this, run build.py. Site-only fixes (ads, layout) go in src/menu/40-site-fixes.js.
+# Retro Bowl College is often on the same hosts: keep it out.
 
+# retrobowl.org, and retrobowl.game with the same file
 https://retrobowl.org/*
-
+https://retrobowl.game/*
+# poki.com. The game's own frame there: the long name is the game's id, which does not change with updates
+https://games.poki.com/458768/*
+https://806e2242-df99-4dcd-b6ac-2c20175159a8.poki-gdn.com/*
+https://806e2242-df99-4dcd-b6ac-2c20175159a8.gdn.poki.com/*
+# retro-bowl.org, retrobowl3d.com
+https://gamecdn.onl/proxy/806e2242-df99-4dcd-b6ac-2c20175159a8.poki-gdn.com/*
+# kongregate.com, miniplay.com, gameflare.com, retrobowl25.com, retrobowl25.bitbucket.io, retrobowl.pro, retrobowlonline.io, drift-hunters.co,
+# classrooms6xunblocked.github.io, retrobowl.github.io
+https://game316009.konggames.com/gamez/0031/6009/live/*
+# retrobowl.me, retrobowl.gg, retrobowl.app, ubg4all.com
+https://retrobowl.me/g/retro-bowl/*
+https://g.w3technic.com/games/retro-bowl/*
+https://w3admin.w3technic.com/games/retro-bowl/*
 # retrobowl26.com, ozgames.io, falorant.pro
 https://freegamesunblocked76.github.io/retro-bowl/*
 # retrobowlonline.com
 https://4yqt7wrhtx-ship-it.github.io/driving-games/retro-bowl/*
-# retrobowl25.com, classrooms6xunblocked.github.io, retrobowl.github.io
-https://game316009.konggames.com/gamez/0031/6009/live/*
+# player.work, basketrandom.co
+https://player.work/retro-bowl/*
+https://hhsbest.github.io/SSBMb3ZlIEhheWxl/bowl/*
+# unblockedgames.ee, retrobowlunblocked.org
+https://unblockedgames.ee/games/retro/*
 # retrobowlunbanned.github.io
 https://coolubg2.github.io/coolubg-list/retro-bowl/*
-# retrobowl.me, retrobowl.gg, retrobowl.app. Retro Bowl College is on the same hosts: keep it out.
-https://retrobowl.me/g/retro-bowl/*
-https://g.w3technic.com/games/retro-bowl/*
 
-# Not tried: the game only starts inside the site's own page.
-# https://games.poki.com/458768/*
-# https://classroom-6x.io/games/retro-bowl/*
-
-# Does not work: the game's code was compressed again and nothing can be found in it.
-# https://retrobowlfree.io/game/retro-bowl/*
+# Can't work: these sites scrambled or repacked the game's code, so nothing can be found in it.
+#   classroom-6x.io, gamecomets.com, retrobowlfree.io, slope3.com, football-bros.io
+# Too old (game version 1.4 or 1.5.2, without the parts the mod changes):
+#   3kh0.github.io, watchdocumentaries.com, unblockedretrobowl.gitlab.io, classroom6x9.gitlab.io
