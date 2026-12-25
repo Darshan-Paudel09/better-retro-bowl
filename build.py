@@ -1,7 +1,7 @@
 """Joins the small files in src/ into the finished scripts. Run after every edit:  python build.py
 
   menu.js, qb.js, field.js       what the local Tampermonkey loader reads
-  dist/better-retro-bowl.user.js the one file to publish or install
+  better-retro-bowl.user.js      the one file to publish or install
 
 Each folder in src/ becomes one script. Its files share variables and are joined in name order.
 """
@@ -59,8 +59,8 @@ def main():
         '// @grant        none',
         '// ==/UserScript==',
     ]
-    write('\n'.join(header) + '\n\n' + '\n'.join(built[name] for name in SCRIPTS), 'dist', 'better-retro-bowl.user.js')
-    print('built', ', '.join(name + '.js' for name in SCRIPTS), 'and dist/better-retro-bowl.user.js for', len(sites()), 'site(s)')
+    write('\n'.join(header) + '\n\n' + '\n'.join(built[name] for name in SCRIPTS), 'better-retro-bowl.user.js')
+    print('built', ', '.join(name + '.js' for name in SCRIPTS), 'and better-retro-bowl.user.js for', len(sites()), 'site(s)')
 
 
 if __name__ == '__main__':

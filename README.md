@@ -1,5 +1,9 @@
 # Better Retro Bowl
 
+[![Install the mod](.github/install-button.svg)](https://github.com/Darshan-Paudel09/better-retro-bowl/releases/latest/download/better-retro-bowl.user.js)
+
+**First time?** The button only works after you add Tampermonkey, so follow the [2 minute guide](#install).
+
 Unofficial mod for Retro Bowl on the web. Not made or endorsed by the game's developers, and it includes none of the game's files.
 
 New plays, badges, weather, a harder level (LEGEND), longer throws, replays, highlights, practice mode, season stats and more. Every option is off until you turn it on in the game's options screen (the red button).
@@ -24,7 +28,7 @@ You can ignore the green **Code** button and the list of files on this page. The
 
 ### It's not working?
 
-- **The link shows a page of code, or downloads a file:** Tampermonkey is not installed or is turned off. Do step 1, then click the link again.
+- **The button or link shows a page of code, or downloads a file:** Tampermonkey is not installed or is turned off. Do step 1, then click the link again.
 - **It says installed, but there is no BETTER RB button in the options screen:** do step 2, then refresh the game. Also check that the site is in the list below.
 - **Still stuck:** [open an issue](https://github.com/Darshan-Paudel09/better-retro-bowl/issues) with your browser and the site you play on.
 
@@ -56,7 +60,7 @@ Found a bug? Open an issue with the site, what you did and a screenshot.
 2. Run `python build.py`.
 3. Refresh the game.
 
-Don't edit `menu.js`, `qb.js`, `field.js` or anything in `dist/`: the build overwrites them.
+Don't edit `better-retro-bowl.user.js`, `menu.js`, `qb.js` or `field.js`: the build overwrites them.
 
 | Where | What |
 | --- | --- |
@@ -106,7 +110,7 @@ Don't edit `menu.js`, `qb.js`, `field.js` or anything in `dist/`: the build over
 | `src/menu/79-highlights.js` | Season highlights: filming a replay, the list, and watching one |
 | `src/field/61-highlights.js` | What a highlight says: the play, week, opponent and score |
 | `src/field/70-cleanup.js` | Fix for the game slowing down over time |
-| `dist/` | The single file to install or publish |
+| `better-retro-bowl.user.js` | The whole mod in one file: the one to install or publish |
 | `tools/test-harness.js` | Console helpers for testing on the game page |
 
 Files in one `src/` folder are joined in name order into one script and share variables. The numbers set the order.
