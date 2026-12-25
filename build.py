@@ -50,6 +50,7 @@ def main():
         f'// @version      {VERSION}',
         '// @description  Unofficial mod for Retro Bowl on the web: new plays, badges, weather, a harder difficulty, longer throws, replays and practice.',
         '// @author       Darshan Paudel',
+        '// @license      MIT',
         f'// @homepageURL  {REPO}',
         f'// @supportURL   {REPO}/issues',
         f'// @downloadURL  {REPO}/releases/latest/download/better-retro-bowl.user.js',
