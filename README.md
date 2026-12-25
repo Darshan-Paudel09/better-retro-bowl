@@ -1,6 +1,6 @@
 # Better Retro Bowl
 
-[![Install the mod](.github/install-button.svg)](https://github.com/Darshan-Paudel09/better-retro-bowl/releases/latest/download/better-retro-bowl.user.js)
+[![Install the mod](.github/install.svg)](https://github.com/Darshan-Paudel09/better-retro-bowl/releases/latest/download/better-retro-bowl.user.js)
 
 **First time?** The button only works after you add Tampermonkey, so follow the [2 minute guide](#install).
 
