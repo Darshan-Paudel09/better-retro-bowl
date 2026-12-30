@@ -47,15 +47,18 @@
   function nextBonus() { const n = (bonus() + 1) % BONUS.length; settings.bonus = (n & 1) > 0; settings.bonusXp = (n & 2) > 0; }
   window.__brb = { on: (name) => settings[name] === true, replays, clutch, practice };
   // Badges, by player. Kept apart from the game's save and from the settings above.
-  const CAREER_KEY = 'brb.badges';
-  let careers = {};
-  try { careers = JSON.parse(localStorage.getItem(CAREER_KEY)) || {}; } catch (e) { /* start clean */ }
+  // By career, then by player. The list from before ('brb.badges') had every career in one, so a new player could get the badge
+  // of an old one with the same number. It is only read, once for each career.
+  const BADGES_KEY = 'brb.badges2';
+  const oldBadges = readStored('brb.badges'), badgeBooks = readStored(BADGES_KEY);
   const tidy = (c) => (c && typeof c === 'object' && Array.isArray(c.badges) ? { badges: c.badges.filter((b) => typeof b === 'string').map((b) => ({ sticky: 'moss', seal: 'wreck' }[b] || b)).slice(0, 2) } : null);
-  for (const id of Object.keys(careers)) { careers[id] = tidy(careers[id]); if (!careers[id]) delete careers[id]; }
-  window.__brb.careers = () => careers;
-  window.__brb.keepCareer = (id, career) => {
-    careers[id] = tidy(career);
-    try { localStorage.setItem(CAREER_KEY, JSON.stringify(careers)); } catch (err) { console.warn('[brb] could not save badges', err); }
+  for (const career of Object.keys(badgeBooks)) if (!badgeBooks[career] || typeof badgeBooks[career] !== 'object' || Array.isArray(badgeBooks[career])) delete badgeBooks[career];
+  for (const book of [oldBadges, ...Object.values(badgeBooks)]) for (const id of Object.keys(book)) { book[id] = tidy(book[id]); if (!book[id]) delete book[id]; }
+  window.__brb.oldBadges = () => oldBadges;
+  window.__brb.badgeBook = (career) => badgeBooks[career] || null;      // null: not seen since the list is by career
+  window.__brb.keepBadgeBook = (career, book) => {
+    badgeBooks[career] = book;
+    try { localStorage.setItem(BADGES_KEY, JSON.stringify(badgeBooks)); } catch (err) { console.warn('[brb] could not save badges', err); }
   };
   // Ratings above 10, by player: a second copy, because the game cuts them to 10 when it runs without the mod.
   const EXTRA_KEY = 'brb.extras';
