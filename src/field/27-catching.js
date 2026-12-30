@@ -40,7 +40,7 @@
     window[catching] = function (self) {
       const plan = safe(() => {
         const ball = hooks.ball();
-        if (ball[N.state] !== 3) { if (rolls.size) rolls = new Map(); return null; }
+        if (ball[N.state] !== BALL_IN_AIR) { if (rolls.size) rolls = new Map(); return null; }
         if (!hooks.mine(self) || hooks.match()[N.kicking]) return null;
         const reach = badges.reach(self), far = self[N.balldist], roll = rollOf(self);
         const leaving = far > roll.last;
@@ -89,7 +89,7 @@
     const check = window[tipped];
     window[tipped] = function (self, other) {
       const verdict = safe(() => {
-        if (hooks.ball()[N.state] !== 3 || hooks.match()[N.kicking]) return null;
+        if (hooks.ball()[N.state] !== BALL_IN_AIR || hooks.match()[N.kicking]) return null;
         const harder = legend.active();
         if (self[N.offense] === false) {                          // his check can run before the receiver's: a badge gets first go
           for (const man of [...rolls.keys()]) {
