@@ -4534,6 +4534,17 @@
     const spare = (map, own) => !own.includes(map) || movable().some((one) => homeOf(one) === homeOf(map) && fit(one) && !own.includes(one));
     const named = (map) => `${String(field(map, 'fname')).slice(0, 1)}.${field(map, 'lname')}`.toUpperCase();
     const movable = () => hooks.team().filter((map) => MOVABLE.includes(homeOf(map)));
+    const number = (map) => { if (!(Number(field(map, 'randnum')) >= 0)) window[hooks.set](map, 'randnum', Math.floor(Math.random() * 1000)); };      // the game gives it to him on his first play
+    // Benches whoever would start at his own position ahead of him, but nobody in kept. Says if he starts now.
+    function clearWay(map, kept) {
+      for (let n = 0; n < 8; n++) {
+        const { start } = lineup();
+        if (start.includes(map)) return true;
+        const next = start.find((man, at) => man !== null && LINEUP[at][1] === homeOf(map) && !kept.includes(man));
+        if (next === undefined || !mod.positions.bench(next, true)) break;
+      }
+      return lineup().start.includes(map);
+    }
     mod.positions = {
       // For the screen: everyone who can move, and who has each spot. null with nobody to move.
       now() {
@@ -4551,17 +4562,30 @@
         } catch (e) { return null; }
       },
       // Puts a man at a spot of another position, in place of any switch before. Whoever had the spot sits.
-      // Only one man is ever out of position, so two starters can't trade places.
+      // Only one man is ever out of position. Dropped on the one who is, he takes over the switch, and the other goes back home.
       put(map, i) {
         const spot = LINEUP[i], sat = !!Number(field(map, 'resting'));
         if (!movable().includes(map) || !(fit(map) || ready(map)) || !spot || homeOf(map) === spot[1]) return false;
         const { own } = lineup(null);                                // while he is benched his own spot does without him already
         if (own[i] !== null && !spare(map, own)) return false;
-        const there = lineup().start[i];                             // the man on the card he was dropped on is the one who sits
+        const { start, moved } = lineup(), there = start[i];         // the man on the card he was dropped on is the one who sits
+        const sits = there !== null && there === moved ? saved().sits : null;                       // whoever sat for the last one still does
         if (sat) this.bench(map, false);
-        for (const one of [map, there]) if (one !== null && !(Number(field(one, 'randnum')) >= 0)) window[hooks.set](one, 'randnum', Math.floor(Math.random() * 1000));    // the game gives it to him on his first play
-        keep({ id: idOf(map), at: i, sits: there === null || there === map ? '' : idOf(there) });
+        for (const one of [map, there]) if (one !== null) number(one);
+        keep({ id: idOf(map), at: i, sits: sits !== null ? sits : there === null || there === map ? '' : idOf(there) });
         return true;
+      },
+      // Two starters trade places, when one of them is the man out of position and only one will be afterwards: both have
+      // the same position of their own, or both play the same one now. Nobody else moves.
+      trade(map, i) {
+        const { start, moved } = lineup(), from = start.indexOf(map), there = start[i];
+        if (from < 0 || !there || there === map || (map !== moved && there !== moved)) return false;
+        const { sits } = saved(), mate = map === moved ? there : map, out = start.indexOf(moved), other = start.indexOf(mate);
+        if (LINEUP[out][1] === LINEUP[other][1]) { keep({ id: idOf(moved), at: other, sits }); return true; }
+        if (homeOf(mate) !== homeOf(moved)) return false;
+        number(mate);
+        keep({ id: idOf(mate), at: out, sits });
+        return clearWay(moved, start);
       },
       reset: () => keep(null),
       // Starts a man at his own position, in place of whoever has that spot, who is benched. So is anyone better who would come in for him.
@@ -4575,13 +4599,7 @@
         const kept = first.start.filter((man, at) => man !== null && at !== i && man !== map);       // the other cards stay as they are
         if (theirs !== null && theirs !== first.moved && theirs !== map) this.bench(theirs, true);   // the man he was dropped on sits
         if (Number(field(map, 'resting'))) this.bench(map, false);
-        for (let n = 0; n < 8; n++) {
-          const { start } = lineup();
-          if (start.includes(map)) return true;
-          const next = start.find((man, at) => man !== null && LINEUP[at][1] === spot[1] && !kept.includes(man));
-          if (next === undefined || !this.bench(next, true)) break;
-        }
-        return lineup().start.includes(map);
+        return clearWay(map, kept);
       },
       // To the bench or off it, like BENCH on his page: a tired player (condition under 40) gains or loses 15 morale for it.
       bench(map, sit) {
