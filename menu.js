@@ -1824,19 +1824,22 @@
   const clipAt = (i) => [98 + (i % 3) * 264, 112 + Math.floor(i / 3) * 174, 236, 168];
   const SEASON_LESS = [290, 54, 64, 50], SEASON_MORE = [606, 54, 64, 50], PAGE_LESS = [350, 472, 64, 50], PAGE_MORE = [546, 472, 64, 50];
   const KEEP_FILE = [406, 464, 204, 68], THROW_OUT = [773, 464, 168, 68], SCREEN = [150, 58, 700, 394];
+  const PLAY_ALL = [680, 48, 182, 56], RUN_LESS = [406, 472, 64, 50], RUN_MORE = [610, 472, 64, 50];
   const reel = document.createElement('video');
   reel.style.cssText = 'position:fixed;z-index:2147483647;display:none;background:#000;cursor:pointer;';
   Object.assign(reel, { loop: true, muted: true, playsInline: true });
   reel.addEventListener('click', () => { if (making) return; if (reel.paused) reel.play(); else reel.pause(); });
   document.body.append(reel);
+  reel.addEventListener('ended', () => { if (run) step(1); });
+  let run = null;                                     // PLAY ALL: the season's highlights in the order they happened, and which one is on
   let onClips = false, clips = null, season = 1, clipPage = 0, clip = null, sure = false, clipNote = '';
   const pictures = new Map();                         // by highlight, while the page is open
   // The part that was filmed fast plays at the speed it had.
-  function keepPace() {
-    if (!clip || !reel.src) return;
+  function keepPace(picked) {
+    if (clip !== picked || !reel.src) return;
     const rate = ((clip.rates || []).filter(([from]) => from <= reel.currentTime).pop() || [0, 1])[1];
     if (reel.playbackRate !== rate) reel.playbackRate = rate;
-    nextFrame(keepPace);
+    nextFrame(() => keepPace(picked));
   }
   // The file to keep has to have the right speed in itself, so a clip with a fast part is played through once and filmed.
   let making = false;
@@ -1866,11 +1869,28 @@
     } catch (e) { console.warn('[brb] could not read the highlights', e); clips = []; clipNote = 'YOUR HIGHLIGHTS COULD NOT BE READ.'; }
     if (pageOpen && onClips) drawPage();
   }
+  function unload() { if (reel.src) { reel.pause(); URL.revokeObjectURL(reel.src); reel.removeAttribute('src'); reel.load(); } }
   function closeClip() {
-    if (reel.src) { reel.pause(); URL.revokeObjectURL(reel.src); reel.removeAttribute('src'); reel.load(); }
-    clip = null;
+    unload();
+    clip = run = null;
+    reel.loop = true;
     sure = false;
     reel.style.display = 'none';
+  }
+  function playAll() { run = { list: ofSeason().reverse(), at: -1 }; reel.loop = false; step(1); }
+  // The next highlight, or the one before. After the last one you are back at the list.
+  function step(by) {
+    const next = run.list[run.at + by];
+    if (!next) closeClip();
+    else { run.at += by; run.by = by; unload(); openClip(next); }
+    if (pageOpen && onClips) drawPage();
+  }
+  // A video that is gone is passed over, in the direction you were going.
+  function leaveOut() {
+    run.list.splice(run.at, 1);
+    if (run.by < 0 && run.at > 0) { step(-1); return; }
+    run.at--;
+    step(1);
   }
   async function openClip(picked) {
     clip = picked;
@@ -1881,9 +1901,9 @@
       if (!video) throw new Error('the video is gone');
       reel.src = URL.createObjectURL(video);
       reel.play().catch(() => {});                    // a click plays it then
-      keepPace();
+      keepPace(picked);
       update();
-    } catch (e) { console.warn('[brb] could not open the highlight', e); clipNote = 'THIS VIDEO COULD NOT BE OPENED.'; drawPage(); }
+    } catch (e) { console.warn('[brb] could not open the highlight', e); if (clip !== picked) return; if (run) { leaveOut(); return; } clipNote = 'THIS VIDEO COULD NOT BE OPENED.'; drawPage(); }
   }
   const whenOf = (c) => c.practice ? 'PRACTICE' : `${c.round || `WEEK ${c.week}`}${c.round && c.round.length > 9 ? '' : ' VS'} ${c.them}`;     // it has to fit on a card
   const scoreOf = (c) => `${c.score}${c.points ? ` +${c.points}` : ''}${c.clock ? ` ${c.clock}` : ''}`;
@@ -1898,6 +1918,12 @@
       if (clip.clock) text(g, clip.clock, 150, 500);
       g.fillStyle = '#000';
       g.fillRect(...SCREEN);
+      if (run) {
+        if (run.at > 0) button(g, RUN_LESS, RED, '<');
+        button(g, RUN_MORE, RED, '>');
+        text(g, `${run.at + 1} OF ${run.list.length}`, 540, 488, 0.5);
+        return;
+      }
       if (clipNote) text(g, clipNote, 500, 240, 0.5);
       else button(g, KEEP_FILE, making ? BLUE : RED, making ? 'SAVING' : 'SAVE VIDEO');
       button(g, THROW_OUT, sure ? RED : BLUE, sure ? 'SURE?' : 'DELETE');
@@ -1914,6 +1940,7 @@
     text(g, `SEASON ${season}`, 480, 70, 0.5);
     if (at > 0) button(g, SEASON_LESS, RED, '<');
     if (at < all.length - 1) button(g, SEASON_MORE, RED, '>');
+    if (ofSeason().length > 1) button(g, PLAY_ALL, RED, 'PLAY ALL');
     ofSeason().slice(clipPage * PER_PAGE, (clipPage + 1) * PER_PAGE).forEach((c, i) => {
       const [x, y, w] = clipAt(i), img = pictures.get(c.id);
       panel(g, clipAt(i));
@@ -1937,6 +1964,7 @@
     if (clip) {
       if (hit(BACK)) return closeClip();
       if (making) return;
+      if (run) { if (hit(RUN_MORE)) step(1); else if (hit(RUN_LESS) && run.at > 0) step(-1); return; }
       if (hit(KEEP_FILE) && reel.src) {
         const c = clip, download = (href) => {
           const link = document.createElement('a');
@@ -1967,6 +1995,7 @@
     const all = seasons(), at = all.indexOf(season);
     if (hit(SEASON_LESS) && at > 0) { season = all[at - 1]; clipPage = 0; }
     else if (hit(SEASON_MORE) && at < all.length - 1) { season = all[at + 1]; clipPage = 0; }
+    else if (hit(PLAY_ALL) && ofSeason().length > 1) playAll();
     else if (hit(PAGE_LESS) && clipPage > 0) clipPage--;
     else if (hit(PAGE_MORE) && clipPage < pages() - 1) clipPage++;
     else {
