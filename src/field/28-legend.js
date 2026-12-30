@@ -185,10 +185,10 @@
       if (now - watched > 700) before = -1;                      // after a sack the next play starts in the same state: it is still a new one
       watched = now;
       if (state === before) return;
-      if (play && before === 3 && play.target !== null) { remember(seen.targets, play.target); seen.throws++; }
+      if (play && before === BALL_IN_AIR && play.target !== null) { remember(seen.targets, play.target); seen.throws++; }
       if (state === BALL_WITH_QB) play = newPlay();
       else if (play && state === BALL_HANDOFF) play.run = true;
-      else if (play && state === 3) play.thrown = true;
+      else if (play && state === BALL_IN_AIR) play.thrown = true;
       if (play && !play.counted && (play.thrown || play.run)) { play.counted = true; remember(seen.calls, play.run ? 'run' : 'pass'); seen.plays++; }
       before = state;
     }
@@ -198,7 +198,7 @@
       watch();
       if (!play) return;
       play.men.add(p);
-      if (before === 3 && p[N.bouncedist] < play.near) { play.near = p[N.bouncedist]; play.target = keyOf(p); }
+      if (before === BALL_IN_AIR && p[N.bouncedist] < play.near) { play.near = p[N.bouncedist]; play.target = keyOf(p); }
     }
     // Who covers whom. The game sends each defender to whoever is closest, so two can take the same man and leave another
     // alone. Here every receiver gets a man of his own, the shortest runs in total. Only then does a spare one double your favorite.
@@ -297,7 +297,7 @@
     // The game's defenders ease off once they are near their man. Here they stay on him, and break on the ball.
     function cover(d) {
       const state = Number(hooks.ball()[N.state]);
-      if ((state !== BALL_WITH_QB && state !== 3) || !active()) return;
+      if ((state !== BALL_WITH_QB && state !== BALL_IN_AIR) || !active()) return;
       const field = hooks.match(), job = Number(d[N.position]);
       if (field[N.kicking]) return;
       watch();

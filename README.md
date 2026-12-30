@@ -111,15 +111,55 @@ Don't edit `better-retro-bowl.user.js`, `menu.js`, `qb.js` or `field.js`: the bu
 | `src/field/61-highlights.js` | What a highlight says: the play, week, opponent and score |
 | `src/field/70-cleanup.js` | Fix for the game slowing down over time |
 | `better-retro-bowl.user.js` | The whole mod in one file: the one to install or publish |
+| `tests/` | Tests that run without the game, see [Tests](#tests) |
 | `tools/test-harness.js` | Console helpers for testing on the game page |
 
 Files in one `src/` folder are joined in name order into one script and share variables. The numbers set the order.
+
+## Tests
+
+With [Node.js](https://nodejs.org/) 22 or newer, from this folder:
+
+```
+node --test "tests/*.test.js"
+```
+
+They need no browser, no copy of the game and nothing to install. They read the files in `src/` directly, so you don't have to build first.
+
+| File | What it checks |
+| --- | --- |
+| `tests/lineup.test.js` | The SWITCH page's lineup: who starts, who sits, and that only one player is out of position |
+| `tests/route.test.js` | A running back stays on the path of the mod's plays until you steer him |
+| `tests/wind.test.js` | What wind does to passes, kicks and the aiming dots, and how a windy day is made |
+| `tests/load.js` | Loads `src/field/` with small fakes for the browser and the game |
+
+The fakes only do what these tests need, so passing tests don't replace playing a match.
 
 ## Adding a site
 
 1. Add the address of the game's own page to `sites.txt` (often a frame from another host) and build.
 2. Open the site and check the console for `[brb]` messages. The mod finds the game's functions by what they do, not by name, so most builds need nothing else. It says what it could not find.
 3. Put ad or layout fixes for that site in `src/menu/40-site-fixes.js`.
+
+## Releasing
+
+A release updates the mod for everyone who has it, because Tampermonkey installs the newest one by itself.
+
+1. Change `VERSION` in `build.py`, run `python build.py`, and commit and push everything to `main`.
+2. Wait for the **Check** run on that commit to pass in the [Actions tab](https://github.com/Darshan-Paudel09/better-retro-bowl/actions).
+3. Tag that commit with the same version and push the tag:
+
+   ```
+   git tag v1.0.4
+   git push origin v1.0.4
+   ```
+
+4. The **Release** run checks everything again and publishes the release with `better-retro-bowl.user.js` attached. If the tag doesn't match `VERSION`, or a check fails, nothing is published.
+5. Open the new release and edit its text to say what changed. GitHub only fills in a basic list.
+
+Don't make the release by hand on GitHub's Releases page: the run would then fail because the release already exists.
+
+If the run failed because of a mistake in the code, delete the tag with `git push origin --delete v1.0.4` and `git tag -d v1.0.4`, fix it, and tag again.
 
 ## License
 

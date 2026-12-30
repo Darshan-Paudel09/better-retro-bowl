@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Better Retro Bowl
 // @namespace    https://github.com/Darshan-Paudel09
-// @version      1.0.3
+// @version      1.0.4
 // @description  Unofficial mod for Retro Bowl on the web: new plays, badges, weather, a harder difficulty, longer throws, replays and practice.
 // @author       Darshan Paudel
 // @license      MIT
@@ -2161,7 +2161,8 @@
   }
 
   // SWITCH, on the roster: the five starters as cards, the bench under them. Drag a player to the spot he should play,
-  // or tap him and then the spot. Dropped on the bench, he sits. Only one man can be out of position. The lineup itself is in src/field/45-out-of-position.js.
+  // or tap him and then the spot. Dropped on the bench, he sits. Only one man can be out of position; he can
+  // swap with a starter if that leaves one out of position. The lineup itself is in src/field/45-out-of-position.js.
   const spotOpen = surface(120, 36, 'cursor:pointer;'), SWITCH_AT = [386, 7, 60, 18];
   const spotPage = surface(960, 540, 'cursor:pointer;');
   const spotAt = (i) => [26 + i * 184, 112, 172, 170], actOf = ([x, y, w, h]) => [x + 10, y + h - 54, w - 20, 44];
@@ -2179,15 +2180,17 @@
     const spot = all.spots[i], out = all.men.find((one) => one.id === all.moved);
     if (!man || spot.id === man.id) return {};
     if (man.out && man.out !== 'BENCHED') return { no: `${man.name} IS ${man.out}.` };
+    const who = all.men.find((one) => one.id === spot.id);
+    if (out && who && man.now && (man === out || who === out) && (man.home === who.home || man.now === spot.label)) return { act: 'SWAP' };
     const act = spot.who ? 'REPLACE' : 'PLAY HERE';
     if (man.home === spot.label) return man.now === man.home ? { no: `${man.name} ALREADY STARTS AT ${man.home}.` } : { act };
-    if (out && out !== man) return { no: `ONLY ONE PLAYER CAN BE OUT OF POSITION, AND ${out.name} ALREADY IS.` };
+    if (out && out !== man && out !== who) return { no: `ONLY ONE PLAYER CAN BE OUT OF POSITION, AND ${out.name} ALREADY IS.` };
     if (spot.who && !man.spare) return { no: `NO OTHER ${man.home} CAN START FOR ${man.name}, SO HE CAN ONLY FILL AN OPEN SPOT.` };
     return { act };
   }
   function move(man, i, all) {
     const { act, no } = moveTo(man, i, all), P = window.__brb.positions;
-    if (act && (man.home === all.spots[i].label ? P.start(man.id, i) : P.put(man.id, i))) changed = true;
+    if (act && (act === 'SWAP' ? P.trade(man.id, i) : man.home === all.spots[i].label ? P.start(man.id, i) : P.put(man.id, i))) changed = true;
     else if (act) note = 'THAT MOVE DID NOT WORK.';
     if (no) note = no;
   }
@@ -3783,7 +3786,7 @@
     const moved = new Map();     // player -> his real goal line
     function aimPastGoal(self) {
       const ball = (inst(window.global[N.master_ball]) || NO_BALL), state = ball[N.state];
-      if (!on('longThrow') || (state !== BALL_WITH_QB && state !== 3)) {
+      if (!on('longThrow') || (state !== BALL_WITH_QB && state !== BALL_IN_AIR)) {
         for (const [player, goal] of moved) player[N.goalline_attack] = goal;
         moved.clear();
         return;
@@ -3825,7 +3828,7 @@
         heading.set(self, arrow === DOT ? self[N.jdir] : arrow);
         return;
       }
-      const ball = (inst(window.global[N.master_ball]) || NO_BALL), inAir = ball[N.state] === 3, qb = passer();
+      const ball = (inst(window.global[N.master_ball]) || NO_BALL), inAir = ball[N.state] === BALL_IN_AIR, qb = passer();
       const dir = inst(controllerId)[N.drivedir];
       const reach = qb && qb.__brbThrow ? longest(qb, self) : 0;       // the QB's longest throw to him
       if (drawn.get(self) === DOT && qb && !inAir) {             // a hitch, curl or comeback: he stays where it ends
@@ -4732,7 +4735,7 @@
     window[catching] = function (self) {
       const plan = safe(() => {
         const ball = hooks.ball();
-        if (ball[N.state] !== 3) { if (rolls.size) rolls = new Map(); return null; }
+        if (ball[N.state] !== BALL_IN_AIR) { if (rolls.size) rolls = new Map(); return null; }
         if (!hooks.mine(self) || hooks.match()[N.kicking]) return null;
         const reach = badges.reach(self), far = self[N.balldist], roll = rollOf(self);
         const leaving = far > roll.last;
@@ -4781,7 +4784,7 @@
     const check = window[tipped];
     window[tipped] = function (self, other) {
       const verdict = safe(() => {
-        if (hooks.ball()[N.state] !== 3 || hooks.match()[N.kicking]) return null;
+        if (hooks.ball()[N.state] !== BALL_IN_AIR || hooks.match()[N.kicking]) return null;
         const harder = legend.active();
         if (self[N.offense] === false) {                          // his check can run before the receiver's: a badge gets first go
           for (const man of [...rolls.keys()]) {
@@ -5021,10 +5024,10 @@
       if (now - watched > 700) before = -1;                      // after a sack the next play starts in the same state: it is still a new one
       watched = now;
       if (state === before) return;
-      if (play && before === 3 && play.target !== null) { remember(seen.targets, play.target); seen.throws++; }
+      if (play && before === BALL_IN_AIR && play.target !== null) { remember(seen.targets, play.target); seen.throws++; }
       if (state === BALL_WITH_QB) play = newPlay();
       else if (play && state === BALL_HANDOFF) play.run = true;
-      else if (play && state === 3) play.thrown = true;
+      else if (play && state === BALL_IN_AIR) play.thrown = true;
       if (play && !play.counted && (play.thrown || play.run)) { play.counted = true; remember(seen.calls, play.run ? 'run' : 'pass'); seen.plays++; }
       before = state;
     }
@@ -5034,7 +5037,7 @@
       watch();
       if (!play) return;
       play.men.add(p);
-      if (before === 3 && p[N.bouncedist] < play.near) { play.near = p[N.bouncedist]; play.target = keyOf(p); }
+      if (before === BALL_IN_AIR && p[N.bouncedist] < play.near) { play.near = p[N.bouncedist]; play.target = keyOf(p); }
     }
     // Who covers whom. The game sends each defender to whoever is closest, so two can take the same man and leave another
     // alone. Here every receiver gets a man of his own, the shortest runs in total. Only then does a spare one double your favorite.
@@ -5133,7 +5136,7 @@
     // The game's defenders ease off once they are near their man. Here they stay on him, and break on the ball.
     function cover(d) {
       const state = Number(hooks.ball()[N.state]);
-      if ((state !== BALL_WITH_QB && state !== 3) || !active()) return;
+      if ((state !== BALL_WITH_QB && state !== BALL_IN_AIR) || !active()) return;
       const field = hooks.match(), job = Number(d[N.position]);
       if (field[N.kicking]) return;
       watch();
@@ -5228,7 +5231,7 @@
     });
     // The pass has just left his hand: a wet or frozen ball does not go quite where he aimed.
     function slip(ball) {
-      const thrown = ball[N.state] === 3;
+      const thrown = ball[N.state] === BALL_IN_AIR;
       if (thrown && !flying && !badges.steady() && !hooks.match()[N.kicking]) {
         const much = MISS[kind()] || 0, luck = () => Math.random() + Math.random() - 1;       // mostly near 0
         const skill = clamp(accuracy, 1, 12);
@@ -5252,7 +5255,7 @@
         try { return fly.apply(this, arguments); } finally { sky[N.wind] = wind; }
       }
       const result = fly.apply(this, arguments);
-      const blow = !kick && on('weather') && (arguments[2] || hooks.ball()[N.state] === 3) && push(sky);
+      const blow = !kick && on('weather') && (arguments[2] || hooks.ball()[N.state] === BALL_IN_AIR) && push(sky);
       if (blow) {
         const far = blow(ball[N.height]), angle = sky[N.wind_dir] * Math.PI / 4;
         ball.x += Math.cos(angle) * far;
@@ -5454,7 +5457,7 @@
         kicks: 0, kicked: 0, kickLongest: 0 };
       const sacked = () => {
         const ball = (inst(window.global[N.master_ball]) || NO_BALL);
-        return ball[N.state] !== BALL_WITH_QB && ball[N.state] !== 3 && ball[N.holder] > 0 && inst(ball[N.holder])[N.position] === POS_QB;
+        return ball[N.state] !== BALL_WITH_QB && ball[N.state] !== BALL_IN_AIR && ball[N.holder] > 0 && inst(ball[N.holder])[N.position] === POS_QB;
       };
       let counting = false;                            // one setter may use another
       for (const k of setters) {
@@ -5544,7 +5547,7 @@
       try {
         const ball = (inst(window.global[N.master_ball]) || NO_BALL);
         if (ball[N.state] === BALL_WITH_QB) practice.thrown = null;   // it stays up until the next snap
-        if (ball[N.state] !== 3) { from = null; return; }
+        if (ball[N.state] !== BALL_IN_AIR) { from = null; return; }
         if (from === null) from = ball.x;
         const yards = Math.round(Math.abs(ball.x - from) / 20);
         if (yards !== practice.thrown) { practice.thrown = yards; if (practice.show) practice.show(); }
@@ -5863,7 +5866,7 @@
     1: [['run', 'ON THE RUN', 'FULL POWER THROWS WHILE MOVING. RUNS 15% FASTER'], ['dime', 'DIME', 'SHOWS WHERE THE BALL LANDS. WEATHER NEVER MOVES IT'], ['escape', 'ESCAPE ARTIST', 'ESCAPES 1 IN 3 SACKS']],
     2: [['truck', 'TRUCK', 'RUNS OVER A TACKLER ON HALF OF HIS PLAYS, BUT SLOWS DOWN FOR A SECOND'], ['burst', 'BURST', '25% FASTER ON HANDOFFS FOR THE FIRST 10 YARDS'], ['grip', 'BALL SECURITY', 'NEVER FUMBLES OR DROPS A PASS']],
     3: [['deep', 'DEEP THREAT', 'FASTER THE DEEPER HE RUNS, UNTIL THE CATCH. BEST WITH 7+ SPEED'], ['wreck', 'WRECKING BALL', 'KNOCKS DOWN 1 DEFENDER ON HIS ROUTE, IN THE FIRST 10 YARDS'], ['truck', 'TRUCK', 'RUNS OVER A TACKLER ON HALF OF HIS PLAYS, BUT SLOWS DOWN FOR A SECOND']],
-    4: [['onehand', 'ONE HAND', 'CATCHES BALLS JUST OUT OF REACH'], ['deep', 'DEEP THREAT', 'FASTER THE DEEPER HE RUNS, UNTIL THE CATCH. BEST WITH 7+ SPEED'], ['moss', 'MOSS', 'WINS MORE JUMP BALLS AND STOPS SOME INTERCEPTIONS']],
+    4: [['onehand', 'ONE HAND', 'CATCHES BALLS JUST OUT OF REACH, BUT USUALLY FALLS'], ['deep', 'DEEP THREAT', 'FASTER THE DEEPER HE RUNS, UNTIL THE CATCH. BEST WITH 7+ SPEED'], ['moss', 'MOSS', 'WINS MORE JUMP BALLS AND STOPS SOME INTERCEPTIONS']],
     5: [['wall', 'BRICK WALL', 'HOLDS PASS RUSHERS MUCH LONGER'], ['grader', 'ROAD GRADER', 'ON RUNS: 50% STRONGER, 20% FASTER'], ['pancake', 'PANCAKE', 'FLATTENS HIS MAN ON 1 IN 4 RUNS']],
     10: [['bigleg', 'BIG LEG', 'KICKS 10 YARDS FARTHER. FIELD GOALS FROM 15 YARDS FARTHER BACK'], ['onside', 'ONSIDE KING', 'WINS ABOUT HALF OF ONSIDE KICKS'], ['ice', 'ICE', 'WIND NEVER MOVES HIS KICKS']],
   };
@@ -5880,6 +5883,7 @@
   const DEEP_SETTLE = 25, DEEP_BRAKE = 0.7;       // px before the spot a deep ball comes down where he slows, and how fast
   const DEEP_AFTER = 1;                // his top speed once the ball is up, next to when it was thrown: any faster and he outruns every pass
   const ONE_HAND_REACH = 1.5;
+  const ONE_HAND_FALLS = 0.75;              // how many of those catches take him to the ground, where the play ends
   const FIVE_STARS = 10;                 // in half stars
   const NOBODY = -4;
   const CHANGE_COST = 25;                // coaching credits to take a badge off
@@ -6095,7 +6099,7 @@
     hooks.after(hooks.fly, (ball, args) => {                       // the kick is off
       if (args[2] || !kicker || !kicker.brbBadges || kicker.brbPlay.kicked) return;
       const match = hooks.match();
-      if (!match || !match[N.kicking] || hooks.ball()[N.state] !== 3) return;
+      if (!match || !match[N.kicking] || hooks.ball()[N.state] !== BALL_IN_AIR) return;
       kicker.brbPlay.kicked = true;
       const sky = on('weather') && hooks.weather();
       if (has(kicker, 'ice') && sky && sky[N.wind] > 0) helped(kicker, 'ice');
@@ -6159,6 +6163,17 @@
         return arc[N.draw_arc] && arc[N.bounce_x] ? { x: arc[N.bounce_x], y: arc[N.bounce_y] } : null;
       } catch (e) { return null; }
     };
+    // He is stretched out for it, so he mostly lands on the ground with it. This is the game's own diving catch: it can't be
+    // fumbled, and the play is over once he is down. The game speeds a dive up, but he only falls the way he was going.
+    const fallsWithIt = (p) => {
+      if (p[N.anim] === DIVING) return true;
+      if (!hooks.setAnim || !(CAN_MOVE.includes(p[N.anim]) || p[N.anim] === LEAP) || Math.random() >= ONE_HAND_FALLS) return false;
+      const vx = p[N.hspeed], vy = p[N.vspeed];
+      window[hooks.setAnim](p, p, DIVING);
+      p[N.hspeed] = vx;
+      p[N.vspeed] = vy;
+      return true;
+    };
     return {
       has,
       say,
@@ -6176,7 +6191,8 @@
           p[N.my_accel] = p.brbPlay.normal;                  // only until he has the ball
         }
         p.brbPlay.caught = true;
-        if (stretch && mod.oneHand) mod.oneHand(p);
+        const falls = stretch && fallsWithIt(p);
+        if (stretch && mod.oneHand) mod.oneHand(p, falls);
         else if (save === 'moss' && mod.moss) mod.moss(p);
       },
       icy: () => !!kicker && has(kicker, 'ice'),
@@ -6198,10 +6214,10 @@
             helped(p, 'wreck');
           }
         }
-        if (play.far && !play.caught && hooks.ball()[N.state] <= 3 && CAN_MOVE.includes(p[N.anim]) && mod.blaze) mod.blaze(p);
-        if (has(p, 'deep') && depth < 0 && !play.caught && (play.deep || hooks.ball()[N.state] !== 3)) {
+        if (play.far && !play.caught && hooks.ball()[N.state] <= BALL_IN_AIR && CAN_MOVE.includes(p[N.anim]) && mod.blaze) mod.blaze(p);
+        if (has(p, 'deep') && depth < 0 && !play.caught && (play.deep || hooks.ball()[N.state] !== BALL_IN_AIR)) {
           if (!play.deep) play.deep = play.normal = p[N.my_accel];
-          if (hooks.ball()[N.state] !== 3) {                          // no faster while a pass is on its way: he would run past it
+          if (hooks.ball()[N.state] !== BALL_IN_AIR) {                // no faster while a pass is on its way: he would run past it
             const more = Math.min(DEEP_MOST, -depth / 20 * (play.te ? DEEP_YARD_TE : DEEP_YARD));
             if (depth < -DEEP_FROM) play.far = true;
             play.deep = Math.max(play.deep, play.normal * (1 + more));
@@ -6213,7 +6229,7 @@
           p[N.my_accel] = play.deep / clamp(p[N.jforce], 1, 1.3);             // some routes already push him harder
         }
         // A deep ball: no faster than when it was thrown, and he settles under it instead of running past.
-        if (play.far && !play.caught && hooks.arc && hooks.ball()[N.state] === 3) {
+        if (play.far && !play.caught && hooks.arc && hooks.ball()[N.state] === BALL_IN_AIR) {
           if (!play.thrownAt) play.thrownAt = Math.max(1, Math.abs(p[N.hspeed]));
           p[N.hspeed] = clamp(p[N.hspeed], -play.thrownAt * DEEP_AFTER, play.thrownAt * DEEP_AFTER);
           const arc = inst(hooks.arc), past = depthOf({ x: arc[N.bounce_x] }) - depth;
@@ -6221,7 +6237,7 @@
         }
         if (Number(p[N.position]) === POS_QB) {
           const ball = hooks.ball();
-          if (ball[N.state] === 3 && !play.thrown) {
+          if (ball[N.state] === BALL_IN_AIR && !play.thrown) {
             play.thrown = true;
             if (has(p, 'run') && performance.now() - (play.moved || -1000) < 200) helped(p, 'run');
           }
@@ -6545,6 +6561,7 @@
   // time: ms. art: what is drawn at t, 0 to 1. up: how many px he is off the ground. middle: the column that sits on his spot.
   const POSES = {
     reach: { time: 650, art: () => REACH, up: arc(9), middle: 13 },
+    fall: { time: 450, art: () => REACH, up: arc(9), middle: 13 },         // the same catch, and then the game shows him land
     moss: { time: 850, art: (t) => (t < 0.38 ? MOSS_REACH : t < 0.56 ? MOSS_SNAG : t < 0.86 ? MOSS_TUCK : MOSS_LAND), up: (t) => (t < 0.86 ? Math.sin(t / 0.86 * Math.PI) ** 0.7 * 28 : 0), middle: 6 },
     swat: { time: 520, art: (t) => (t < 0.38 ? SWAT_UP : SWAT_DOWN), up: (t) => (t < 0.7 ? Math.sin(t / 0.7 * Math.PI) * 13 : 0), middle: 6 },
     truck: { time: 760, art: (t) => (t < 0.32 ? LOWERED : THROUGH[t < 0.66 ? 0 : 1]), up: () => 0, middle: 7 },
@@ -6628,7 +6645,7 @@
       if (CAN_MOVE.includes(p[N.anim]) || p[N.anim] === LEAP) window[hooks.setAnim](p, p, LEAP);
       strike(p, kind);
     };
-    mod.oneHand = (p) => rise(p, 'reach');
+    mod.oneHand = (p, falls) => (falls ? strike(p, 'fall') : rise(p, 'reach'));
     mod.moss = (p) => rise(p, 'moss');
     mod.swat = (p) => rise(p, 'swat');
     mod.spin = (p) => strike(p, 'spin');
@@ -6673,8 +6690,8 @@
         const found = inksOf(sprite), art = how.art(t), tall = art.length;
         if (!found.g || !found.c) return whole.apply(this, arguments);
         const scale = Math.abs(sx);
-        // He reaches away from the QB. In the rest he looks the way he is going.
-        const face = kind === 'reach' ? (hooks.match()[N.drivedir] > 0 ? -1 : 1) : pose.face || Math.sign(sx) || 1;
+        // He reaches away from the QB, or the way he falls. In the rest he looks the way he is going.
+        const face = kind === 'reach' ? (hooks.match()[N.drivedir] > 0 ? -1 : 1) : kind === 'fall' ? -Math.sign(sx) || 1 : pose.face || Math.sign(sx) || 1;
         const left = x - (pose.dx || 0) * (1 - t), foot = y - (pose.dy || 0) * (1 - t) - how.up(t) + S.feet(sprite) * sy;
         for (const [ink, at, top, wide] of rowsOf(art)) {
           const from = found[ink], px = left + (face > 0 ? at - how.middle : how.middle - at - wide) * scale, py = foot + (top - tall) * sy;
@@ -6810,7 +6827,7 @@
     const share = (now, time, i, of) => (now / time + i / of) % 1;       // where one bit is on its way, 0 to 1
     const dot = (self, x, y, size, colour, alpha) => S.fill(self, x - size / 2, y - size / 2, size, size, colour, alpha);
     function onBall(ball, sky, x, y, now) {
-      const type = Number(sky[N.type]), wind = Number(sky[N.wind]), flying = (inReplay() ? mod.replayedBall() === 'flying' : ball[N.state] === 3) && ball[N.height] > 1;
+      const type = Number(sky[N.type]), wind = Number(sky[N.wind]), flying = (inReplay() ? mod.replayedBall() === 'flying' : ball[N.state] === BALL_IN_AIR) && ball[N.height] > 1;
       if (wasUp && !flying && type && !(inReplay() ? mod.replayedBall() === 'held' : ball[N.holder] > 0)) splash = { x: ball.x, y: ball.y, at: now };
       wasUp = flying;
       if (splash) {
@@ -7694,6 +7711,17 @@
     const spare = (map, own) => !own.includes(map) || movable().some((one) => homeOf(one) === homeOf(map) && fit(one) && !own.includes(one));
     const named = (map) => `${String(field(map, 'fname')).slice(0, 1)}.${field(map, 'lname')}`.toUpperCase();
     const movable = () => hooks.team().filter((map) => MOVABLE.includes(homeOf(map)));
+    const number = (map) => { if (!(Number(field(map, 'randnum')) >= 0)) window[hooks.set](map, 'randnum', Math.floor(Math.random() * 1000)); };      // the game gives it to him on his first play
+    // Benches whoever would start at his own position ahead of him, but nobody in kept. Says if he starts now.
+    function clearWay(map, kept) {
+      for (let n = 0; n < 8; n++) {
+        const { start } = lineup();
+        if (start.includes(map)) return true;
+        const next = start.find((man, at) => man !== null && LINEUP[at][1] === homeOf(map) && !kept.includes(man));
+        if (next === undefined || !mod.positions.bench(next, true)) break;
+      }
+      return lineup().start.includes(map);
+    }
     mod.positions = {
       // For the screen: everyone who can move, and who has each spot. null with nobody to move.
       now() {
@@ -7711,17 +7739,30 @@
         } catch (e) { return null; }
       },
       // Puts a man at a spot of another position, in place of any switch before. Whoever had the spot sits.
-      // Only one man is ever out of position, so two starters can't trade places.
+      // Only one man is ever out of position. Dropped on the one who is, he takes over the switch, and the other goes back home.
       put(map, i) {
         const spot = LINEUP[i], sat = !!Number(field(map, 'resting'));
         if (!movable().includes(map) || !(fit(map) || ready(map)) || !spot || homeOf(map) === spot[1]) return false;
         const { own } = lineup(null);                                // while he is benched his own spot does without him already
         if (own[i] !== null && !spare(map, own)) return false;
-        const there = lineup().start[i];                             // the man on the card he was dropped on is the one who sits
+        const { start, moved } = lineup(), there = start[i];         // the man on the card he was dropped on is the one who sits
+        const sits = there !== null && there === moved ? saved().sits : null;                       // whoever sat for the last one still does
         if (sat) this.bench(map, false);
-        for (const one of [map, there]) if (one !== null && !(Number(field(one, 'randnum')) >= 0)) window[hooks.set](one, 'randnum', Math.floor(Math.random() * 1000));    // the game gives it to him on his first play
-        keep({ id: idOf(map), at: i, sits: there === null || there === map ? '' : idOf(there) });
+        for (const one of [map, there]) if (one !== null) number(one);
+        keep({ id: idOf(map), at: i, sits: sits !== null ? sits : there === null || there === map ? '' : idOf(there) });
         return true;
+      },
+      // Two starters trade places, when one of them is the man out of position and only one will be afterwards: both have
+      // the same position of their own, or both play the same one now. Nobody else moves.
+      trade(map, i) {
+        const { start, moved } = lineup(), from = start.indexOf(map), there = start[i];
+        if (from < 0 || !there || there === map || (map !== moved && there !== moved)) return false;
+        const { sits } = saved(), mate = map === moved ? there : map, out = start.indexOf(moved), other = start.indexOf(mate);
+        if (LINEUP[out][1] === LINEUP[other][1]) { keep({ id: idOf(moved), at: other, sits }); return true; }
+        if (homeOf(mate) !== homeOf(moved)) return false;
+        number(mate);
+        keep({ id: idOf(mate), at: out, sits });
+        return clearWay(moved, start);
       },
       reset: () => keep(null),
       // Starts a man at his own position, in place of whoever has that spot, who is benched. So is anyone better who would come in for him.
@@ -7735,13 +7776,7 @@
         const kept = first.start.filter((man, at) => man !== null && at !== i && man !== map);       // the other cards stay as they are
         if (theirs !== null && theirs !== first.moved && theirs !== map) this.bench(theirs, true);   // the man he was dropped on sits
         if (Number(field(map, 'resting'))) this.bench(map, false);
-        for (let n = 0; n < 8; n++) {
-          const { start } = lineup();
-          if (start.includes(map)) return true;
-          const next = start.find((man, at) => man !== null && LINEUP[at][1] === spot[1] && !kept.includes(man));
-          if (next === undefined || !this.bench(next, true)) break;
-        }
-        return lineup().start.includes(map);
+        return clearWay(map, kept);
       },
       // To the bench or off it, like BENCH on his page: a tired player (condition under 40) gains or loses 15 morale for it.
       bench(map, sit) {
@@ -7941,7 +7976,7 @@
             targetZoom = clamp(need / (w * (AHEAD + MAX_SLIDE)), 1, MAX_ZOOM);
             targetSlide = clamp(need - w * targetZoom * AHEAD, 0, w * targetZoom * MAX_SLIDE);
           }
-        } else if (state !== 3) { targetZoom = 1; targetSlide = 0; }   // 3 = ball in the air: keep the view
+        } else if (state !== BALL_IN_AIR) { targetZoom = 1; targetSlide = 0; }   // ball in the air: keep the view
         // Slow on purpose: a glide, not a jump. Quicker with the DIME badge, whose circle is no use off the screen.
         const ease = state === BALL_WITH_QB && targetSlide > slide && window.__brb.dime && window.__brb.dime() ? 0.07 : 0.025;
         zoom += (targetZoom - zoom) * ease;
@@ -8074,7 +8109,7 @@
       recorded++;
       if (self === inst(world[N.master_ball])) {               // what the weather draws on the ball, and the signs that came up
         const result = rec.apply(this, arguments), frame = window[list](self[N.my_replay], window[count](self[N.my_replay]) - 1);
-        if (frame) { frame[FLYING] = Number(self[N.state]) === 3 ? 'flying' : self[N.holder] > 0 ? 'held' : ''; if (signs.length) frame[SIGNS] = signs.splice(0); }
+        if (frame) { frame[FLYING] = Number(self[N.state]) === BALL_IN_AIR ? 'flying' : self[N.holder] > 0 ? 'held' : ''; if (signs.length) frame[SIGNS] = signs.splice(0); }
         return result;
       }
       const mod = window.__brb, pose = mod.poseOf && mod.poseOf(self), reach = mod.reachOf && mod.reachOf(self);
