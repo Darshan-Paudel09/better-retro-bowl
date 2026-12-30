@@ -33,8 +33,9 @@
   'use strict';
   if (window.__brb) return;
   const KEY = 'brb.settings';        // the mod's own storage; the game save is never touched
+  const BY_TOUCH = matchMedia('(pointer: coarse)').matches;   // the main pointer is a finger. Not so on a laptop with a touch screen
   const FEATURES = [
-    matchMedia('(pointer: coarse)').matches
+    BY_TOUCH
       ? ['qbMove', 'MOVE QB', 'MOVE YOUR QB WITH A JOYSTICK, EVEN WHILE AIMING. WITH A RUNNER, PUSH UP OR DOWN TO SIDESTEP AND BACK TO STUTTER STEP.']
       : ['qbMove', 'KEYS QB', 'MOVE YOUR QB WITH WASD OR THE ARROW KEYS, EVEN WHILE AIMING.'],
     ['pocket', 'POCKET', 'YOUR LINE FORMS A POCKET AND HOLDS IT FOR ABOUT 3.5 SECONDS.'],
@@ -2297,7 +2298,6 @@
   });
   // The joystick on phones and tablets, for MOVE QB without a keyboard. src/qb/40-input.js reads it. It is an element of its own
   // over the game, so the thumb on it never reaches the game: the other thumb aims and throws as usual.
-  const BY_TOUCH = matchMedia('(pointer: coarse)').matches;   // the main pointer is a finger. Not so on a laptop with a touch screen
   const STICK_ART = 48, KNOB = 7, REACH = 15, DEAD = 0.25;    // the drawing's size, the knob's radius and how far it goes, in its own pixels. DEAD: a push this small is none
   const stick = surface(STICK_ART, STICK_ART, 'cursor:pointer;opacity:.6;clip-path:circle(50%);user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;');
   stick.brbStick = true;

@@ -10,7 +10,7 @@ New plays, badges, weather, a harder level (LEGEND), longer throws, replays, hig
 
 ## Install
 
-It is free and takes about 2 minutes. You don't need a GitHub account, Git, or any coding. You need a computer with Chrome, Edge or Firefox.
+It is free and takes about 2 minutes. You don't need a GitHub account, Git, or any coding. You need a computer with Chrome, Edge or Firefox, or an [Android phone or tablet](#android) with Firefox.
 
 **1. Add Tampermonkey.** This is a free browser extension that runs mods like this one. Go to [tampermonkey.net](https://www.tampermonkey.net/), pick your browser and add it.
 
@@ -26,9 +26,24 @@ It is free and takes about 2 minutes. You don't need a GitHub account, Git, or a
 
 You can ignore the green **Code** button and the list of files on this page. They are only for people who want to change the mod.
 
+### Android
+
+Use **Firefox**. Chrome on Android can't run extensions, so the mod can't work there.
+
+1. Get [Firefox](https://play.google.com/store/apps/details?id=org.mozilla.firefox) from Google Play and open this page in it.
+2. In Firefox, open [Tampermonkey's page](https://addons.mozilla.org/firefox/addon/tampermonkey/) and add it.
+3. Do steps 3, 4 and 5 above in Firefox. Hold the phone sideways to play.
+
+To move your quarterback, turn on **MOVE QB** in the mod's menu. A joystick appears at the bottom left during plays:
+
+- **Quarterback:** push the way he should go. Your other thumb aims and throws as usual, at the same time.
+- **Runner:** push up or down to sidestep, back for a stutter step. To dive, swipe forward on the field as usual.
+
+The joystick is new and was only tested with simulated touch, not on a real phone, so [tell us](https://github.com/Darshan-Paudel09/better-retro-bowl/issues) how it goes.
+
 ### It's not working?
 
-- **The button or link shows a page of code, or downloads a file:** Tampermonkey is not installed or is turned off. Do step 1, then click the link again.
+- **The button or link shows a page of code, or downloads a file:** Tampermonkey is not installed or is turned off. Do step 1 (on Android, the [Android](#android) steps), then click the link again.
 - **It says installed, but there is no BETTER RB button in the options screen:** do step 2, then refresh the game. Also check that the site is in the list below.
 - **Still stuck:** [open an issue](https://github.com/Darshan-Paudel09/better-retro-bowl/issues) with your browser and the site you play on.
 
@@ -68,7 +83,8 @@ Don't edit `better-retro-bowl.user.js`, `menu.js`, `qb.js` or `field.js`: the bu
 | `sites.txt` | Which sites the mod runs on |
 | `src/menu/` | Settings, the mod's screens, starting practice, pause menu |
 | `src/menu/40-site-fixes.js` | Anything that is only for one site |
-| `src/qb/` | Keyboard quarterback |
+| `src/qb/` | Moving the quarterback, with the keyboard or the joystick |
+| `src/menu/81-joystick.js` | The joystick on phones and tablets |
 | `src/field/20-plays.js` | Blocking, routes, throw power, 7 on 7 |
 | `src/field/22-one-tight-end.js` | Fix for a game bug: the same tight end lined up twice |
 | `src/field/25-playbook.js` | New plays: formations, routes and the play list |
