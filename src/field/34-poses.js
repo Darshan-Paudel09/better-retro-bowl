@@ -62,6 +62,7 @@
   // time: ms. art: what is drawn at t, 0 to 1. up: how many px he is off the ground. middle: the column that sits on his spot.
   const POSES = {
     reach: { time: 650, art: () => REACH, up: arc(9), middle: 13 },
+    fall: { time: 450, art: () => REACH, up: arc(9), middle: 13 },         // the same catch, and then the game shows him land
     moss: { time: 850, art: (t) => (t < 0.38 ? MOSS_REACH : t < 0.56 ? MOSS_SNAG : t < 0.86 ? MOSS_TUCK : MOSS_LAND), up: (t) => (t < 0.86 ? Math.sin(t / 0.86 * Math.PI) ** 0.7 * 28 : 0), middle: 6 },
     swat: { time: 520, art: (t) => (t < 0.38 ? SWAT_UP : SWAT_DOWN), up: (t) => (t < 0.7 ? Math.sin(t / 0.7 * Math.PI) * 13 : 0), middle: 6 },
     truck: { time: 760, art: (t) => (t < 0.32 ? LOWERED : THROUGH[t < 0.66 ? 0 : 1]), up: () => 0, middle: 7 },
@@ -145,7 +146,7 @@
       if (CAN_MOVE.includes(p[N.anim]) || p[N.anim] === LEAP) window[hooks.setAnim](p, p, LEAP);
       strike(p, kind);
     };
-    mod.oneHand = (p) => rise(p, 'reach');
+    mod.oneHand = (p, falls) => (falls ? strike(p, 'fall') : rise(p, 'reach'));
     mod.moss = (p) => rise(p, 'moss');
     mod.swat = (p) => rise(p, 'swat');
     mod.spin = (p) => strike(p, 'spin');
@@ -190,8 +191,8 @@
         const found = inksOf(sprite), art = how.art(t), tall = art.length;
         if (!found.g || !found.c) return whole.apply(this, arguments);
         const scale = Math.abs(sx);
-        // He reaches away from the QB. In the rest he looks the way he is going.
-        const face = kind === 'reach' ? (hooks.match()[N.drivedir] > 0 ? -1 : 1) : pose.face || Math.sign(sx) || 1;
+        // He reaches away from the QB, or the way he falls. In the rest he looks the way he is going.
+        const face = kind === 'reach' ? (hooks.match()[N.drivedir] > 0 ? -1 : 1) : kind === 'fall' ? -Math.sign(sx) || 1 : pose.face || Math.sign(sx) || 1;
         const left = x - (pose.dx || 0) * (1 - t), foot = y - (pose.dy || 0) * (1 - t) - how.up(t) + S.feet(sprite) * sy;
         for (const [ink, at, top, wide] of rowsOf(art)) {
           const from = found[ink], px = left + (face > 0 ? at - how.middle : how.middle - at - wide) * scale, py = foot + (top - tall) * sy;
