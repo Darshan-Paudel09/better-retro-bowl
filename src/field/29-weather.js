@@ -22,6 +22,16 @@
   // BREEZE is what any wind does, GUST what each point adds. Sideways on a 55 yard throw: about 6 yards in a wind of 1, 10 in a
   // wind of 5. On a 27 yard throw: about 1.5 and 2.5, and 4 in the worst wind (9).
   const BREEZE = 0.0032, GUST = 0.0008, LOW = 95, ALOFT = 0.6;
+  const windPush = (wind, height) => (height > 1 ? (BREEZE + GUST * wind) * (LOW + ALOFT * height) : 0);
+  // For drawing it: how hard this wind pushes next to the worst one (9), 0 to 1. A wind of 1 is already 0.38.
+  const windShare = (wind) => (wind > 0 ? (BREEZE + GUST * wind) / (BREEZE + GUST * 9) : 0);
+  // How many yards it moves a 40 yard pass thrown across it.
+  const PASS = 800;                    // px
+  let passSpeed = 0;
+  function windYards(wind) {
+    if (!passSpeed) { let lo = 0, hi = 40; for (let i = 0; i < 25; i++) { const mid = (lo + hi) / 2; if (carry(mid) < PASS) lo = mid; else hi = mid; } passSpeed = lo; }
+    return wind > 0 ? Math.round((carry(passSpeed, (height) => windPush(wind, height)) - carry(passSpeed)) / 20) : 0;
+  }
   const SLIPPED = 1.6;                 // degrees a pass slipped before a sign says so
   function installWeather(N, hooks, team, badges) {
     const practice = window.__brb && window.__brb.practice;
@@ -69,7 +79,7 @@
       flying = thrown;
     }
     // How far the wind moves a pass each tick, by how high it is. null: not at all.
-    const push = (sky) => (sky[N.wind] > 0 && !badges.steady() ? (height) => (height > 1 ? (BREEZE + GUST * sky[N.wind]) * (LOW + ALOFT * height) : 0) : null);
+    const push = (sky) => (sky[N.wind] > 0 && !badges.steady() ? (height) => windPush(sky[N.wind], height) : null);
     const fly = hooks.fly && window[hooks.fly];
     if (fly) window[hooks.fly] = function (ball) {
       if (!arguments[2]) hooks.safe(() => slip(ball));
@@ -122,7 +132,8 @@
         const sky = hooks.weather(), match = hooks.match();
         if (!sky || !match) return null;
         if (!(window.__brb.replaying && window.__brb.replaying()) && (match[N.kicking] || match[N.down] >= 99 || hooks.ball()[N.state] > 2)) return null;
-        return { type: Number(sky[N.type]), wind: Number(sky[N.wind]), dir: Number(sky[N.wind_dir]) };
+        const wind = Number(sky[N.wind]);
+        return { type: Number(sky[N.type]), wind, dir: Number(sky[N.wind_dir]), share: windShare(wind), yards: badges.steady() ? 0 : windYards(wind) };
       } catch (e) { return null; }
     };
     const safeKind = () => hooks.safe(kind, 0);

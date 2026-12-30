@@ -2033,6 +2033,16 @@
   // BREEZE is what any wind does, GUST what each point adds. Sideways on a 55 yard throw: about 6 yards in a wind of 1, 10 in a
   // wind of 5. On a 27 yard throw: about 1.5 and 2.5, and 4 in the worst wind (9).
   const BREEZE = 0.0032, GUST = 0.0008, LOW = 95, ALOFT = 0.6;
+  const windPush = (wind, height) => (height > 1 ? (BREEZE + GUST * wind) * (LOW + ALOFT * height) : 0);
+  // For drawing it: how hard this wind pushes next to the worst one (9), 0 to 1. A wind of 1 is already 0.38.
+  const windShare = (wind) => (wind > 0 ? (BREEZE + GUST * wind) / (BREEZE + GUST * 9) : 0);
+  // How many yards it moves a 40 yard pass thrown across it.
+  const PASS = 800;                    // px
+  let passSpeed = 0;
+  function windYards(wind) {
+    if (!passSpeed) { let lo = 0, hi = 40; for (let i = 0; i < 25; i++) { const mid = (lo + hi) / 2; if (carry(mid) < PASS) lo = mid; else hi = mid; } passSpeed = lo; }
+    return wind > 0 ? Math.round((carry(passSpeed, (height) => windPush(wind, height)) - carry(passSpeed)) / 20) : 0;
+  }
   const SLIPPED = 1.6;                 // degrees a pass slipped before a sign says so
   function installWeather(N, hooks, team, badges) {
     const practice = window.__brb && window.__brb.practice;
@@ -2080,7 +2090,7 @@
       flying = thrown;
     }
     // How far the wind moves a pass each tick, by how high it is. null: not at all.
-    const push = (sky) => (sky[N.wind] > 0 && !badges.steady() ? (height) => (height > 1 ? (BREEZE + GUST * sky[N.wind]) * (LOW + ALOFT * height) : 0) : null);
+    const push = (sky) => (sky[N.wind] > 0 && !badges.steady() ? (height) => windPush(sky[N.wind], height) : null);
     const fly = hooks.fly && window[hooks.fly];
     if (fly) window[hooks.fly] = function (ball) {
       if (!arguments[2]) hooks.safe(() => slip(ball));
@@ -2133,7 +2143,8 @@
         const sky = hooks.weather(), match = hooks.match();
         if (!sky || !match) return null;
         if (!(window.__brb.replaying && window.__brb.replaying()) && (match[N.kicking] || match[N.down] >= 99 || hooks.ball()[N.state] > 2)) return null;
-        return { type: Number(sky[N.type]), wind: Number(sky[N.wind]), dir: Number(sky[N.wind_dir]) };
+        const wind = Number(sky[N.wind]);
+        return { type: Number(sky[N.type]), wind, dir: Number(sky[N.wind_dir]), share: windShare(wind), yards: badges.steady() ? 0 : windYards(wind) };
       } catch (e) { return null; }
     };
     const safeKind = () => hooks.safe(kind, 0);
@@ -3672,11 +3683,12 @@
       const long = many * PIXEL, back = long - PIXEL;
       S.fill(self, x - (ux > 0 ? back : 0), y - (uy > 0 ? back : 0), ux ? long : PIXEL, uy ? long : PIXEL, colour, alpha);
     }
-    // Gusts crossing the whole screen, more and faster in a stronger wind. Drawn once a frame, with the first player.
+    // Gusts crossing the whole screen. Their speed is how hard the wind pushes a pass: twice the push, twice as fast. Drawn once a frame, with the first player.
     // They blow over the field at one speed, whatever the camera does: the same patch of gusts, WIDE by HIGH, again and again.
+    const FASTEST = 300;                                       // px a second, in the worst wind
     const WIDE = 1120, HIGH = 700, EDGE = 80;                  // EDGE: more than the length of a gust, so none goes while its tail still shows
     function wind(self, sky, now) {
-      const view = mod.view, force = Number(sky[N.wind]);
+      const view = mod.view, force = windShare(Number(sky[N.wind]));
       if (!(force > 0) || !view || view.frame === drawnFrame) return;
       drawnFrame = view.frame;
       const took = now - blownAt;
@@ -3684,11 +3696,11 @@
       pace = took > 200 ? 16 : pace + (Math.min(50, took) - pace) * 0.1;      // frames never take quite the same time: evened out, or the gusts shake
       blown += pace / 1000;
       const [ux, uy] = heading(sky), slant = ux && uy ? Math.SQRT1_2 : 1, wrap = (v, size) => ((v % size) + size) % size;
-      for (let i = 0; i < 3 + force * 1.3; i++) {
-        const gone = blown * (70 + force * 24) * (0.85 + (i % 4) * 0.1) * slant, side = i % 2 ? PIXEL : -PIXEL;
+      for (let i = 0; i < 15 * force; i++) {
+        const gone = blown * FASTEST * force * (0.85 + (i % 4) * 0.1) * slant, side = i % 2 ? PIXEL : -PIXEL;
         const left = view.x - EDGE + wrap(i * 0.618 * WIDE + gone * ux - view.x, WIDE), top = view.y - EDGE + wrap((i * 0.381 + 0.13) * HIGH + gone * uy - view.y, HIGH);
         // A long line, and a short one trailing it a pixel to the side.
-        const front = Math.round((8 + (i % 3) * 3 + force * 0.5) * slant), gap = Math.round(3 * slant), tail = Math.round((4 + (i % 2) * 2) * slant), behind = (front + gap) * PIXEL;
+        const front = Math.round((4 + (i % 3) * 3 + force * 9) * slant), gap = Math.round(3 * slant), tail = Math.round((4 + (i % 2) * 2) * slant), behind = (front + gap) * PIXEL;
         for (let x = left; x < view.x + view.w + EDGE; x += WIDE) for (let y = top; y < view.y + view.h + EDGE; y += HIGH) {
           line(self, x, y, ux, uy, front, FLAKE, 1);
           line(self, x - ux * behind - (uy ? side : 0), y - uy * behind + (ux && !uy ? side : 0), ux, uy, tail, FAINT, 1);
@@ -3698,7 +3710,7 @@
     const share = (now, time, i, of) => (now / time + i / of) % 1;       // where one bit is on its way, 0 to 1
     const dot = (self, x, y, size, colour, alpha) => S.fill(self, x - size / 2, y - size / 2, size, size, colour, alpha);
     function onBall(ball, sky, x, y, now) {
-      const type = Number(sky[N.type]), wind = Number(sky[N.wind]), flying = (inReplay() ? mod.replayedBall() === 'flying' : ball[N.state] === BALL_IN_AIR) && ball[N.height] > 1;
+      const type = Number(sky[N.type]), wind = windShare(Number(sky[N.wind])), flying = (inReplay() ? mod.replayedBall() === 'flying' : ball[N.state] === BALL_IN_AIR) && ball[N.height] > 1;
       if (wasUp && !flying && type && !(inReplay() ? mod.replayedBall() === 'held' : ball[N.holder] > 0)) splash = { x: ball.x, y: ball.y, at: now };
       wasUp = flying;
       if (splash) {
@@ -3708,10 +3720,10 @@
       }
       if (!flying) return;
       if (wind > 0 && !badges.steady()) {
-        const [ux, uy] = heading(sky), slant = ux && uy ? Math.SQRT1_2 : 1, many = 2 + Math.ceil(wind / 2);
+        const [ux, uy] = heading(sky), slant = ux && uy ? Math.SQRT1_2 : 1, many = Math.ceil(wind * 7);
         for (let i = 0; i < many; i++) {
-          const t = share(now, 620 - wind * 28, i * 0.618, 1), at = (t - 0.5) * (56 + wind * 3) * slant, lane = ((i * 7) % 5 - 2) * 6 * slant;
-          line(ball, x + ux * at - uy * lane, y + uy * at + ux * lane, ux, uy, Math.round((4 + wind / 2) * slant), FLAKE, Math.sin(t * Math.PI) * 0.75);
+          const t = share(now, 370 / wind, i * 0.618, 1), at = (t - 0.5) * 80 * slant, lane = ((i * 7) % 5 - 2) * 6 * slant;
+          line(ball, x + ux * at - uy * lane, y + uy * at + ux * lane, ux, uy, Math.round((3 + wind * 6) * slant), FLAKE, Math.sin(t * Math.PI) * 0.75);
         }
       }
       if (type === 1) {

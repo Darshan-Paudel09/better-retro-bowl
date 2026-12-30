@@ -14,7 +14,7 @@
     ['plays', 'NEW PLAYS', 'NEW FORMATIONS AND ROUTES, EACH ROUTE IN ITS OWN COLOR. TAP A PLAYER WITH A BLUE ROUTE TO HAND OFF.'],
     ['myPlays', 'MY PLAYS', 'DRAW UP TO 3 PLAYS AND CALL EACH ONCE A GAME. UNLOCKED BY A 4 STAR OFFENSE COACH, A 4 STAR QB, AND BOTH AT 5 STARS.'],
     ['legend', 'LEGEND', 'A LEVEL HARDER THAN EXTREME, WITH A DEFENSE THAT LEARNS. TURN THIS ON, THEN PICK LEGEND UNDER DIFFICULTY.'],
-    ['weather', 'WEATHER', 'RAIN: SHORTER THROWS AND MORE MISTAKES. SNOW: EVERYONE IS SLOWER. WIND PUSHES PASSES. IT ONLY SWITCHES ON YOU WITH DRIVE DIRECTION ON BOTH. STARTS NEXT GAME.'],
+    ['weather', 'WEATHER', 'RAIN: SHORTER THROWS AND MORE MISTAKES. SNOW: EVERYONE IS SLOWER. WIND PUSHES PASSES: THE YARDS NEXT TO THE ARROW ARE HOW FAR IT MOVES A 40 YARD THROW. IT ONLY SWITCHES ON YOU WITH DRIVE DIRECTION ON BOTH. STARTS NEXT GAME.'],
     ['badges', 'BADGES', '1 BADGE AT 5 STARS, 2 AT 6, FOR OFFENSE AND KICKERS. PICK THEM ON HIS PAGE. REMOVING ONE COSTS 25 CREDITS. 6 STARS NEEDS A TALENT SPOTTER ON OFFENSE AND TAKES A FEW SEASONS.'],
     ['positions', 'POSITIONS', 'PLAY ONE RB, TE OR WR AT ANOTHER OF THOSE SPOTS. PRESS SWITCH ON THE ROSTER.'],
     ['bonus', 'BONUS', 'EARN DOUBLE ON EXTREME AND TRIPLE ON LEGEND. PICK COACHING CREDITS, XP OR BOTH. NO EXTRA XP PAST 5 STARS.'],
@@ -1220,7 +1220,8 @@
     drawBadges();
   });
 
-  // RAIN or SNOW, and how strong the wind is with an arrow the way it blows, coloured by how strong it is. The same number, 0 to 9, the game shows on kicks.
+  // RAIN or SNOW, and how strong the wind is with an arrow the way it blows, longer and coloured by how strong it is, and
+  // how many yards it moves a 40 yard pass. The same number, 0 to 9, the game shows on kicks.
   const WIND_COLORS = [WHITE, '#4be36a', '#ffe14d', '#ff3b30', '#8a0000'];
   const windColor = (n) => WIND_COLORS[n <= 2 ? 0 : n <= 4 ? 1 : n <= 6 ? 2 : n <= 8 ? 3 : 4];
   const skySign = surface(300, 30, 'pointer-events:none;');
@@ -1229,22 +1230,24 @@
     const sky = inMatch && window.__brb.sky ? window.__brb.sky() : null;
     if (sky) {
       const label = [['', 'RAIN', 'SNOW'][sky.type], sky.wind > 0 ? String(sky.wind) : ''].filter(Boolean).join('  ');
-      if (skyShown !== label + sky.dir) {
-        skyShown = label + sky.dir;
+      const yards = sky.yards > 0 ? `${sky.yards} YD` : '', now = `${label}|${sky.dir}|${yards}`;
+      if (skyShown !== now) {
+        skyShown = now;
         const g = skySign.getContext('2d');
         g.imageSmoothingEnabled = false;
         g.clearRect(0, 0, 300, 30);
         g.fillStyle = 'rgba(0,0,0,.75)';                // it sits on the crowd
-        g.fillRect(0, 0, 14 + measure(label, 1) + (sky.wind > 0 ? 38 : 0), 30);
+        g.fillRect(0, 0, 14 + measure(label, 1) + (sky.wind > 0 ? 38 : 0) + (yards ? measure(yards, 1) + 8 : 0), 30);
         text(g, label, 7, 6);
         if (sky.wind > 0) {
           const a = sky.dir * Math.PI / 4, dx = Math.cos(a), dy = -Math.sin(a), x = measure(label, 1) + 31, y = 15;
-          const n = sky.wind, arrow = (width, color) => {
-            pixelLine(g, x - dx * 11, y - dy * 11, x + dx * 11, y + dy * 11, width, color);
-            for (const turn of [2.5, -2.5]) pixelLine(g, x + dx * 11, y + dy * 11, x + dx * 11 + Math.cos(-a + turn) * 9, y + dy * 11 + Math.sin(-a + turn) * 9, width, color);
+          const n = sky.wind, long = 10 * sky.share, head = 4 + 4 * sky.share, arrow = (width, color) => {
+            pixelLine(g, x - dx * long, y - dy * long, x + dx * long, y + dy * long, width, color);
+            for (const turn of [2.5, -2.5]) pixelLine(g, x + dx * long, y + dy * long, x + dx * long + Math.cos(-a + turn) * head, y + dy * long + Math.sin(-a + turn) * head, width, color);
           };
           if (n > 8) arrow(8, WHITE);                      // the dark reds need an outline to show up
           arrow(4, windColor(n));
+          text(g, yards, x + 22, 6);
         }
       }
     }
