@@ -236,3 +236,49 @@ test('the men who really sit are marked as backups', () => {
   assert.deepEqual(backups, ['Back2', 'EndA', 'EndC']);
   assert.equal(s.of('Passer').backup, 'by the game');
 });
+
+const trade = (s, name, at) => s.page.trade(s.ids[name], at);
+const sitting = (s) => ROSTER.map(([n]) => n).filter((n) => s.of(n).resting);
+test('the switched man swaps with a starter of his own position, whichever of the two you drag', () => {
+  for (const from of ['out', 'home']) {
+    const s = season(ROSTER);
+    s.put('WideC', TE1);                                   // EndA sits
+    const at = s.cards().indexOf('WideA');
+    assert.equal(from === 'out' ? trade(s, 'WideC', at) : trade(s, 'WideA', TE1), true);
+    assert.deepEqual(s.cards(), ['Back', 'WideA', 'EndB', 'WideB', 'WideC']);
+    assert.deepEqual(sitting(s), []);
+    assert.equal(s.walkOn(TE, 1).pmap, s.ids.WideA);
+    assert.equal(trade(s, 'WideC', TE1), true);          // and back
+    assert.deepEqual(s.cards(), ['Back', 'WideC', 'EndB', 'WideA', 'WideB']);
+  }
+});
+test('after a swap the switched man starts at home, also when a better man was on the bench', () => {
+  const s = season([...ROSTER, ['WideD', WR, 2]]);
+  s.put('WideD', TE2);
+  assert.equal(trade(s, 'WideA', TE2), true);
+  assert.deepEqual(s.cards(), ['Back', 'EndA', 'WideA', 'WideB', 'WideD']);
+  assert.deepEqual(sitting(s), ['WideC']);
+});
+test('the switched man swaps with the starter next to him at the same position', () => {
+  const s = season(ROSTER);
+  s.put('EndC', WR1);
+  assert.deepEqual(s.cards().slice(WR1), ['EndC', 'WideB']);
+  assert.equal(trade(s, 'WideB', WR1), true);
+  assert.deepEqual(s.cards(), ['Back', 'EndA', 'EndB', 'WideB', 'EndC']);
+  assert.equal(trade(s, 'EndC', WR1), true);
+  assert.deepEqual(s.cards().slice(WR1), ['EndC', 'WideB']);
+});
+test('a swap that would leave two men out of position, or without the switched man, is refused', () => {
+  const s = season(ROSTER);
+  s.put('WideC', TE1);
+  const before = s.cards();
+  assert.equal(trade(s, 'Back', TE1), false);
+  assert.equal(trade(s, 'WideA', WR2), false);
+  assert.deepEqual(s.cards(), before);
+});
+test('a man dropped on the switched man takes over his spot, and the other tight end stays', () => {
+  const s = season(ROSTER);
+  s.put('WideA', TE1);
+  assert.equal(s.put('Back2', TE1), true);
+  assert.deepEqual(s.cards(), ['Back', 'Back2', 'EndB', 'WideA', 'WideB']);
+});
