@@ -19,6 +19,10 @@ jobs:
         with:
           persist-credentials: false
 
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
       - name: Build
         run: python3 build.py
 
@@ -38,3 +42,7 @@ jobs:
           for file in menu.js qb.js field.js better-retro-bowl.user.js; do
             node --check "$file"
           done
+
+      - name: Tests
+        if: hashFiles('tests/*.test.js') != ''
+        run: node --test "tests/*.test.js"
