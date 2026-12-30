@@ -1,0 +1,54 @@
+# Pushing a tag like v1.0.4 publishes a release, which updates the mod for everyone who has it.
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Tag matches VERSION in build.py
+        env:
+          TAG: ${{ github.ref_name }}
+        run: |
+          version=$(python3 -c 'import build; print(build.VERSION)')
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::The tag is $TAG but VERSION in build.py is $version, so the tag should be v$version."
+            exit 1
+          fi
+
+  check:
+    uses: ./.github/workflows/check.yml
+
+  release:
+    needs: [version, check]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write   # to create the release
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      # Tampermonkey installs and updates from releases/latest/download/better-retro-bowl.user.js,
+      # so the attached file has to keep that exact name.
+      - name: Publish the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" better-retro-bowl.user.js \
+            --verify-tag \
+            --title "Better Retro Bowl ${TAG#v}" \
+            --generate-notes

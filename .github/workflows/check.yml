@@ -1,0 +1,40 @@
+# Builds the mod and checks that the committed scripts match src/.
+name: Check
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:        # release.yml runs these same checks
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - name: Build
+        run: python3 build.py
+
+      - name: Built files are up to date
+        run: |
+          files=(menu.js qb.js field.js better-retro-bowl.user.js)
+          changed=$(git status --porcelain -- "${files[@]}")
+          if [ -n "$changed" ]; then
+            echo "$changed"
+            git --no-pager diff --stat -- "${files[@]}"
+            echo "::error::The built files don't match src/. Run 'python build.py' and commit the result."
+            exit 1
+          fi
+
+      - name: Syntax
+        run: |
+          for file in menu.js qb.js field.js better-retro-bowl.user.js; do
+            node --check "$file"
+          done

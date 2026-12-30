@@ -121,6 +121,26 @@ Files in one `src/` folder are joined in name order into one script and share va
 2. Open the site and check the console for `[brb]` messages. The mod finds the game's functions by what they do, not by name, so most builds need nothing else. It says what it could not find.
 3. Put ad or layout fixes for that site in `src/menu/40-site-fixes.js`.
 
+## Releasing
+
+A release updates the mod for everyone who has it, because Tampermonkey installs the newest one by itself.
+
+1. Change `VERSION` in `build.py`, run `python build.py`, and commit and push everything to `main`.
+2. Wait for the **Check** run on that commit to pass in the [Actions tab](https://github.com/Darshan-Paudel09/better-retro-bowl/actions).
+3. Tag that commit with the same version and push the tag:
+
+   ```
+   git tag v1.0.4
+   git push origin v1.0.4
+   ```
+
+4. The **Release** run checks everything again and publishes the release with `better-retro-bowl.user.js` attached. If the tag doesn't match `VERSION`, or a check fails, nothing is published.
+5. Open the new release and edit its text to say what changed. GitHub only fills in a basic list.
+
+Don't make the release by hand on GitHub's Releases page: the run would then fail because the release already exists.
+
+If the run failed because of a mistake in the code, delete the tag with `git push origin --delete v1.0.4` and `git tag -d v1.0.4`, fix it, and tag again.
+
 ## License
 
 [MIT](LICENSE). It covers the code of this mod only, not Retro Bowl itself, which belongs to its developers.
