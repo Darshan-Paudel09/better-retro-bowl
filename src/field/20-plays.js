@@ -741,7 +741,7 @@
       return askWide.apply(this, arguments);
     };
     installPractice(N, inst, controllerId);
-    installReplay(N, inst, controllerId);
+    installReplay(N, inst, controllerId, hooks, team);
     const roster = installOneOfEach(N);
     installOutOfPosition(N, hooks, team);              // under the playbook and badges, which need his spot on the field
     installPlaybook(N, inst, controllerId, touch, roster);

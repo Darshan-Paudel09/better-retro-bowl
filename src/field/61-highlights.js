@@ -22,16 +22,22 @@
       const gained = yards(ball[N.xdead]);
       return [gained >= 0 ? `${gained} YD GAIN` : `${-gained} YD LOSS`, 0];
     };
+    // The score before and after it, [you, them]: the game adds the points after the replay. null in practice, where it means nothing.
+    const scoring = (reason) => {
+      if (mod.practice.active) return null;
+      const match = inst(controllerId), us = Number(match[N.human_team]), side = Number(match[N.possession]), [label, points] = outcome(match, inst(world[N.master_ball]), reason);
+      const before = [us, 1 - us].map((one) => Number(match[N.team_score][one])), after = [before[0] + (us === side ? points : 0), before[1] + (us === side ? 0 : points)];
+      return { label, points, side, before, after, quarter: Number(match[N.quarter]) };
+    };
     mod.replayAbout = () => {
-      const match = inst(controllerId), ball = inst(world[N.master_ball]), us = Number(match[N.human_team]), game = mod.gameNow();
-      const [label, points] = outcome(match, ball, replay.reason());
-      if (mod.practice.active) return { career: mod.careerNow(), year: Number(game[N.year]), week: Number(game[N.week]), practice: true, label, score: '' };     // its score and clock mean nothing
-      const before = [us, 1 - us].map((side) => Number(match[N.team_score][side]));
-      const after = [before[0] + (us === Number(match[N.possession]) ? points : 0), before[1] + (us === Number(match[N.possession]) ? 0 : points)];   // the game adds them after the replay
-      const quarter = Number(match[N.quarter]), left = Math.max(0, Number(match[N.minutes]) * 60 + Number(match[N.seconds]));
+      const match = inst(controllerId), us = Number(match[N.human_team]), game = mod.gameNow(), told = scoring(replay.reason());
+      const about = { career: mod.careerNow(), year: Number(game[N.year]), week: Number(game[N.week]), ...replay.story.about() };
+      if (!told) return { ...about, practice: true, label: outcome(match, inst(world[N.master_ball]), replay.reason())[0], score: '' };
+      const { label, points, before, after, quarter } = told, left = Math.max(0, Number(match[N.minutes]) * 60 + Number(match[N.seconds]));
+      const time = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
       return {
-        career: mod.careerNow(), year: Number(game[N.year]), week: Number(game[N.week]), round: roundOf(game), them: String(replay.lookUp(match[N.team][1 - us], 'tla')), label,
-        before: before.join('-'), score: after.join('-'), points, clock: `${quarter > 4 ? 'OT' : `Q${quarter}`} ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`,
+        ...about, round: roundOf(game), them: String(replay.lookUp(match[N.team][1 - us], 'tla')), label,
+        before: before.join('-'), score: after.join('-'), points, quarter, left: time, clock: `${quarter > 4 ? 'OT' : `Q${quarter}`} ${time}`,
       };
     };
     mod.endReplay = replay.finish;
@@ -39,4 +45,5 @@
     mod.seekReplay = (frame) => { world[N.replay_frame] = frame; };
     mod.replayLength = replay.length;
     mod.replayShare = () => world[N.replay_frame] / replay.length();
+    return scoring;
   }

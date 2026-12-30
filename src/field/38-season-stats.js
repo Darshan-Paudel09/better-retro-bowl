@@ -122,7 +122,7 @@
         })].map(String).concat([line.won]);
         return {
           facts: factsOf(map, mine, season), badges: worn, awards: won([], awards),
-          id, name: `${POSITIONS[position] || ''} - ${window[team.read](map, 'fname')} ${window[team.read](map, 'lname')}`.toUpperCase(), earlier: missing > 0,
+          id, ...Object.fromEntries([['first', 'fname'], ['last', 'lname']].map(([key, from]) => [key, String(window[team.read](map, from)).toUpperCase()])), name: `${POSITIONS[position] || ''} - ${window[team.read](map, 'fname')} ${window[team.read](map, 'lname')}`.toUpperCase(), earlier: missing > 0,
           tables: tables.map((table) => ({
             title: table, heads: ['YEAR', 'AGE', 'G', 'DIF', ...TABLES[table].map(([head]) => head), ''], rows: lines.map((line) => cells(line, table)),
             total: cells({ name: 'CAREER', age: '', games, level: mostly(rows), stats: total, won: [] }, table),

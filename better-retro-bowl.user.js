@@ -1586,10 +1586,10 @@
     for (let i = 0; i < 4; i++) g.fillRect(box[0] + 36 - 4 * (i + 1), box[1] + 22 + (way < 0 ? i : 3 - i) * 4, 8 * (i + 1), 4);
   }
   // His awards on one line: the picture, the name and how many, so this also tells what the pictures in the rows are.
-  function drawAwards(g, awards, left, y) {
+  function drawAwards(g, awards, left, y, right = 954) {
     if (!awards.length) { text(g, 'NONE', left, y + 4); return; }
     const many = (n) => (n > 1 ? `X${n}` : ''), wide = (names) => awards.reduce((sum, { key, name, n }) => sum + awardWide(key) + measure(names ? [name, many(n)].join(' ').trim() : many(n), 1) + 14, 0);
-    const names = left + wide(true) <= 954;                     // without the names if he won everything
+    const names = left + wide(true) <= right;                     // without the names if he won everything
     awards.reduce((x, { key, name, n }) => {
       const words = names ? [name, many(n)].join(' ').trim() : many(n);
       drawAward(g, key, x, y);
@@ -1798,7 +1798,7 @@
     if (!nextUp()) return;
     if (saving()) { film.hurry = true; update(); } else window.__brb.endReplay();
   });
-  const throwOut = (id) => onShelf('readwrite', (list, videos) => { list.delete(id); videos.delete(id); });
+  const throwOut = (id) => onShelf('readwrite', (list, videos) => { list.delete(id); videos.delete(id); }).then(() => { knownOf = null; });
   function endFilm() {
     if (!film) return;
     const { recorder, wanted } = film;
@@ -1845,14 +1845,42 @@
   async function keepClip(clip, video) {
     try {
       if (!video.size) throw new Error('the video is empty');
+      clip.big = window.__brb.playMark(clip.play) || clip.big;
       await onShelf('readwrite', (clips, videos) => { clips.put(clip); videos.put(video, clip.id); });
       justSaved = clip.id;
+      knownOf = null;
     } catch (e) { console.warn('[brb] could not save the highlight', e); tell('NOT SAVED'); }
     keeping = false;
     drawFavorite();
   }
 
-  // ----- the pages: a season's list, and one highlight -----
+  // A play turned out to matter more: the touchdown the extra point won it with, or the last score that took the lead.
+  window.__brb.playMarked = (plays, big) => {
+    onShelf('readwrite', (list) => {
+      const ask = list.openCursor();
+      ask.onsuccess = () => {
+        const at = ask.result;
+        if (!at) return;
+        if (plays.includes(at.value.play)) at.update({ ...at.value, big });
+        at.continue();
+      };
+    }).catch((e) => console.warn('[brb] could not update the highlight', e));
+  };
+  // His number for life can go to a new player once he is gone, so one of his names has to fit too. You can change those.
+  const isHis = (c, him) => (c.who || []).some((one) => one.id === him.id && (one.first === him.first || one.last === him.last));
+  // This career's highlights, for the button on a player's stats. Read again after one is added or thrown out.
+  let known = [], knownOf = null;
+  function anyOf(him) {
+    if (!filmType || !career) return false;
+    if (knownOf !== career) {
+      const mine = knownOf = career;
+      known = [];
+      onShelf('readonly', (list) => list.getAll()).then((all) => { if (knownOf === mine) known = all.filter((c) => c.career === mine).map(({ who }) => ({ who })); }, (e) => console.warn('[brb] could not read the highlights', e));
+    }
+    return known.some((c) => isHis(c, him));
+  }
+
+  // ----- the pages: a season's list, or a player's, and one highlight -----
   const PER_PAGE = 6;
   const clipAt = (i) => [98 + (i % 3) * 264, 112 + Math.floor(i / 3) * 174, 236, 168];
   const SEASON_LESS = [290, 54, 64, 50], SEASON_MORE = [606, 54, 64, 50], PAGE_LESS = [350, 472, 64, 50], PAGE_MORE = [546, 472, 64, 50];
@@ -1863,8 +1891,9 @@
   Object.assign(reel, { loop: true, muted: true, playsInline: true });
   reel.addEventListener('click', () => { if (making) return; if (reel.paused) reel.play(); else reel.pause(); });
   document.body.append(reel);
-  reel.addEventListener('ended', () => { if (run) step(1); });
-  let run = null;                                     // PLAY ALL: the season's highlights in the order they happened, and which one is on
+  reel.addEventListener('ended', () => { if (run && loaded === clip) step(1); });
+  let run = null, loaded = null;                      // PLAY ALL: the highlights in the order they happened, and which one is on. loaded: the one in the player
+  let whose = null;                                    // whose highlights these are, or null for a season's
   let onClips = false, clips = null, season = 1, clipPage = 0, clip = null, sure = false, clipNote = '';
   const pictures = new Map();                         // by highlight, while the page is open
   // The part that was filmed fast plays at the speed it had.
@@ -1888,21 +1917,43 @@
     reel.onseeked = () => { reel.onseeked = null; recorder.start(); reel.play().catch(fail); };
   });
   const seasons = () => [...new Set(clips.map((c) => c.year))].sort((a, b) => a - b);
-  const ofSeason = () => clips.filter((c) => c.year === season);
+  const ofSeason = () => (whose ? clips : clips.filter((c) => c.year === season));
   const pages = () => Math.max(1, Math.ceil(ofSeason().length / PER_PAGE));
-  async function openClips() {
+  async function openClips(him = null) {
+    whose = him;
     onClips = true;
     clips = null;
     clipNote = '';
     clipPage = 0;
     try {
       const all = await onShelf('readonly', (list) => list.getAll());
-      clips = all.filter((c) => c.career === career).sort((a, b) => b.id - a.id);
+      if (whose !== him) return;                         // closed again meanwhile
+      clips = all.filter((c) => c.career === career && (!him || isHis(c, him))).sort((a, b) => b.id - a.id);
       season = seasons().pop() || 1;
     } catch (e) { console.warn('[brb] could not read the highlights', e); clips = []; clipNote = 'YOUR HIGHLIGHTS COULD NOT BE READ.'; }
+    if (pageOpen && onClips && whose && clips.length) playAll();
     if (pageOpen && onClips) drawPage();
   }
-  function unload() { if (reel.src) { reel.pause(); URL.revokeObjectURL(reel.src); reel.removeAttribute('src'); reel.load(); } }
+  // From his stats: his career's highlights start right away, and Back shows them all.
+  function openCareerClips() {
+    const him = whoseStats();
+    if (!him) return;
+    pageOpen = true;
+    openClips(him);
+    drawPage();
+    update();
+  }
+  // On his stats page, at the bottom of his career's, when he has any.
+  const CAREER_AT = [327, 203, 130, 16], careerOpen = surface(260, 32, 'cursor:pointer;');
+  function drawCareerOpen() {
+    const g = careerOpen.getContext('2d');
+    g.clearRect(0, 0, 260, 32);
+    stepped(g, WHITE, 0, 0, 260, 32, 4);
+    stepped(g, RED, 4, 4, 252, 24, 2);
+    text(g, 'HIGHLIGHTS', 130, 9, 0.5);
+  }
+  careerOpen.addEventListener('click', openCareerClips);
+  function unload() { if (reel.src) { reel.pause(); URL.revokeObjectURL(reel.src); reel.removeAttribute('src'); reel.load(); } loaded = null; }
   function closeClip() {
     unload();
     clip = run = null;
@@ -1915,7 +1966,7 @@
   function step(by) {
     const next = run.list[run.at + by];
     if (!next) closeClip();
-    else { run.at += by; run.by = by; unload(); openClip(next); }
+    else { run.at += by; run.by = by; openClip(next); }
     if (pageOpen && onClips) drawPage();
   }
   // A video that is gone is passed over, in the direction you were going.
@@ -1932,23 +1983,54 @@
       const video = await onShelf('readonly', (list, videos) => videos.get(picked.id));
       if (clip !== picked) return;                    // closed again meanwhile
       if (!video) throw new Error('the video is gone');
-      reel.src = URL.createObjectURL(video);
+      const old = reel.src;
+      reel.src = URL.createObjectURL(video);          // straight from one to the next, without hiding it in between
+      if (old) URL.revokeObjectURL(old);
+      loaded = picked;
       reel.play().catch(() => {});                    // a click plays it then
       keepPace(picked);
       update();
     } catch (e) { console.warn('[brb] could not open the highlight', e); if (clip !== picked) return; if (run) { leaveOut(); return; } clipNote = 'THIS VIDEO COULD NOT BE OPENED.'; drawPage(); }
   }
   const whenOf = (c) => c.practice ? 'PRACTICE' : `${c.round || `WEEK ${c.week}`}${c.round && c.round.length > 9 ? '' : ' VS'} ${c.them}`;     // it has to fit on a card
-  const scoreOf = (c) => `${c.score}${c.points ? ` +${c.points}` : ''}${c.clock ? ` ${c.clock}` : ''}`;
+  const scoreOf = (c) => `${c.score}${c.clock ? ` ${c.clock}` : ''}`;
+  // What it meant, when it decided the game: GAME WINNER, GAME TYING TD.
+  const BIG = { winner: 'GAME WINNER', tying: 'GAME TYING', ahead: 'GO AHEAD' };
+  const kindOf = (c) => (/TOUCHDOWN|TD/.test(c.label) ? ' TD' : /FIELD GOAL/.test(c.label) ? ' FG' : c.points === 2 ? ' 2 PTS' : ' KICK');
+  const headOf = (c) => (c.big ? BIG[c.big] + (c.big === 'winner' ? '' : kindOf(c)) : c.label);
+  const leftOf = (c) => (c.big && c.left ? `, ${c.left} LEFT${c.quarter > 4 ? ' IN OT' : ''}` : '');
+  const namesOf = (c) => (c.who || []).map((one) => one.name).join(' TO ');
+  // On a card there is room for one name: who had it last, or on a player's own page who was on the other end.
+  const nameOf = (c) => {
+    const who = c.who || [];
+    if (who.length < 2) return who.length ? who[0].name : '';
+    return !whose ? who[1].name : who[0].id === whose.id ? `TO ${who[1].name}` : `FROM ${who[0].name}`;
+  };
+  const fit = (words, room) => { let out = words; while (out && measure(out, 1) > room) out = out.slice(0, -1); return out; };
+  // What the page says about a player: his career in numbers.
+  const CAREER_STATS = { PASSING: ['YDS', 'TD', 'INT', 'PCT'], RUSHING: ['ATT', 'YDS', 'TD', 'AVG'], RECEIVING: ['REC', 'YDS', 'TD', 'AVG'], KICKING: ['FGM', 'PCT', 'LNG', 'XPM'] };
+  function whoseStats() {
+    const his = window.__brb.bySeason ? window.__brb.bySeason() : null;
+    if (!his) return null;
+    const { heads, total, rows, title } = his.tables[0], of = (head) => total[heads.indexOf(head)];
+    const years = his.facts.find(([what]) => what === 'SEASON'), rating = his.facts.find(([what]) => what === 'RATING');
+    return {
+      id: his.id, first: his.first, last: his.last, name: his.name, awards: his.awards,
+      facts: `SEASONS ${years ? years[1] : rows.length}   GAMES ${of('G')}${rating && rating[1] !== '-' ? `   RATING ${rating[1]}` : ''}`,
+      stats: (CAREER_STATS[title] || []).filter((head) => of(head) !== undefined && of(head) !== '-').map((head) => `${of(head)} ${head}`).join('   '),
+    };
+  }
   function drawClips(g) {
     g.fillStyle = BLUE;
     g.fillRect(0, 0, 960, 540);
     button(g, BACK, RED, '<');
     if (clip) {
-      text(g, clip.label, 150, 26);
-      text(g, `SEASON ${clip.year} ${whenOf(clip)}`, 850, 26, 1);
+      const pair = (left, right, y) => { text(g, right, 850, y, 1); text(g, fit(left, 680 - measure(right, 1)), 150, y); };
+      const names = namesOf(clip), head = headOf(clip) + leftOf(clip), when = `SEASON ${clip.year} ${whenOf(clip)}`;
+      if (whose) { pair(whose.name, whose.stats, 10); pair(clip.big ? head : [clip.label, names].filter(Boolean).join(': '), when, 34); } else { pair(head, when, 10); pair(clip.big ? [clip.label, names].filter(Boolean).join(': ') : names, '', 34); }
       text(g, clip.points && clip.before ? `${clip.before} TO ${clip.score}` : clip.score, 150, 474);
       if (clip.clock) text(g, clip.clock, 150, 500);
+      if (whose && clip.big && run) clip.who.forEach((one, i) => text(g, fit(one.name + (clip.who[i + 1] ? ' TO' : ''), 270), 954, 474 + i * 26, 1));      // the lines on top are full
       g.fillStyle = '#000';
       g.fillRect(...SCREEN);
       if (run) {
@@ -1962,30 +2044,36 @@
       button(g, THROW_OUT, sure ? RED : BLUE, sure ? 'SURE?' : 'DELETE');
       return;
     }
-    text(g, 'HIGHLIGHTS', 480, 19, 0.5, 2);
+    text(g, whose ? whose.name : 'HIGHLIGHTS', 480, 19, 0.5, 2);
     if (!clips) { text(g, 'LOADING', 480, 250, 0.5); return; }
     if (!clips.length) {
-      (clipNote ? [clipNote] : !filmType ? ['THIS BROWSER CAN NOT SAVE HIGHLIGHTS.'] : ['NO HIGHLIGHTS YET.', 'TURN ON REPLAYS, THEN PRESS FAVORITE DURING ONE.', 'EACH CAREER HAS ITS OWN.'])
+      (clipNote ? [clipNote] : whose ? ['NO HIGHLIGHTS OF THIS PLAYER.'] : !filmType ? ['THIS BROWSER CAN NOT SAVE HIGHLIGHTS.'] : ['NO HIGHLIGHTS YET.', 'TURN ON REPLAYS, THEN PRESS FAVORITE DURING ONE.', 'EACH CAREER HAS ITS OWN.'])
         .forEach((line, i) => text(g, line, 480, 220 + i * 32, 0.5));
       return;
     }
     const all = seasons(), at = all.indexOf(season);
-    text(g, `SEASON ${season}`, 480, 70, 0.5);
-    if (at > 0) button(g, SEASON_LESS, RED, '<');
-    if (at < all.length - 1) button(g, SEASON_MORE, RED, '>');
+    if (whose) {
+      text(g, whose.facts, 98, 52);
+      text(g, fit(whose.stats, 570), 98, 71);
+      if (whose.awards.length) drawAwards(g, whose.awards, 98, 87, 670);
+    } else {
+      text(g, `SEASON ${season}`, 480, 70, 0.5);
+      if (at > 0) button(g, SEASON_LESS, RED, '<');
+      if (at < all.length - 1) button(g, SEASON_MORE, RED, '>');
+    }
     if (ofSeason().length > 1) button(g, PLAY_ALL, RED, 'PLAY ALL');
     ofSeason().slice(clipPage * PER_PAGE, (clipPage + 1) * PER_PAGE).forEach((c, i) => {
       const [x, y, w] = clipAt(i), img = pictures.get(c.id);
       panel(g, clipAt(i));
       g.fillStyle = '#000';
-      g.fillRect(x + 6, y + 6, 224, 96);
+      g.fillRect(x + 6, y + 6, 224, 78);
       if (!img) {
         const picture = new Image();
         pictures.set(c.id, picture);
         picture.onload = () => { if (pageOpen && onClips && !clip) drawPage(); };
         picture.src = c.picture;
-      } else if (img.complete && img.naturalWidth) g.drawImage(img, 0, 20, 448, 192, x + 6, y + 6, 224, 96);
-      [c.label, whenOf(c), scoreOf(c)].forEach((line, k) => text(g, line, x + w / 2, y + 106 + k * 20, 0.5));
+      } else if (img.complete && img.naturalWidth) g.drawImage(img, 0, 38, 448, 156, x + 6, y + 6, 224, 78);
+      [headOf(c), nameOf(c), whose ? `S${c.year} ${whenOf(c).replace('WEEK ', 'W')}` : whenOf(c), scoreOf(c)].filter(Boolean).forEach((line, k) => text(g, fit(line, w - 4), x + w / 2, y + 89 + k * 19, 0.5));
     });
     if (pages() > 1) {
       text(g, `${clipPage + 1} OF ${pages()}`, 480, 488, 0.5);
@@ -2023,9 +2111,15 @@
       }, (e) => console.warn('[brb] could not delete the highlight', e));
       return;
     }
-    if (hit(BACK)) { onClips = false; pictures.clear(); return; }
+    if (hit(BACK)) {
+      onClips = false;
+      pictures.clear();
+      if (whose) { whose = null; pageOpen = false; update(); }
+      return;
+    }
     if (!clips || !clips.length) return;
     const all = seasons(), at = all.indexOf(season);
+    if (whose && (hit(SEASON_LESS) || hit(SEASON_MORE))) return;
     if (hit(SEASON_LESS) && at > 0) { season = all[at - 1]; clipPage = 0; }
     else if (hit(SEASON_MORE) && at < all.length - 1) { season = all[at + 1]; clipPage = 0; }
     else if (hit(PLAY_ALL) && ofSeason().length > 1) playAll();
@@ -2460,7 +2554,7 @@
     [node.style.left, node.style.top, node.style.width, node.style.height] = spot;
   }
   drawOpen();
-  loadArt(() => { drawOpen(); drawBadgeOpen(); drawSpotOpen(); if (spotsUp) drawSpots(); wornShown = ''; if (badgesOpen) drawBadges(); drawSeasonOpen(); if (seasonsUp) drawSeasons(); drawTitle(); if (pageOpen) drawPage(); });
+  loadArt(() => { drawOpen(); drawBadgeOpen(); drawSpotOpen(); if (spotsUp) drawSpots(); wornShown = ''; if (badgesOpen) drawBadges(); drawSeasonOpen(); drawCareerOpen(); if (seasonsUp) drawSeasons(); drawTitle(); if (pageOpen) drawPage(); });
   practice.show = drawThrown;
   moveRing();
   let playing = false;
@@ -2473,7 +2567,8 @@
     const lost = !room && Date.now() - started > 20000;
     const name = room ? room() : '';
     const inOptions = name === 'rm_options' || name === 'rm_options2';
-    if (!inOptions && !lost) pageOpen = false;
+    if (!inOptions && !lost && !(whose && name === 'rm_stats_player')) pageOpen = false;
+    if (!pageOpen && whose) { whose = null; onClips = false; pictures.clear(); }
     const boxed = boxUp() || !!toss;
     place(open, canvas, 170, 128, 145, 34, (inOptions || lost) && !pageOpen && !boxed);
     place(page, canvas, 0, 0, 480, 270, pageOpen);
@@ -2515,7 +2610,9 @@
     else if (seasonsUp && shown.id !== seasonOf) drawSeasons();
     const seasonAtRow = onStats && window.__brb.seasonSpot && window.__brb.seasonSpot();
     if (seasonAtRow && seasonOpen.width !== seasonAtRow[2] * 2) drawSeasonOpen(seasonAtRow[2] * 2);
-    place(seasonOpen, canvas, ...(seasonAtRow || [0, 0, 1, 1]), !!seasonAtRow && !seasonsUp && !boxed);
+    place(seasonOpen, canvas, ...(seasonAtRow || [0, 0, 1, 1]), !!seasonAtRow && !seasonsUp && !pageOpen && !boxed);
+    const career = onStats && !seasonsUp && !boxed && !pageOpen && anyOf(shown);
+    place(careerOpen, canvas, ...CAREER_AT, career);
     place(seasonPage, canvas, 0, 0, 480, 270, seasonsUp);
     place(pauseMenu, canvas, 0, 0, 480, 270, paused);
     place(tossPage, canvas, 0, 0, 480, 270, !!toss);
@@ -4149,7 +4246,7 @@
       return askWide.apply(this, arguments);
     };
     installPractice(N, inst, controllerId);
-    installReplay(N, inst, controllerId);
+    installReplay(N, inst, controllerId, hooks, team);
     const roster = installOneOfEach(N);
     installOutOfPosition(N, hooks, team);              // under the playbook and badges, which need his spot on the field
     installPlaybook(N, inst, controllerId, touch, roster);
@@ -7340,7 +7437,7 @@
         })].map(String).concat([line.won]);
         return {
           facts: factsOf(map, mine, season), badges: worn, awards: won([], awards),
-          id, name: `${POSITIONS[position] || ''} - ${window[team.read](map, 'fname')} ${window[team.read](map, 'lname')}`.toUpperCase(), earlier: missing > 0,
+          id, ...Object.fromEntries([['first', 'fname'], ['last', 'lname']].map(([key, from]) => [key, String(window[team.read](map, from)).toUpperCase()])), name: `${POSITIONS[position] || ''} - ${window[team.read](map, 'fname')} ${window[team.read](map, 'lname')}`.toUpperCase(), earlier: missing > 0,
           tables: tables.map((table) => ({
             title: table, heads: ['YEAR', 'AGE', 'G', 'DIF', ...TABLES[table].map(([head]) => head), ''], rows: lines.map((line) => cells(line, table)),
             total: cells({ name: 'CAREER', age: '', games, level: mostly(rows), stats: total, won: [] }, table),
@@ -8145,7 +8242,7 @@
   const BY_BUTTONS = [162, 32, 74];      // left of this and between these: around FAVORITE and NEXT. A tap that just misses them doesn't skip the replay
   const TAP_SLOP = 6;            // a press that moves less than this is a tap
   const PLAYING = 2, REPLAYING = 3;   // what the match is doing
-  function installReplay(N, inst, controllerId) {
+  function installReplay(N, inst, controllerId, hooks, team) {
     const find = (n, ...parts) => Object.keys(window).find((k) => {
       const fn = read(window, k);
       return typeof fn === 'function' && fn.length === n && parts.every((part) => source(fn).includes(part));
@@ -8182,7 +8279,7 @@
     const on = as(false, start), off = window[start], shown = as(false, show), rec = as(false, record), over = as(true, end);
     const skipShow = window[show], skipRecord = window[record];
     // The mod draws the QB's running legs itself, so record him the way he looks, with his throwing arm on the side.
-    const ARM = 'brbArm', REACH = 'brbReach', FLYING = 'brbFlying', SIGNS = 'brbSigns', arms = new Map(), reaches = new Map();
+    const ARM = 'brbArm', REACH = 'brbReach', FLYING = 'brbFlying', SIGNS = 'brbSigns', NOTE = 'brbNote', arms = new Map(), reaches = new Map();
     let recorded = 0, ending = false, why = 0;
     const finish = () => { const match = inst(controllerId); window[end](match, match); };
     window[record] = function (self) {
@@ -8190,9 +8287,10 @@
       recorded++;
       if (self === inst(world[N.master_ball])) {               // what the weather draws on the ball, and the signs that came up
         const result = rec.apply(this, arguments), frame = window[list](self[N.my_replay], window[count](self[N.my_replay]) - 1);
-        if (frame) { frame[FLYING] = Number(self[N.state]) === BALL_IN_AIR ? 'flying' : self[N.holder] > 0 ? 'held' : ''; if (signs.length) frame[SIGNS] = signs.splice(0); }
+        if (frame) { frame[FLYING] = Number(self[N.state]) === BALL_IN_AIR ? 'flying' : self[N.holder] > 0 ? 'held' : ''; if (signs.length) frame[SIGNS] = signs.splice(0); if (story) frame[NOTE] = hooks.safe(() => story.note(self)); }
         return result;
       }
+      if (story) hooks.safe(() => story.seen(self));
       const mod = window.__brb, pose = mod.poseOf && mod.poseOf(self), reach = mod.reachOf && mod.reachOf(self);
       if (!pose && !reach) return rec.apply(this, arguments);
       const result = pose ? mod.posed(self, pose, () => rec.apply(this, arguments)) : rec.apply(this, arguments);
@@ -8236,7 +8334,7 @@
         const result = shown.apply(this, arguments);
         const frame = window[count](self[N.my_replay]) > 0 && window[list](self[N.my_replay], world[N.replay_frame]);
         arms.set(self, frame && frame[ARM]);
-        if (self === inst(world[N.master_ball])) followBall(self, frame);
+        if (self === inst(world[N.master_ball])) { followBall(self, frame); if (story) story.shown(); }
         return result;
       } finally { window[list] = get; }
     };
@@ -8248,13 +8346,21 @@
       if (saving()) return undefined;                 // no skipping while a highlight is saved
       return over.apply(this, arguments);
     };
-    if (window.__brb) installHighlights(N, inst, controllerId, {
+    // What was written down with every moment. get: the game's own list, also while playback has it changed.
+    const get = window[list], moments = () => inst(world[N.master_ball])[N.my_replay];
+    const story = window.__brb ? installStory(N, inst, controllerId, hooks, team, {
+      at: (i) => { const id = moments(), n = window[count](id), frame = n > 0 && get(id, Math.min(n - 1, Math.max(0, Math.trunc(i)))); return frame && frame[NOTE]; },
+      all: () => { const id = moments(), out = []; for (let i = 0; i < window[count](id); i++) { const frame = get(id, i); out.push({ x: Number(frame[0]), note: frame[NOTE] }); } return out; },
+    }) : null;
+    const scoring = window.__brb && installHighlights(N, inst, controllerId, {
+      story,
       lookUp: (map, key) => window[options](map, key),
       length: () => window[count](inst(world[N.master_ball])[N.my_replay]),
       reason: () => why,
       finish: () => { if (playing()) finish(); },
     });
     window[start] = function (self, other, reason) {
+      if (story) hooks.safe(() => story.over(scoring(Number(reason))));
       let play = false;
       try { play = mode() === 2 || (mode() === 1 && big(Number(reason))); } catch (e) { console.warn('[brb] replay skipped', e); }
       if (!recorded) play = false;                 // nothing to show: the replay would sit still forever
@@ -8321,16 +8427,22 @@
       const gained = yards(ball[N.xdead]);
       return [gained >= 0 ? `${gained} YD GAIN` : `${-gained} YD LOSS`, 0];
     };
+    // The score before and after it, [you, them]: the game adds the points after the replay. null in practice, where it means nothing.
+    const scoring = (reason) => {
+      if (mod.practice.active) return null;
+      const match = inst(controllerId), us = Number(match[N.human_team]), side = Number(match[N.possession]), [label, points] = outcome(match, inst(world[N.master_ball]), reason);
+      const before = [us, 1 - us].map((one) => Number(match[N.team_score][one])), after = [before[0] + (us === side ? points : 0), before[1] + (us === side ? 0 : points)];
+      return { label, points, side, before, after, quarter: Number(match[N.quarter]) };
+    };
     mod.replayAbout = () => {
-      const match = inst(controllerId), ball = inst(world[N.master_ball]), us = Number(match[N.human_team]), game = mod.gameNow();
-      const [label, points] = outcome(match, ball, replay.reason());
-      if (mod.practice.active) return { career: mod.careerNow(), year: Number(game[N.year]), week: Number(game[N.week]), practice: true, label, score: '' };     // its score and clock mean nothing
-      const before = [us, 1 - us].map((side) => Number(match[N.team_score][side]));
-      const after = [before[0] + (us === Number(match[N.possession]) ? points : 0), before[1] + (us === Number(match[N.possession]) ? 0 : points)];   // the game adds them after the replay
-      const quarter = Number(match[N.quarter]), left = Math.max(0, Number(match[N.minutes]) * 60 + Number(match[N.seconds]));
+      const match = inst(controllerId), us = Number(match[N.human_team]), game = mod.gameNow(), told = scoring(replay.reason());
+      const about = { career: mod.careerNow(), year: Number(game[N.year]), week: Number(game[N.week]), ...replay.story.about() };
+      if (!told) return { ...about, practice: true, label: outcome(match, inst(world[N.master_ball]), replay.reason())[0], score: '' };
+      const { label, points, before, after, quarter } = told, left = Math.max(0, Number(match[N.minutes]) * 60 + Number(match[N.seconds]));
+      const time = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
       return {
-        career: mod.careerNow(), year: Number(game[N.year]), week: Number(game[N.week]), round: roundOf(game), them: String(replay.lookUp(match[N.team][1 - us], 'tla')), label,
-        before: before.join('-'), score: after.join('-'), points, clock: `${quarter > 4 ? 'OT' : `Q${quarter}`} ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`,
+        ...about, round: roundOf(game), them: String(replay.lookUp(match[N.team][1 - us], 'tla')), label,
+        before: before.join('-'), score: after.join('-'), points, quarter, left: time, clock: `${quarter > 4 ? 'OT' : `Q${quarter}`} ${time}`,
       };
     };
     mod.endReplay = replay.finish;
@@ -8338,6 +8450,163 @@
     mod.seekReplay = (frame) => { world[N.replay_frame] = frame; };
     mod.replayLength = replay.length;
     mod.replayShare = () => world[N.replay_frame] / replay.length();
+    return scoring;
+  }
+  // The story of a play: who made it, what it did to the game, and the scoreboard while it plays again.
+  // The game leaves its scoreboard out of replays, so a highlight had no score, clock or names. Every recorded moment keeps
+  // the clock and who has the ball, and during a replay the game's own scoreboard is drawn from that.
+  const PAST_GOAL = [300, 2300], POSTS = [100, 2500];           // px: where a touchdown and a kick count
+  const LATE_SCORE = 12;               // moments before the end the score changes, if the ball was never seen crossing
+  const CLUTCH_QUARTER = 4, KICKER = 10;
+  const BOARD = 14, BUTTONS = 140;     // px the replay's R moves down, and over from the left
+  const TOP = 40;                      // px: the game's own words below this are the level's name, which a replay does show
+
+  // What these points did to the game late in it. before and after: [you, them].
+  function bigPlay(quarter, before, after) {
+    const was = before[0] - before[1], is = after[0] - after[1];
+    if (quarter < CLUTCH_QUARTER || after[0] === before[0]) return '';
+    return was < 0 && is === 0 ? 'tying' : was <= 0 && is > 0 ? 'ahead' : '';
+  }
+
+  // Follows the score through a game, to tell a game winner once it is over. mark(plays, what) is told about earlier plays.
+  function followLead(mark) {
+    let leader = null, touchdown = null, last = null;
+    // The point after is often what ties or wins it, but the touchdown is the play to remember.
+    const settle = (lead) => {
+      const td = touchdown;
+      touchdown = null;
+      if (!td || ![1, 2].includes(lead - td.lead)) return;
+      const big = td.lead <= 0 && lead > 0 ? 'ahead' : td.lead < 0 && lead === 0 ? 'tying' : '';
+      if (big && td.quarter >= CLUTCH_QUARTER) mark([td.play], big);
+      if (big === 'ahead') leader = { plays: [td.play], quarter: td.quarter };
+    };
+    return {
+      // points: what the play scored, for either team. Returns what it did to the game.
+      play({ play, quarter, before, after }) {
+        const was = before[0] - before[1], is = after[0] - after[1], points = after[0] - before[0];
+        if (last && quarter < last.quarter) leader = touchdown = null;                         // another game
+        const td = touchdown, conversion = td && (points === 1 || points === 2);
+        settle(conversion ? is : was);
+        if (was <= 0 && !conversion) leader = null;
+        if (is <= 0) leader = null;
+        else if (was <= 0) leader = { plays: conversion ? [td.play, play] : [play], quarter };
+        if (points === 6) touchdown = { play, quarter, lead: is };
+        last = { quarter, lead: is };
+        return bigPlay(quarter, before, after);
+      },
+      over(lead) {
+        const now = Number.isFinite(lead) ? lead : last ? last.lead : 0;
+        settle(now);
+        if (now > 0 && leader && leader.quarter >= CLUTCH_QUARTER) mark(leader.plays, 'winner');
+        leader = touchdown = last = null;
+      },
+    };
+  }
+
+  // Which moment of the recording the score changes at. moments: [{ x, held }], way: 1 to the right, -1 to the left.
+  function scoredAt(moments, way, points) {
+    const kick = points === 1 || points === 3, line = (kick ? POSTS : PAST_GOAL)[way > 0 ? 1 : 0];
+    const at = moments.findIndex((m) => (m.x - line) * way >= 0 && (kick || m.held));
+    return at >= 0 ? at : Math.max(0, moments.length - LATE_SCORE);
+  }
+
+  // Who made the play: [passer, catcher], or [runner]. For every moment { id, mine, air }: who had the ball, null for nobody,
+  // and whether it was in the air. A handoff also leaves his hands, but not through the air.
+  function madeBy(moments) {
+    const thrown = moments.findIndex((m, i) => m.air && moments.slice(0, i).some((one) => one.id !== null));
+    const lastOf = (some) => some.filter((m) => m.id !== null).pop(), held = thrown < 0 ? [lastOf(moments)] : [lastOf(moments.slice(0, thrown)), lastOf(moments.slice(thrown))];
+    return [...new Set(held.filter((m) => m && m.mine).map((m) => m.id))];
+  }
+
+  // moments: what note() returned at one moment of the recording, or at all of them with the ball's x.
+  function installStory(N, inst, controllerId, hooks, team, moments) {
+    const mod = window.__brb, world = window.global, marks = {};
+    const match = () => inst(controllerId), ball = () => inst(world[N.master_ball]);
+    const field = (map, key) => window[team.read](map, key);
+    const readable = !!team.read && typeof N.pmap === 'string';
+    if (!readable) console.warn('[brb] player names not found: highlights have none');
+    const mark = (plays, what) => {
+      for (const play of plays) marks[play] = what;
+      if (mod.playMarked) mod.playMarked(plays, what);
+    };
+    const lead = followLead(mark);
+    const held = (holder) => holder > 0 || (!!holder && typeof holder === 'object');      // the newest builds keep a reference here
+    let kicker = null, play = 0, big = '', change = null, showing = false, shownAt = -1000;       // shownAt: when a replay last moved. Every page writes words, and asking for a match where there is none throws
+    mod.playMark = (id) => marks[id] || '';
+
+    const over = hooks.gameOver && window[hooks.gameOver];
+    if (over) window[hooks.gameOver] = function () {
+      hooks.safe(() => {
+        const now = hooks.match(), us = now ? Number(now[N.human_team]) : 0;
+        if (!mod.practice.active) lead.over(now ? Number(now[N.team_score][us]) - Number(now[N.team_score][1 - us]) : NaN);
+      });
+      return over.apply(this, arguments);
+    };
+
+    // The game's own scoreboard, drawn right after the one line of words a replay has.
+    const board = Object.keys(window).find((k) => { const fn = read(window, k); return typeof fn === 'function' && fn.length === 2 && source(fn).includes('"quarter_"') && source(fn).includes('"tla"') && source(fn).includes(`.${N.pos_name}`); });
+    const write = hooks.text && window[hooks.text];
+    if (!board || !write || !N.timeouts) console.warn('[brb] scoreboard not found: replays have none');
+    else window[hooks.text] = function (self, other, x, y) {
+      const result = write.apply(this, arguments);
+      if (!showing && y > TOP && performance.now() - shownAt < 250) hooks.safe(() => { if (self === match() && mod.replaying()) drawBoard(self); });
+      return result;
+    };
+    // The big R of a replay sits where the scoreboard is: put it under there, and on the left also past the mod's buttons.
+    const markKey = board && Object.keys(window).map((k) => { const fn = read(window, k), s = typeof fn === 'function' ? source(fn) : ''; return s.length < 9000 && (/(\w+)\(\w+,\s*\w+,[^"]{0,120}"R",\s*\(?-1\)?,/.exec(s) || [])[1]; }).find(Boolean);
+    const drawMark = markKey && window[markKey];
+    if (drawMark) window[markKey] = function (self, other, x, y, words, ...rest) {
+      const moved = words === 'R' && performance.now() - shownAt < 250;
+      return moved ? drawMark.call(this, self, other, x < 100 ? x + BUTTONS : x, y + BOARD, words, ...rest) : drawMark.apply(this, arguments);
+    };
+    function drawBoard(now) {
+      const all = moments.at(world[N.replay_frame]), carrier = ball();
+      if (!all) return;
+      const [quarter, minutes, seconds, holder] = all, score = now[N.team_score], was = [score[0], score[1]];
+      const kept = [N.quarter, N.minutes, N.seconds].map((key) => [key, now[key]]), had = carrier[N.holder];
+      showing = true;
+      try {
+        now[N.quarter] = quarter;
+        now[N.minutes] = minutes;
+        now[N.seconds] = seconds;
+        carrier[N.holder] = holder;
+        if (change && world[N.replay_frame] >= change.at) score[change.team] = was[change.team] + change.points;
+        window[board](now, now);
+      } finally {
+        for (const [key, value] of kept) now[key] = value;
+        carrier[N.holder] = had;
+        score[0] = was[0];
+        score[1] = was[1];
+        showing = false;
+      }
+    }
+
+    const personOf = (p) => {
+      const map = p[N.pmap], [first, last] = ['fname', 'lname'].map((key) => String(field(map, key)).toUpperCase());
+      return { id: ['randnum', 'position', 'skin'].map((key) => field(map, key)).join('|'), first, last, name: `${first[0] || ''}.${last}` };
+    };
+    return {
+      seen(p) { if (readable && p !== kicker && hooks.mine(p) && Number(field(p[N.pmap], 'position')) === KICKER) kicker = p; },
+      shown() { shownAt = performance.now(); },
+      note(self) {
+        const now = match();
+        return [now[N.quarter], now[N.minutes], now[N.seconds], held(self[N.holder]) ? self[N.holder] : NOBODY, Number(self[N.state]) === BALL_IN_AIR];
+      },
+      // A play is over: { quarter, before, after, points, side }, the side that gets the points. null in practice.
+      over(told) {
+        play = Date.now();
+        big = told ? lead.play({ play, ...told }) : '';
+        const seen = moments.all();
+        change = told && told.points ? { team: told.side, points: told.points, at: scoredAt(seen.map(({ x, note }) => ({ x, held: !!note && note[3] !== NOBODY })), Number(match()[N.drivedir]), told.points) } : null;
+      },
+      // For the highlight: who did it, and what it meant.
+      about() {
+        const kick = Number(match()[N.kicking]), yours = (id) => { const p = inst(id); return !!p && !!hooks.mine(p); };
+        const told = moments.all().map(({ note }) => (note && note[3] !== NOBODY ? { id: note[3], mine: yours(note[3]), air: note[4] } : { id: null, mine: false, air: !!note && note[4] }));
+        const men = !readable ? [] : kick && kick !== KICKOFF ? [kicker] : madeBy(told).map((id) => inst(id));
+        return { play, big: marks[play] || big, who: men.filter((p) => p && p[N.pmap] >= 0).map(personOf) };
+      },
+    };
   }
   // The game leaks: a new drawing layer for every depth a player passes through, and a hole in a list for everything
   // it removes. It walks through all of it several times a frame, so it gets slower the longer you play.

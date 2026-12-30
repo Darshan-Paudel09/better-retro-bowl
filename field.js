@@ -951,7 +951,7 @@
       return askWide.apply(this, arguments);
     };
     installPractice(N, inst, controllerId);
-    installReplay(N, inst, controllerId);
+    installReplay(N, inst, controllerId, hooks, team);
     const roster = installOneOfEach(N);
     installOutOfPosition(N, hooks, team);              // under the playbook and badges, which need his spot on the field
     installPlaybook(N, inst, controllerId, touch, roster);
@@ -4142,7 +4142,7 @@
         })].map(String).concat([line.won]);
         return {
           facts: factsOf(map, mine, season), badges: worn, awards: won([], awards),
-          id, name: `${POSITIONS[position] || ''} - ${window[team.read](map, 'fname')} ${window[team.read](map, 'lname')}`.toUpperCase(), earlier: missing > 0,
+          id, ...Object.fromEntries([['first', 'fname'], ['last', 'lname']].map(([key, from]) => [key, String(window[team.read](map, from)).toUpperCase()])), name: `${POSITIONS[position] || ''} - ${window[team.read](map, 'fname')} ${window[team.read](map, 'lname')}`.toUpperCase(), earlier: missing > 0,
           tables: tables.map((table) => ({
             title: table, heads: ['YEAR', 'AGE', 'G', 'DIF', ...TABLES[table].map(([head]) => head), ''], rows: lines.map((line) => cells(line, table)),
             total: cells({ name: 'CAREER', age: '', games, level: mostly(rows), stats: total, won: [] }, table),
@@ -4947,7 +4947,7 @@
   const BY_BUTTONS = [162, 32, 74];      // left of this and between these: around FAVORITE and NEXT. A tap that just misses them doesn't skip the replay
   const TAP_SLOP = 6;            // a press that moves less than this is a tap
   const PLAYING = 2, REPLAYING = 3;   // what the match is doing
-  function installReplay(N, inst, controllerId) {
+  function installReplay(N, inst, controllerId, hooks, team) {
     const find = (n, ...parts) => Object.keys(window).find((k) => {
       const fn = read(window, k);
       return typeof fn === 'function' && fn.length === n && parts.every((part) => source(fn).includes(part));
@@ -4984,7 +4984,7 @@
     const on = as(false, start), off = window[start], shown = as(false, show), rec = as(false, record), over = as(true, end);
     const skipShow = window[show], skipRecord = window[record];
     // The mod draws the QB's running legs itself, so record him the way he looks, with his throwing arm on the side.
-    const ARM = 'brbArm', REACH = 'brbReach', FLYING = 'brbFlying', SIGNS = 'brbSigns', arms = new Map(), reaches = new Map();
+    const ARM = 'brbArm', REACH = 'brbReach', FLYING = 'brbFlying', SIGNS = 'brbSigns', NOTE = 'brbNote', arms = new Map(), reaches = new Map();
     let recorded = 0, ending = false, why = 0;
     const finish = () => { const match = inst(controllerId); window[end](match, match); };
     window[record] = function (self) {
@@ -4992,9 +4992,10 @@
       recorded++;
       if (self === inst(world[N.master_ball])) {               // what the weather draws on the ball, and the signs that came up
         const result = rec.apply(this, arguments), frame = window[list](self[N.my_replay], window[count](self[N.my_replay]) - 1);
-        if (frame) { frame[FLYING] = Number(self[N.state]) === BALL_IN_AIR ? 'flying' : self[N.holder] > 0 ? 'held' : ''; if (signs.length) frame[SIGNS] = signs.splice(0); }
+        if (frame) { frame[FLYING] = Number(self[N.state]) === BALL_IN_AIR ? 'flying' : self[N.holder] > 0 ? 'held' : ''; if (signs.length) frame[SIGNS] = signs.splice(0); if (story) frame[NOTE] = hooks.safe(() => story.note(self)); }
         return result;
       }
+      if (story) hooks.safe(() => story.seen(self));
       const mod = window.__brb, pose = mod.poseOf && mod.poseOf(self), reach = mod.reachOf && mod.reachOf(self);
       if (!pose && !reach) return rec.apply(this, arguments);
       const result = pose ? mod.posed(self, pose, () => rec.apply(this, arguments)) : rec.apply(this, arguments);
@@ -5038,7 +5039,7 @@
         const result = shown.apply(this, arguments);
         const frame = window[count](self[N.my_replay]) > 0 && window[list](self[N.my_replay], world[N.replay_frame]);
         arms.set(self, frame && frame[ARM]);
-        if (self === inst(world[N.master_ball])) followBall(self, frame);
+        if (self === inst(world[N.master_ball])) { followBall(self, frame); if (story) story.shown(); }
         return result;
       } finally { window[list] = get; }
     };
@@ -5050,13 +5051,21 @@
       if (saving()) return undefined;                 // no skipping while a highlight is saved
       return over.apply(this, arguments);
     };
-    if (window.__brb) installHighlights(N, inst, controllerId, {
+    // What was written down with every moment. get: the game's own list, also while playback has it changed.
+    const get = window[list], moments = () => inst(world[N.master_ball])[N.my_replay];
+    const story = window.__brb ? installStory(N, inst, controllerId, hooks, team, {
+      at: (i) => { const id = moments(), n = window[count](id), frame = n > 0 && get(id, Math.min(n - 1, Math.max(0, Math.trunc(i)))); return frame && frame[NOTE]; },
+      all: () => { const id = moments(), out = []; for (let i = 0; i < window[count](id); i++) { const frame = get(id, i); out.push({ x: Number(frame[0]), note: frame[NOTE] }); } return out; },
+    }) : null;
+    const scoring = window.__brb && installHighlights(N, inst, controllerId, {
+      story,
       lookUp: (map, key) => window[options](map, key),
       length: () => window[count](inst(world[N.master_ball])[N.my_replay]),
       reason: () => why,
       finish: () => { if (playing()) finish(); },
     });
     window[start] = function (self, other, reason) {
+      if (story) hooks.safe(() => story.over(scoring(Number(reason))));
       let play = false;
       try { play = mode() === 2 || (mode() === 1 && big(Number(reason))); } catch (e) { console.warn('[brb] replay skipped', e); }
       if (!recorded) play = false;                 // nothing to show: the replay would sit still forever
@@ -5123,16 +5132,22 @@
       const gained = yards(ball[N.xdead]);
       return [gained >= 0 ? `${gained} YD GAIN` : `${-gained} YD LOSS`, 0];
     };
+    // The score before and after it, [you, them]: the game adds the points after the replay. null in practice, where it means nothing.
+    const scoring = (reason) => {
+      if (mod.practice.active) return null;
+      const match = inst(controllerId), us = Number(match[N.human_team]), side = Number(match[N.possession]), [label, points] = outcome(match, inst(world[N.master_ball]), reason);
+      const before = [us, 1 - us].map((one) => Number(match[N.team_score][one])), after = [before[0] + (us === side ? points : 0), before[1] + (us === side ? 0 : points)];
+      return { label, points, side, before, after, quarter: Number(match[N.quarter]) };
+    };
     mod.replayAbout = () => {
-      const match = inst(controllerId), ball = inst(world[N.master_ball]), us = Number(match[N.human_team]), game = mod.gameNow();
-      const [label, points] = outcome(match, ball, replay.reason());
-      if (mod.practice.active) return { career: mod.careerNow(), year: Number(game[N.year]), week: Number(game[N.week]), practice: true, label, score: '' };     // its score and clock mean nothing
-      const before = [us, 1 - us].map((side) => Number(match[N.team_score][side]));
-      const after = [before[0] + (us === Number(match[N.possession]) ? points : 0), before[1] + (us === Number(match[N.possession]) ? 0 : points)];   // the game adds them after the replay
-      const quarter = Number(match[N.quarter]), left = Math.max(0, Number(match[N.minutes]) * 60 + Number(match[N.seconds]));
+      const match = inst(controllerId), us = Number(match[N.human_team]), game = mod.gameNow(), told = scoring(replay.reason());
+      const about = { career: mod.careerNow(), year: Number(game[N.year]), week: Number(game[N.week]), ...replay.story.about() };
+      if (!told) return { ...about, practice: true, label: outcome(match, inst(world[N.master_ball]), replay.reason())[0], score: '' };
+      const { label, points, before, after, quarter } = told, left = Math.max(0, Number(match[N.minutes]) * 60 + Number(match[N.seconds]));
+      const time = `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`;
       return {
-        career: mod.careerNow(), year: Number(game[N.year]), week: Number(game[N.week]), round: roundOf(game), them: String(replay.lookUp(match[N.team][1 - us], 'tla')), label,
-        before: before.join('-'), score: after.join('-'), points, clock: `${quarter > 4 ? 'OT' : `Q${quarter}`} ${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, '0')}`,
+        ...about, round: roundOf(game), them: String(replay.lookUp(match[N.team][1 - us], 'tla')), label,
+        before: before.join('-'), score: after.join('-'), points, quarter, left: time, clock: `${quarter > 4 ? 'OT' : `Q${quarter}`} ${time}`,
       };
     };
     mod.endReplay = replay.finish;
@@ -5140,6 +5155,163 @@
     mod.seekReplay = (frame) => { world[N.replay_frame] = frame; };
     mod.replayLength = replay.length;
     mod.replayShare = () => world[N.replay_frame] / replay.length();
+    return scoring;
+  }
+  // The story of a play: who made it, what it did to the game, and the scoreboard while it plays again.
+  // The game leaves its scoreboard out of replays, so a highlight had no score, clock or names. Every recorded moment keeps
+  // the clock and who has the ball, and during a replay the game's own scoreboard is drawn from that.
+  const PAST_GOAL = [300, 2300], POSTS = [100, 2500];           // px: where a touchdown and a kick count
+  const LATE_SCORE = 12;               // moments before the end the score changes, if the ball was never seen crossing
+  const CLUTCH_QUARTER = 4, KICKER = 10;
+  const BOARD = 14, BUTTONS = 140;     // px the replay's R moves down, and over from the left
+  const TOP = 40;                      // px: the game's own words below this are the level's name, which a replay does show
+
+  // What these points did to the game late in it. before and after: [you, them].
+  function bigPlay(quarter, before, after) {
+    const was = before[0] - before[1], is = after[0] - after[1];
+    if (quarter < CLUTCH_QUARTER || after[0] === before[0]) return '';
+    return was < 0 && is === 0 ? 'tying' : was <= 0 && is > 0 ? 'ahead' : '';
+  }
+
+  // Follows the score through a game, to tell a game winner once it is over. mark(plays, what) is told about earlier plays.
+  function followLead(mark) {
+    let leader = null, touchdown = null, last = null;
+    // The point after is often what ties or wins it, but the touchdown is the play to remember.
+    const settle = (lead) => {
+      const td = touchdown;
+      touchdown = null;
+      if (!td || ![1, 2].includes(lead - td.lead)) return;
+      const big = td.lead <= 0 && lead > 0 ? 'ahead' : td.lead < 0 && lead === 0 ? 'tying' : '';
+      if (big && td.quarter >= CLUTCH_QUARTER) mark([td.play], big);
+      if (big === 'ahead') leader = { plays: [td.play], quarter: td.quarter };
+    };
+    return {
+      // points: what the play scored, for either team. Returns what it did to the game.
+      play({ play, quarter, before, after }) {
+        const was = before[0] - before[1], is = after[0] - after[1], points = after[0] - before[0];
+        if (last && quarter < last.quarter) leader = touchdown = null;                         // another game
+        const td = touchdown, conversion = td && (points === 1 || points === 2);
+        settle(conversion ? is : was);
+        if (was <= 0 && !conversion) leader = null;
+        if (is <= 0) leader = null;
+        else if (was <= 0) leader = { plays: conversion ? [td.play, play] : [play], quarter };
+        if (points === 6) touchdown = { play, quarter, lead: is };
+        last = { quarter, lead: is };
+        return bigPlay(quarter, before, after);
+      },
+      over(lead) {
+        const now = Number.isFinite(lead) ? lead : last ? last.lead : 0;
+        settle(now);
+        if (now > 0 && leader && leader.quarter >= CLUTCH_QUARTER) mark(leader.plays, 'winner');
+        leader = touchdown = last = null;
+      },
+    };
+  }
+
+  // Which moment of the recording the score changes at. moments: [{ x, held }], way: 1 to the right, -1 to the left.
+  function scoredAt(moments, way, points) {
+    const kick = points === 1 || points === 3, line = (kick ? POSTS : PAST_GOAL)[way > 0 ? 1 : 0];
+    const at = moments.findIndex((m) => (m.x - line) * way >= 0 && (kick || m.held));
+    return at >= 0 ? at : Math.max(0, moments.length - LATE_SCORE);
+  }
+
+  // Who made the play: [passer, catcher], or [runner]. For every moment { id, mine, air }: who had the ball, null for nobody,
+  // and whether it was in the air. A handoff also leaves his hands, but not through the air.
+  function madeBy(moments) {
+    const thrown = moments.findIndex((m, i) => m.air && moments.slice(0, i).some((one) => one.id !== null));
+    const lastOf = (some) => some.filter((m) => m.id !== null).pop(), held = thrown < 0 ? [lastOf(moments)] : [lastOf(moments.slice(0, thrown)), lastOf(moments.slice(thrown))];
+    return [...new Set(held.filter((m) => m && m.mine).map((m) => m.id))];
+  }
+
+  // moments: what note() returned at one moment of the recording, or at all of them with the ball's x.
+  function installStory(N, inst, controllerId, hooks, team, moments) {
+    const mod = window.__brb, world = window.global, marks = {};
+    const match = () => inst(controllerId), ball = () => inst(world[N.master_ball]);
+    const field = (map, key) => window[team.read](map, key);
+    const readable = !!team.read && typeof N.pmap === 'string';
+    if (!readable) console.warn('[brb] player names not found: highlights have none');
+    const mark = (plays, what) => {
+      for (const play of plays) marks[play] = what;
+      if (mod.playMarked) mod.playMarked(plays, what);
+    };
+    const lead = followLead(mark);
+    const held = (holder) => holder > 0 || (!!holder && typeof holder === 'object');      // the newest builds keep a reference here
+    let kicker = null, play = 0, big = '', change = null, showing = false, shownAt = -1000;       // shownAt: when a replay last moved. Every page writes words, and asking for a match where there is none throws
+    mod.playMark = (id) => marks[id] || '';
+
+    const over = hooks.gameOver && window[hooks.gameOver];
+    if (over) window[hooks.gameOver] = function () {
+      hooks.safe(() => {
+        const now = hooks.match(), us = now ? Number(now[N.human_team]) : 0;
+        if (!mod.practice.active) lead.over(now ? Number(now[N.team_score][us]) - Number(now[N.team_score][1 - us]) : NaN);
+      });
+      return over.apply(this, arguments);
+    };
+
+    // The game's own scoreboard, drawn right after the one line of words a replay has.
+    const board = Object.keys(window).find((k) => { const fn = read(window, k); return typeof fn === 'function' && fn.length === 2 && source(fn).includes('"quarter_"') && source(fn).includes('"tla"') && source(fn).includes(`.${N.pos_name}`); });
+    const write = hooks.text && window[hooks.text];
+    if (!board || !write || !N.timeouts) console.warn('[brb] scoreboard not found: replays have none');
+    else window[hooks.text] = function (self, other, x, y) {
+      const result = write.apply(this, arguments);
+      if (!showing && y > TOP && performance.now() - shownAt < 250) hooks.safe(() => { if (self === match() && mod.replaying()) drawBoard(self); });
+      return result;
+    };
+    // The big R of a replay sits where the scoreboard is: put it under there, and on the left also past the mod's buttons.
+    const markKey = board && Object.keys(window).map((k) => { const fn = read(window, k), s = typeof fn === 'function' ? source(fn) : ''; return s.length < 9000 && (/(\w+)\(\w+,\s*\w+,[^"]{0,120}"R",\s*\(?-1\)?,/.exec(s) || [])[1]; }).find(Boolean);
+    const drawMark = markKey && window[markKey];
+    if (drawMark) window[markKey] = function (self, other, x, y, words, ...rest) {
+      const moved = words === 'R' && performance.now() - shownAt < 250;
+      return moved ? drawMark.call(this, self, other, x < 100 ? x + BUTTONS : x, y + BOARD, words, ...rest) : drawMark.apply(this, arguments);
+    };
+    function drawBoard(now) {
+      const all = moments.at(world[N.replay_frame]), carrier = ball();
+      if (!all) return;
+      const [quarter, minutes, seconds, holder] = all, score = now[N.team_score], was = [score[0], score[1]];
+      const kept = [N.quarter, N.minutes, N.seconds].map((key) => [key, now[key]]), had = carrier[N.holder];
+      showing = true;
+      try {
+        now[N.quarter] = quarter;
+        now[N.minutes] = minutes;
+        now[N.seconds] = seconds;
+        carrier[N.holder] = holder;
+        if (change && world[N.replay_frame] >= change.at) score[change.team] = was[change.team] + change.points;
+        window[board](now, now);
+      } finally {
+        for (const [key, value] of kept) now[key] = value;
+        carrier[N.holder] = had;
+        score[0] = was[0];
+        score[1] = was[1];
+        showing = false;
+      }
+    }
+
+    const personOf = (p) => {
+      const map = p[N.pmap], [first, last] = ['fname', 'lname'].map((key) => String(field(map, key)).toUpperCase());
+      return { id: ['randnum', 'position', 'skin'].map((key) => field(map, key)).join('|'), first, last, name: `${first[0] || ''}.${last}` };
+    };
+    return {
+      seen(p) { if (readable && p !== kicker && hooks.mine(p) && Number(field(p[N.pmap], 'position')) === KICKER) kicker = p; },
+      shown() { shownAt = performance.now(); },
+      note(self) {
+        const now = match();
+        return [now[N.quarter], now[N.minutes], now[N.seconds], held(self[N.holder]) ? self[N.holder] : NOBODY, Number(self[N.state]) === BALL_IN_AIR];
+      },
+      // A play is over: { quarter, before, after, points, side }, the side that gets the points. null in practice.
+      over(told) {
+        play = Date.now();
+        big = told ? lead.play({ play, ...told }) : '';
+        const seen = moments.all();
+        change = told && told.points ? { team: told.side, points: told.points, at: scoredAt(seen.map(({ x, note }) => ({ x, held: !!note && note[3] !== NOBODY })), Number(match()[N.drivedir]), told.points) } : null;
+      },
+      // For the highlight: who did it, and what it meant.
+      about() {
+        const kick = Number(match()[N.kicking]), yours = (id) => { const p = inst(id); return !!p && !!hooks.mine(p); };
+        const told = moments.all().map(({ note }) => (note && note[3] !== NOBODY ? { id: note[3], mine: yours(note[3]), air: note[4] } : { id: null, mine: false, air: !!note && note[4] }));
+        const men = !readable ? [] : kick && kick !== KICKOFF ? [kicker] : madeBy(told).map((id) => inst(id));
+        return { play, big: marks[play] || big, who: men.filter((p) => p && p[N.pmap] >= 0).map(personOf) };
+      },
+    };
   }
   // The game leaks: a new drawing layer for every depth a player passes through, and a hole in a list for everything
   // it removes. It walks through all of it several times a frame, so it gets slower the longer you play.
