@@ -42,7 +42,7 @@
     const share = (now, time, i, of) => (now / time + i / of) % 1;       // where one bit is on its way, 0 to 1
     const dot = (self, x, y, size, colour, alpha) => S.fill(self, x - size / 2, y - size / 2, size, size, colour, alpha);
     function onBall(ball, sky, x, y, now) {
-      const type = Number(sky[N.type]), wind = Number(sky[N.wind]), flying = (inReplay() ? mod.replayedBall() === 'flying' : ball[N.state] === 3) && ball[N.height] > 1;
+      const type = Number(sky[N.type]), wind = Number(sky[N.wind]), flying = (inReplay() ? mod.replayedBall() === 'flying' : ball[N.state] === BALL_IN_AIR) && ball[N.height] > 1;
       if (wasUp && !flying && type && !(inReplay() ? mod.replayedBall() === 'held' : ball[N.holder] > 0)) splash = { x: ball.x, y: ball.y, at: now };
       wasUp = flying;
       if (splash) {

@@ -57,7 +57,7 @@
     });
     // The pass has just left his hand: a wet or frozen ball does not go quite where he aimed.
     function slip(ball) {
-      const thrown = ball[N.state] === 3;
+      const thrown = ball[N.state] === BALL_IN_AIR;
       if (thrown && !flying && !badges.steady() && !hooks.match()[N.kicking]) {
         const much = MISS[kind()] || 0, luck = () => Math.random() + Math.random() - 1;       // mostly near 0
         const skill = clamp(accuracy, 1, 12);
@@ -81,7 +81,7 @@
         try { return fly.apply(this, arguments); } finally { sky[N.wind] = wind; }
       }
       const result = fly.apply(this, arguments);
-      const blow = !kick && on('weather') && (arguments[2] || hooks.ball()[N.state] === 3) && push(sky);
+      const blow = !kick && on('weather') && (arguments[2] || hooks.ball()[N.state] === BALL_IN_AIR) && push(sky);
       if (blow) {
         const far = blow(ball[N.height]), angle = sky[N.wind_dir] * Math.PI / 4;
         ball.x += Math.cos(angle) * far;

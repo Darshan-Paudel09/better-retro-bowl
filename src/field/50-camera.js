@@ -46,7 +46,7 @@
             targetZoom = clamp(need / (w * (AHEAD + MAX_SLIDE)), 1, MAX_ZOOM);
             targetSlide = clamp(need - w * targetZoom * AHEAD, 0, w * targetZoom * MAX_SLIDE);
           }
-        } else if (state !== 3) { targetZoom = 1; targetSlide = 0; }   // 3 = ball in the air: keep the view
+        } else if (state !== BALL_IN_AIR) { targetZoom = 1; targetSlide = 0; }   // ball in the air: keep the view
         // Slow on purpose: a glide, not a jump. Quicker with the DIME badge, whose circle is no use off the screen.
         const ease = state === BALL_WITH_QB && targetSlide > slide && window.__brb.dime && window.__brb.dime() ? 0.07 : 0.025;
         zoom += (targetZoom - zoom) * ease;

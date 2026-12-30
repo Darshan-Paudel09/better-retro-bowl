@@ -413,7 +413,7 @@
     const moved = new Map();     // player -> his real goal line
     function aimPastGoal(self) {
       const ball = (inst(window.global[N.master_ball]) || NO_BALL), state = ball[N.state];
-      if (!on('longThrow') || (state !== BALL_WITH_QB && state !== 3)) {
+      if (!on('longThrow') || (state !== BALL_WITH_QB && state !== BALL_IN_AIR)) {
         for (const [player, goal] of moved) player[N.goalline_attack] = goal;
         moved.clear();
         return;
@@ -455,7 +455,7 @@
         heading.set(self, arrow === DOT ? self[N.jdir] : arrow);
         return;
       }
-      const ball = (inst(window.global[N.master_ball]) || NO_BALL), inAir = ball[N.state] === 3, qb = passer();
+      const ball = (inst(window.global[N.master_ball]) || NO_BALL), inAir = ball[N.state] === BALL_IN_AIR, qb = passer();
       const dir = inst(controllerId)[N.drivedir];
       const reach = qb && qb.__brbThrow ? longest(qb, self) : 0;       // the QB's longest throw to him
       if (drawn.get(self) === DOT && qb && !inAir) {             // a hitch, curl or comeback: he stays where it ends

@@ -6,7 +6,7 @@
     1: [['run', 'ON THE RUN', 'FULL POWER THROWS WHILE MOVING. RUNS 15% FASTER'], ['dime', 'DIME', 'SHOWS WHERE THE BALL LANDS. WEATHER NEVER MOVES IT'], ['escape', 'ESCAPE ARTIST', 'ESCAPES 1 IN 3 SACKS']],
     2: [['truck', 'TRUCK', 'RUNS OVER A TACKLER ON HALF OF HIS PLAYS, BUT SLOWS DOWN FOR A SECOND'], ['burst', 'BURST', '25% FASTER ON HANDOFFS FOR THE FIRST 10 YARDS'], ['grip', 'BALL SECURITY', 'NEVER FUMBLES OR DROPS A PASS']],
     3: [['deep', 'DEEP THREAT', 'FASTER THE DEEPER HE RUNS, UNTIL THE CATCH. BEST WITH 7+ SPEED'], ['wreck', 'WRECKING BALL', 'KNOCKS DOWN 1 DEFENDER ON HIS ROUTE, IN THE FIRST 10 YARDS'], ['truck', 'TRUCK', 'RUNS OVER A TACKLER ON HALF OF HIS PLAYS, BUT SLOWS DOWN FOR A SECOND']],
-    4: [['onehand', 'ONE HAND', 'CATCHES BALLS JUST OUT OF REACH'], ['deep', 'DEEP THREAT', 'FASTER THE DEEPER HE RUNS, UNTIL THE CATCH. BEST WITH 7+ SPEED'], ['moss', 'MOSS', 'WINS MORE JUMP BALLS AND STOPS SOME INTERCEPTIONS']],
+    4: [['onehand', 'ONE HAND', 'CATCHES BALLS JUST OUT OF REACH, BUT USUALLY FALLS'], ['deep', 'DEEP THREAT', 'FASTER THE DEEPER HE RUNS, UNTIL THE CATCH. BEST WITH 7+ SPEED'], ['moss', 'MOSS', 'WINS MORE JUMP BALLS AND STOPS SOME INTERCEPTIONS']],
     5: [['wall', 'BRICK WALL', 'HOLDS PASS RUSHERS MUCH LONGER'], ['grader', 'ROAD GRADER', 'ON RUNS: 50% STRONGER, 20% FASTER'], ['pancake', 'PANCAKE', 'FLATTENS HIS MAN ON 1 IN 4 RUNS']],
     10: [['bigleg', 'BIG LEG', 'KICKS 10 YARDS FARTHER. FIELD GOALS FROM 15 YARDS FARTHER BACK'], ['onside', 'ONSIDE KING', 'WINS ABOUT HALF OF ONSIDE KICKS'], ['ice', 'ICE', 'WIND NEVER MOVES HIS KICKS']],
   };
@@ -23,6 +23,7 @@
   const DEEP_SETTLE = 25, DEEP_BRAKE = 0.7;       // px before the spot a deep ball comes down where he slows, and how fast
   const DEEP_AFTER = 1;                // his top speed once the ball is up, next to when it was thrown: any faster and he outruns every pass
   const ONE_HAND_REACH = 1.5;
+  const ONE_HAND_FALLS = 0.75;              // how many of those catches take him to the ground, where the play ends
   const FIVE_STARS = 10;                 // in half stars
   const NOBODY = -4;
   const CHANGE_COST = 25;                // coaching credits to take a badge off
@@ -238,7 +239,7 @@
     hooks.after(hooks.fly, (ball, args) => {                       // the kick is off
       if (args[2] || !kicker || !kicker.brbBadges || kicker.brbPlay.kicked) return;
       const match = hooks.match();
-      if (!match || !match[N.kicking] || hooks.ball()[N.state] !== 3) return;
+      if (!match || !match[N.kicking] || hooks.ball()[N.state] !== BALL_IN_AIR) return;
       kicker.brbPlay.kicked = true;
       const sky = on('weather') && hooks.weather();
       if (has(kicker, 'ice') && sky && sky[N.wind] > 0) helped(kicker, 'ice');
@@ -302,6 +303,17 @@
         return arc[N.draw_arc] && arc[N.bounce_x] ? { x: arc[N.bounce_x], y: arc[N.bounce_y] } : null;
       } catch (e) { return null; }
     };
+    // He is stretched out for it, so he mostly lands on the ground with it. This is the game's own diving catch: it can't be
+    // fumbled, and the play is over once he is down. The game speeds a dive up, but he only falls the way he was going.
+    const fallsWithIt = (p) => {
+      if (p[N.anim] === DIVING) return true;
+      if (!hooks.setAnim || !(CAN_MOVE.includes(p[N.anim]) || p[N.anim] === LEAP) || Math.random() >= ONE_HAND_FALLS) return false;
+      const vx = p[N.hspeed], vy = p[N.vspeed];
+      window[hooks.setAnim](p, p, DIVING);
+      p[N.hspeed] = vx;
+      p[N.vspeed] = vy;
+      return true;
+    };
     return {
       has,
       say,
@@ -319,7 +331,8 @@
           p[N.my_accel] = p.brbPlay.normal;                  // only until he has the ball
         }
         p.brbPlay.caught = true;
-        if (stretch && mod.oneHand) mod.oneHand(p);
+        const falls = stretch && fallsWithIt(p);
+        if (stretch && mod.oneHand) mod.oneHand(p, falls);
         else if (save === 'moss' && mod.moss) mod.moss(p);
       },
       icy: () => !!kicker && has(kicker, 'ice'),
@@ -341,10 +354,10 @@
             helped(p, 'wreck');
           }
         }
-        if (play.far && !play.caught && hooks.ball()[N.state] <= 3 && CAN_MOVE.includes(p[N.anim]) && mod.blaze) mod.blaze(p);
-        if (has(p, 'deep') && depth < 0 && !play.caught && (play.deep || hooks.ball()[N.state] !== 3)) {
+        if (play.far && !play.caught && hooks.ball()[N.state] <= BALL_IN_AIR && CAN_MOVE.includes(p[N.anim]) && mod.blaze) mod.blaze(p);
+        if (has(p, 'deep') && depth < 0 && !play.caught && (play.deep || hooks.ball()[N.state] !== BALL_IN_AIR)) {
           if (!play.deep) play.deep = play.normal = p[N.my_accel];
-          if (hooks.ball()[N.state] !== 3) {                          // no faster while a pass is on its way: he would run past it
+          if (hooks.ball()[N.state] !== BALL_IN_AIR) {                // no faster while a pass is on its way: he would run past it
             const more = Math.min(DEEP_MOST, -depth / 20 * (play.te ? DEEP_YARD_TE : DEEP_YARD));
             if (depth < -DEEP_FROM) play.far = true;
             play.deep = Math.max(play.deep, play.normal * (1 + more));
@@ -356,7 +369,7 @@
           p[N.my_accel] = play.deep / clamp(p[N.jforce], 1, 1.3);             // some routes already push him harder
         }
         // A deep ball: no faster than when it was thrown, and he settles under it instead of running past.
-        if (play.far && !play.caught && hooks.arc && hooks.ball()[N.state] === 3) {
+        if (play.far && !play.caught && hooks.arc && hooks.ball()[N.state] === BALL_IN_AIR) {
           if (!play.thrownAt) play.thrownAt = Math.max(1, Math.abs(p[N.hspeed]));
           p[N.hspeed] = clamp(p[N.hspeed], -play.thrownAt * DEEP_AFTER, play.thrownAt * DEEP_AFTER);
           const arc = inst(hooks.arc), past = depthOf({ x: arc[N.bounce_x] }) - depth;
@@ -364,7 +377,7 @@
         }
         if (Number(p[N.position]) === POS_QB) {
           const ball = hooks.ball();
-          if (ball[N.state] === 3 && !play.thrown) {
+          if (ball[N.state] === BALL_IN_AIR && !play.thrown) {
             play.thrown = true;
             if (has(p, 'run') && performance.now() - (play.moved || -1000) < 200) helped(p, 'run');
           }
