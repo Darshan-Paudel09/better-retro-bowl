@@ -2734,8 +2734,40 @@
     const field = (map, key) => window[team.read](map, key);
     // The game gives each player a number for life. His name is no good for this: you can change it.
     const idOf = (map) => ['randnum', 'position', 'skin'].map((key) => field(map, key)).join('|');
-    const saved = (map) => (mod.careers ? mod.careers()[idOf(map)] : null) || null;
     const slotsOf = (map) => { const n = six.stars(map); return n >= 12 ? 2 : n >= FIVE_STARS ? 1 : 0; };
+    const careerNow = () => (mod.careerNow && mod.careerNow()) || '';
+    let career = '', careerAt = -1000;                           // asked for every card in every frame, so the answer is kept for a moment
+    const careerSoon = () => {
+      const now = performance.now();
+      if (now - careerAt >= 250) { careerAt = now; career = careerNow(); }
+      return career;
+    };
+    // This career's picks. The first time they come from the old list, and only for who has 5 stars by then: a pick waiting
+    // for anyone below that may be someone else's.
+    const bookOf = (which) => {
+      if (!mod.badgeBook) return {};
+      let book = mod.badgeBook(which);
+      if (!book) {
+        const old = mod.oldBadges(), team = hooks.team().filter((map) => Number(field(map, 'randnum')) >= 0 && old[idOf(map)] && slotsOf(map));
+        book = Object.fromEntries(team.map((map) => [idOf(map), old[idOf(map)]]));
+        if (which) mod.keepBadgeBook(which, book);
+      }
+      return book;
+    };
+    const saved = (map) => bookOf(careerSoon())[idOf(map)] || null;
+    const keepPicks = (which, map, badges) => mod.keepBadgeBook(which, { ...bookOf(which), [idOf(map)]: { badges } });
+    // Below 5 stars nobody has a badge, so nothing is kept for him either. Back at 5 he picks again. Without this, a new player
+    // with the number of one who left would get that man's badge the moment he reaches 5 stars.
+    const saveCareer = window[hooks.save];
+    if (saveCareer) window[hooks.save] = function () {
+      hooks.safe(() => {
+        const which = careerNow();
+        if (!which || (practice && practice.active)) return;
+        const book = bookOf(which), gone = hooks.team().filter((map) => book[idOf(map)] && !slotsOf(map)).map(idOf);
+        if (gone.length) mod.keepBadgeBook(which, Object.fromEntries(Object.entries(book).filter(([id]) => !gone.includes(id))));
+      });
+      return saveCareer.apply(this, arguments);
+    };
     const listOf = (map) => BADGES[field(map, 'position')];
     const picksOf = (map) => { const s = saved(map), list = listOf(map); return s && list ? s.badges.filter((id) => list.some(([b]) => b === id)).slice(0, slotsOf(map)) : []; };
     const has = (p, badge) => !!p.brbBadges && p.brbBadges.includes(badge);
@@ -2957,6 +2989,8 @@
     if (!canCharge) console.warn('[brb] coaching credits not found: changing badges is free');
     // For the badge screen: the player whose profile is open, or null.
     mod.badges = {
+      saved: (map) => ((saved(map) || {}).badges || []).slice(),
+      keep: keepPicks,
       profile() {
         try {
           const map = hooks.game()[N.player_profile];
@@ -2977,7 +3011,7 @@
         if (now.credits < cost) return false;
         // The game can be late with a player's number. Without one he would share his badges with anyone who looks like him.
         if (hooks.set && !(Number(field(map, 'randnum')) >= 0)) window[hooks.set](map, 'randnum', Math.floor(Math.random() * 1000));
-        mod.keepCareer(idOf(map), { badges });
+        keepPicks(careerNow(), map, badges);
         if (cost) {
           game[N.coach_credit] = now.credits - cost;
           window[hooks.save](game, game);
@@ -3188,7 +3222,7 @@
           id: playerId(map), name: nameOf(map), position: get(map, 'position'),
           ...numbers(map, [...LIMITS, 'attitude', 'condition', 'xp_level', ...Object.keys(LOOKS), ...Object.keys(DEAL), ...HISTORY]),
           ...(six.ownLimit ? Object.fromEntries(RATINGS.map((key) => [`max_${key}`, six.ownLimit(map, key)])) : {}),       // his next coach lends it again
-          badges: ((mod.careers()[playerId(map)] || {}).badges || []).slice(),
+          badges: mod.badges.saved(map),
         })),
         coaches: list('coaches').map((map) => ({ id: playerId(map), name: nameOf(map), position: get(map, 'position'), ...numbers(map, Object.keys(STAFF)) })),
         club: { ...Object.fromEntries(Object.keys(CLUB).map((key) => [key, Number(game[N[key]])]).filter(([, v]) => Number.isFinite(v))), draft_picks: [0, 1, 2].map((i) => Number((game[N.draft_picks] || [])[i]) || 0) },
@@ -3272,7 +3306,7 @@
         if (p.attitude !== undefined) put('attitude', clamp(p.attitude, 0, 100));
         put('condition', p.condition > 0 ? Math.min(p.condition, 100) : 100);                 // below 0 is weeks out injured: he comes back healthy
         put('injury_week', 0);
-        mod.keepCareer(playerId(map), { badges: p.badges });
+        mod.badges.keep(career, map, p.badges);
       }
       mod.keepPeople(career, Number(game[N.matchcount]) || 0, peopleOf(N, team, game));        // still the same career
       mod.keepImport(career);

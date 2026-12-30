@@ -81,7 +81,7 @@
           id: playerId(map), name: nameOf(map), position: get(map, 'position'),
           ...numbers(map, [...LIMITS, 'attitude', 'condition', 'xp_level', ...Object.keys(LOOKS), ...Object.keys(DEAL), ...HISTORY]),
           ...(six.ownLimit ? Object.fromEntries(RATINGS.map((key) => [`max_${key}`, six.ownLimit(map, key)])) : {}),       // his next coach lends it again
-          badges: ((mod.careers()[playerId(map)] || {}).badges || []).slice(),
+          badges: mod.badges.saved(map),
         })),
         coaches: list('coaches').map((map) => ({ id: playerId(map), name: nameOf(map), position: get(map, 'position'), ...numbers(map, Object.keys(STAFF)) })),
         club: { ...Object.fromEntries(Object.keys(CLUB).map((key) => [key, Number(game[N[key]])]).filter(([, v]) => Number.isFinite(v))), draft_picks: [0, 1, 2].map((i) => Number((game[N.draft_picks] || [])[i]) || 0) },
@@ -165,7 +165,7 @@
         if (p.attitude !== undefined) put('attitude', clamp(p.attitude, 0, 100));
         put('condition', p.condition > 0 ? Math.min(p.condition, 100) : 100);                 // below 0 is weeks out injured: he comes back healthy
         put('injury_week', 0);
-        mod.keepCareer(playerId(map), { badges: p.badges });
+        mod.badges.keep(career, map, p.badges);
       }
       mod.keepPeople(career, Number(game[N.matchcount]) || 0, peopleOf(N, team, game));        // still the same career
       mod.keepImport(career);
