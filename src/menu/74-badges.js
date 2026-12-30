@@ -76,7 +76,8 @@
     drawBadges();
   });
 
-  // RAIN or SNOW, and how strong the wind is with an arrow the way it blows, coloured by how strong it is. The same number, 0 to 9, the game shows on kicks.
+  // RAIN or SNOW, and how strong the wind is with an arrow the way it blows, longer and coloured by how strong it is, and
+  // how many yards it moves a 40 yard pass. The same number, 0 to 9, the game shows on kicks.
   const WIND_COLORS = [WHITE, '#4be36a', '#ffe14d', '#ff3b30', '#8a0000'];
   const windColor = (n) => WIND_COLORS[n <= 2 ? 0 : n <= 4 ? 1 : n <= 6 ? 2 : n <= 8 ? 3 : 4];
   const skySign = surface(300, 30, 'pointer-events:none;');
@@ -85,22 +86,24 @@
     const sky = inMatch && window.__brb.sky ? window.__brb.sky() : null;
     if (sky) {
       const label = [['', 'RAIN', 'SNOW'][sky.type], sky.wind > 0 ? String(sky.wind) : ''].filter(Boolean).join('  ');
-      if (skyShown !== label + sky.dir) {
-        skyShown = label + sky.dir;
+      const yards = sky.yards > 0 ? `${sky.yards} YD` : '', now = `${label}|${sky.dir}|${yards}`;
+      if (skyShown !== now) {
+        skyShown = now;
         const g = skySign.getContext('2d');
         g.imageSmoothingEnabled = false;
         g.clearRect(0, 0, 300, 30);
         g.fillStyle = 'rgba(0,0,0,.75)';                // it sits on the crowd
-        g.fillRect(0, 0, 14 + measure(label, 1) + (sky.wind > 0 ? 38 : 0), 30);
+        g.fillRect(0, 0, 14 + measure(label, 1) + (sky.wind > 0 ? 38 : 0) + (yards ? measure(yards, 1) + 8 : 0), 30);
         text(g, label, 7, 6);
         if (sky.wind > 0) {
           const a = sky.dir * Math.PI / 4, dx = Math.cos(a), dy = -Math.sin(a), x = measure(label, 1) + 31, y = 15;
-          const n = sky.wind, arrow = (width, color) => {
-            pixelLine(g, x - dx * 11, y - dy * 11, x + dx * 11, y + dy * 11, width, color);
-            for (const turn of [2.5, -2.5]) pixelLine(g, x + dx * 11, y + dy * 11, x + dx * 11 + Math.cos(-a + turn) * 9, y + dy * 11 + Math.sin(-a + turn) * 9, width, color);
+          const n = sky.wind, long = 10 * sky.share, head = 4 + 4 * sky.share, arrow = (width, color) => {
+            pixelLine(g, x - dx * long, y - dy * long, x + dx * long, y + dy * long, width, color);
+            for (const turn of [2.5, -2.5]) pixelLine(g, x + dx * long, y + dy * long, x + dx * long + Math.cos(-a + turn) * head, y + dy * long + Math.sin(-a + turn) * head, width, color);
           };
           if (n > 8) arrow(8, WHITE);                      // the dark reds need an outline to show up
           arrow(4, windColor(n));
+          text(g, yards, x + 22, 6);
         }
       }
     }

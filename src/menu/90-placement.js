@@ -36,7 +36,7 @@
     [node.style.left, node.style.top, node.style.width, node.style.height] = spot;
   }
   drawOpen();
-  loadArt(() => { drawOpen(); drawBadgeOpen(); drawSpotOpen(); if (spotsUp) drawSpots(); wornShown = ''; if (badgesOpen) drawBadges(); drawSeasonOpen(); if (seasonsUp) drawSeasons(); drawTitle(); if (pageOpen) drawPage(); });
+  loadArt(() => { drawOpen(); drawBadgeOpen(); drawSpotOpen(); if (spotsUp) drawSpots(); wornShown = ''; if (badgesOpen) drawBadges(); drawSeasonOpen(); drawCareerOpen(); if (seasonsUp) drawSeasons(); drawTitle(); if (pageOpen) drawPage(); });
   practice.show = drawThrown;
   moveRing();
   let playing = false;
@@ -49,7 +49,8 @@
     const lost = !room && Date.now() - started > 20000;
     const name = room ? room() : '';
     const inOptions = name === 'rm_options' || name === 'rm_options2';
-    if (!inOptions && !lost) pageOpen = false;
+    if (!inOptions && !lost && !(whose && name === 'rm_stats_player')) pageOpen = false;
+    if (!pageOpen && whose) { whose = null; onClips = false; pictures.clear(); }
     const boxed = boxUp() || !!toss;
     place(open, canvas, 170, 128, 145, 34, (inOptions || lost) && !pageOpen && !boxed);
     place(page, canvas, 0, 0, 480, 270, pageOpen);
@@ -91,7 +92,9 @@
     else if (seasonsUp && shown.id !== seasonOf) drawSeasons();
     const seasonAtRow = onStats && window.__brb.seasonSpot && window.__brb.seasonSpot();
     if (seasonAtRow && seasonOpen.width !== seasonAtRow[2] * 2) drawSeasonOpen(seasonAtRow[2] * 2);
-    place(seasonOpen, canvas, ...(seasonAtRow || [0, 0, 1, 1]), !!seasonAtRow && !seasonsUp && !boxed);
+    place(seasonOpen, canvas, ...(seasonAtRow || [0, 0, 1, 1]), !!seasonAtRow && !seasonsUp && !pageOpen && !boxed);
+    const career = onStats && !seasonsUp && !boxed && !pageOpen && anyOf(shown);
+    place(careerOpen, canvas, ...CAREER_AT, career);
     place(seasonPage, canvas, 0, 0, 480, 270, seasonsUp);
     place(pauseMenu, canvas, 0, 0, 480, 270, paused);
     place(tossPage, canvas, 0, 0, 480, 270, !!toss);

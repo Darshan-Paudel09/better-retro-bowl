@@ -5,7 +5,7 @@
   const BY_BUTTONS = [162, 32, 74];      // left of this and between these: around FAVORITE and NEXT. A tap that just misses them doesn't skip the replay
   const TAP_SLOP = 6;            // a press that moves less than this is a tap
   const PLAYING = 2, REPLAYING = 3;   // what the match is doing
-  function installReplay(N, inst, controllerId) {
+  function installReplay(N, inst, controllerId, hooks, team) {
     const find = (n, ...parts) => Object.keys(window).find((k) => {
       const fn = read(window, k);
       return typeof fn === 'function' && fn.length === n && parts.every((part) => source(fn).includes(part));
@@ -42,7 +42,7 @@
     const on = as(false, start), off = window[start], shown = as(false, show), rec = as(false, record), over = as(true, end);
     const skipShow = window[show], skipRecord = window[record];
     // The mod draws the QB's running legs itself, so record him the way he looks, with his throwing arm on the side.
-    const ARM = 'brbArm', REACH = 'brbReach', FLYING = 'brbFlying', SIGNS = 'brbSigns', arms = new Map(), reaches = new Map();
+    const ARM = 'brbArm', REACH = 'brbReach', FLYING = 'brbFlying', SIGNS = 'brbSigns', NOTE = 'brbNote', arms = new Map(), reaches = new Map();
     let recorded = 0, ending = false, why = 0;
     const finish = () => { const match = inst(controllerId); window[end](match, match); };
     window[record] = function (self) {
@@ -50,9 +50,10 @@
       recorded++;
       if (self === inst(world[N.master_ball])) {               // what the weather draws on the ball, and the signs that came up
         const result = rec.apply(this, arguments), frame = window[list](self[N.my_replay], window[count](self[N.my_replay]) - 1);
-        if (frame) { frame[FLYING] = Number(self[N.state]) === BALL_IN_AIR ? 'flying' : self[N.holder] > 0 ? 'held' : ''; if (signs.length) frame[SIGNS] = signs.splice(0); }
+        if (frame) { frame[FLYING] = Number(self[N.state]) === BALL_IN_AIR ? 'flying' : self[N.holder] > 0 ? 'held' : ''; if (signs.length) frame[SIGNS] = signs.splice(0); if (story) frame[NOTE] = hooks.safe(() => story.note(self)); }
         return result;
       }
+      if (story) hooks.safe(() => story.seen(self));
       const mod = window.__brb, pose = mod.poseOf && mod.poseOf(self), reach = mod.reachOf && mod.reachOf(self);
       if (!pose && !reach) return rec.apply(this, arguments);
       const result = pose ? mod.posed(self, pose, () => rec.apply(this, arguments)) : rec.apply(this, arguments);
@@ -96,7 +97,7 @@
         const result = shown.apply(this, arguments);
         const frame = window[count](self[N.my_replay]) > 0 && window[list](self[N.my_replay], world[N.replay_frame]);
         arms.set(self, frame && frame[ARM]);
-        if (self === inst(world[N.master_ball])) followBall(self, frame);
+        if (self === inst(world[N.master_ball])) { followBall(self, frame); if (story) story.shown(); }
         return result;
       } finally { window[list] = get; }
     };
@@ -108,13 +109,21 @@
       if (saving()) return undefined;                 // no skipping while a highlight is saved
       return over.apply(this, arguments);
     };
-    if (window.__brb) installHighlights(N, inst, controllerId, {
+    // What was written down with every moment. get: the game's own list, also while playback has it changed.
+    const get = window[list], moments = () => inst(world[N.master_ball])[N.my_replay];
+    const story = window.__brb ? installStory(N, inst, controllerId, hooks, team, {
+      at: (i) => { const id = moments(), n = window[count](id), frame = n > 0 && get(id, Math.min(n - 1, Math.max(0, Math.trunc(i)))); return frame && frame[NOTE]; },
+      all: () => { const id = moments(), out = []; for (let i = 0; i < window[count](id); i++) { const frame = get(id, i); out.push({ x: Number(frame[0]), note: frame[NOTE] }); } return out; },
+    }) : null;
+    const scoring = window.__brb && installHighlights(N, inst, controllerId, {
+      story,
       lookUp: (map, key) => window[options](map, key),
       length: () => window[count](inst(world[N.master_ball])[N.my_replay]),
       reason: () => why,
       finish: () => { if (playing()) finish(); },
     });
     window[start] = function (self, other, reason) {
+      if (story) hooks.safe(() => story.over(scoring(Number(reason))));
       let play = false;
       try { play = mode() === 2 || (mode() === 1 && big(Number(reason))); } catch (e) { console.warn('[brb] replay skipped', e); }
       if (!recorded) play = false;                 // nothing to show: the replay would sit still forever

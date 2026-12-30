@@ -24,7 +24,7 @@ function match(sky = null, { badges = {}, city = {}, year = 2, makes = () => nul
     make: () => { things[SKY] = makes({ op_weather: world.window.read(0, 'op_weather'), rainfall: world.window.read(0, 'rainfall'), year: things[GAME].year }); return 'made'; },
     __brb: { practice: { active: false } },
   };
-  const game = load(['00-config.js', '05-readable-builds.js', '10-discovery.js', '21-game-functions.js', '29-weather.js'], ['installWeather', 'gameHooks', 'carry'], world);
+  const game = load(['00-config.js', '05-readable-builds.js', '10-discovery.js', '21-game-functions.js', '29-weather.js'], ['installWeather', 'gameHooks', 'carry', 'windShare', 'windYards'], world);
   world.window = game.window;
   game.window.__brb.on = (name) => game.options.has(name);
   game.options.add('weather');
@@ -126,6 +126,28 @@ test('a cross wind moves a long throw further than a short one, and more so the 
   assert.ok(sideways(8, 5) > 0);
   assert.ok(sideways(14, 5) > sideways(8, 5) * 1.5);
   assert.ok(sideways(14, 5) > sideways(14, 1) * 1.5);
+});
+
+test('the wind is drawn as strong as it pushes', () => {
+  const push = (wind) => match({ wind }).tick().x, { windShare } = match().game;
+  for (const wind of [1, 3, 5, 9]) near(windShare(wind), push(wind) / push(9));
+  assert.equal(windShare(0), 0);
+});
+
+test('the yards on the sign are how far a 40 yard pass really moves', () => {
+  for (const wind of [1, 5, 9]) {
+    const m = match({ wind, wind_dir: SOUTH }), { carry, windYards } = m.game;
+    let speed = 1;
+    while (carry(speed) < 800) speed += 0.001;
+    let z = 8, vz = speed * 0.35, y = 0;
+    for (let v = speed; z > 1; v *= 0.986) { vz -= 0.08; z += vz; y += m.tick({ height: z }).y; }
+    assert.equal(windYards(wind), Math.round(y / 20));
+    m.ball.state = WITH_QB;
+    assert.equal(m.game.window.__brb.sky().yards, windYards(wind));
+  }
+  const dime = match({ wind: 9 }, { badges: { steady: true } });
+  dime.ball.state = WITH_QB;
+  assert.equal(dime.game.window.__brb.sky().yards, 0);
 });
 
 test('a clear day can become a windy one: no rain or snow, and a wind of 6 to 9', () => {

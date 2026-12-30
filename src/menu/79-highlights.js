@@ -99,7 +99,7 @@
     if (!nextUp()) return;
     if (saving()) { film.hurry = true; update(); } else window.__brb.endReplay();
   });
-  const throwOut = (id) => onShelf('readwrite', (list, videos) => { list.delete(id); videos.delete(id); });
+  const throwOut = (id) => onShelf('readwrite', (list, videos) => { list.delete(id); videos.delete(id); }).then(() => { knownOf = null; });
   function endFilm() {
     if (!film) return;
     const { recorder, wanted } = film;
@@ -146,31 +146,63 @@
   async function keepClip(clip, video) {
     try {
       if (!video.size) throw new Error('the video is empty');
+      clip.big = window.__brb.playMark(clip.play) || clip.big;
       await onShelf('readwrite', (clips, videos) => { clips.put(clip); videos.put(video, clip.id); });
       justSaved = clip.id;
+      knownOf = null;
     } catch (e) { console.warn('[brb] could not save the highlight', e); tell('NOT SAVED'); }
     keeping = false;
     drawFavorite();
   }
 
-  // ----- the pages: a season's list, and one highlight -----
+  // A play turned out to matter more: the touchdown the extra point won it with, or the last score that took the lead.
+  window.__brb.playMarked = (plays, big) => {
+    onShelf('readwrite', (list) => {
+      const ask = list.openCursor();
+      ask.onsuccess = () => {
+        const at = ask.result;
+        if (!at) return;
+        if (plays.includes(at.value.play)) at.update({ ...at.value, big });
+        at.continue();
+      };
+    }).catch((e) => console.warn('[brb] could not update the highlight', e));
+  };
+  // His number for life can go to a new player once he is gone, so one of his names has to fit too. You can change those.
+  const isHis = (c, him) => (c.who || []).some((one) => one.id === him.id && (one.first === him.first || one.last === him.last));
+  // This career's highlights, for the button on a player's stats. Read again after one is added or thrown out.
+  let known = [], knownOf = null;
+  function anyOf(him) {
+    if (!filmType || !career) return false;
+    if (knownOf !== career) {
+      const mine = knownOf = career;
+      known = [];
+      onShelf('readonly', (list) => list.getAll()).then((all) => { if (knownOf === mine) known = all.filter((c) => c.career === mine).map(({ who }) => ({ who })); }, (e) => console.warn('[brb] could not read the highlights', e));
+    }
+    return known.some((c) => isHis(c, him));
+  }
+
+  // ----- the pages: a season's list, or a player's, and one highlight -----
   const PER_PAGE = 6;
   const clipAt = (i) => [98 + (i % 3) * 264, 112 + Math.floor(i / 3) * 174, 236, 168];
   const SEASON_LESS = [290, 54, 64, 50], SEASON_MORE = [606, 54, 64, 50], PAGE_LESS = [350, 472, 64, 50], PAGE_MORE = [546, 472, 64, 50];
   const KEEP_FILE = [406, 464, 204, 68], THROW_OUT = [773, 464, 168, 68], SCREEN = [150, 58, 700, 394];
+  const PLAY_ALL = [680, 48, 182, 56], RUN_LESS = [406, 472, 64, 50], RUN_MORE = [610, 472, 64, 50];
   const reel = document.createElement('video');
   reel.style.cssText = 'position:fixed;z-index:2147483647;display:none;background:#000;cursor:pointer;';
   Object.assign(reel, { loop: true, muted: true, playsInline: true });
   reel.addEventListener('click', () => { if (making) return; if (reel.paused) reel.play(); else reel.pause(); });
   document.body.append(reel);
+  reel.addEventListener('ended', () => { if (run && loaded === clip) step(1); });
+  let run = null, loaded = null;                      // PLAY ALL: the highlights in the order they happened, and which one is on. loaded: the one in the player
+  let whose = null;                                    // whose highlights these are, or null for a season's
   let onClips = false, clips = null, season = 1, clipPage = 0, clip = null, sure = false, clipNote = '';
   const pictures = new Map();                         // by highlight, while the page is open
   // The part that was filmed fast plays at the speed it had.
-  function keepPace() {
-    if (!clip || !reel.src) return;
+  function keepPace(picked) {
+    if (clip !== picked || !reel.src) return;
     const rate = ((clip.rates || []).filter(([from]) => from <= reel.currentTime).pop() || [0, 1])[1];
     if (reel.playbackRate !== rate) reel.playbackRate = rate;
-    nextFrame(keepPace);
+    nextFrame(() => keepPace(picked));
   }
   // The file to keep has to have the right speed in itself, so a clip with a fast part is played through once and filmed.
   let making = false;
@@ -186,25 +218,64 @@
     reel.onseeked = () => { reel.onseeked = null; recorder.start(); reel.play().catch(fail); };
   });
   const seasons = () => [...new Set(clips.map((c) => c.year))].sort((a, b) => a - b);
-  const ofSeason = () => clips.filter((c) => c.year === season);
+  const ofSeason = () => (whose ? clips : clips.filter((c) => c.year === season));
   const pages = () => Math.max(1, Math.ceil(ofSeason().length / PER_PAGE));
-  async function openClips() {
+  async function openClips(him = null) {
+    whose = him;
     onClips = true;
     clips = null;
     clipNote = '';
     clipPage = 0;
     try {
       const all = await onShelf('readonly', (list) => list.getAll());
-      clips = all.filter((c) => c.career === career).sort((a, b) => b.id - a.id);
+      if (whose !== him) return;                         // closed again meanwhile
+      clips = all.filter((c) => c.career === career && (!him || isHis(c, him))).sort((a, b) => b.id - a.id);
       season = seasons().pop() || 1;
     } catch (e) { console.warn('[brb] could not read the highlights', e); clips = []; clipNote = 'YOUR HIGHLIGHTS COULD NOT BE READ.'; }
+    if (pageOpen && onClips && whose && clips.length) playAll();
     if (pageOpen && onClips) drawPage();
   }
+  // From his stats: his career's highlights start right away, and Back shows them all.
+  function openCareerClips() {
+    const him = whoseStats();
+    if (!him) return;
+    pageOpen = true;
+    openClips(him);
+    drawPage();
+    update();
+  }
+  // On his stats page, at the bottom of his career's, when he has any.
+  const CAREER_AT = [327, 203, 130, 16], careerOpen = surface(260, 32, 'cursor:pointer;');
+  function drawCareerOpen() {
+    const g = careerOpen.getContext('2d');
+    g.clearRect(0, 0, 260, 32);
+    stepped(g, WHITE, 0, 0, 260, 32, 4);
+    stepped(g, RED, 4, 4, 252, 24, 2);
+    text(g, 'HIGHLIGHTS', 130, 9, 0.5);
+  }
+  careerOpen.addEventListener('click', openCareerClips);
+  function unload() { if (reel.src) { reel.pause(); URL.revokeObjectURL(reel.src); reel.removeAttribute('src'); reel.load(); } loaded = null; }
   function closeClip() {
-    if (reel.src) { reel.pause(); URL.revokeObjectURL(reel.src); reel.removeAttribute('src'); reel.load(); }
-    clip = null;
+    unload();
+    clip = run = null;
+    reel.loop = true;
     sure = false;
     reel.style.display = 'none';
+  }
+  function playAll() { run = { list: ofSeason().reverse(), at: -1 }; reel.loop = false; step(1); }
+  // The next highlight, or the one before. After the last one you are back at the list.
+  function step(by) {
+    const next = run.list[run.at + by];
+    if (!next) closeClip();
+    else { run.at += by; run.by = by; openClip(next); }
+    if (pageOpen && onClips) drawPage();
+  }
+  // A video that is gone is passed over, in the direction you were going.
+  function leaveOut() {
+    run.list.splice(run.at, 1);
+    if (run.by < 0 && run.at > 0) { step(-1); return; }
+    run.at--;
+    step(1);
   }
   async function openClip(picked) {
     clip = picked;
@@ -213,53 +284,97 @@
       const video = await onShelf('readonly', (list, videos) => videos.get(picked.id));
       if (clip !== picked) return;                    // closed again meanwhile
       if (!video) throw new Error('the video is gone');
-      reel.src = URL.createObjectURL(video);
+      const old = reel.src;
+      reel.src = URL.createObjectURL(video);          // straight from one to the next, without hiding it in between
+      if (old) URL.revokeObjectURL(old);
+      loaded = picked;
       reel.play().catch(() => {});                    // a click plays it then
-      keepPace();
+      keepPace(picked);
       update();
-    } catch (e) { console.warn('[brb] could not open the highlight', e); clipNote = 'THIS VIDEO COULD NOT BE OPENED.'; drawPage(); }
+    } catch (e) { console.warn('[brb] could not open the highlight', e); if (clip !== picked) return; if (run) { leaveOut(); return; } clipNote = 'THIS VIDEO COULD NOT BE OPENED.'; drawPage(); }
   }
   const whenOf = (c) => c.practice ? 'PRACTICE' : `${c.round || `WEEK ${c.week}`}${c.round && c.round.length > 9 ? '' : ' VS'} ${c.them}`;     // it has to fit on a card
-  const scoreOf = (c) => `${c.score}${c.points ? ` +${c.points}` : ''}${c.clock ? ` ${c.clock}` : ''}`;
+  const scoreOf = (c) => `${c.score}${c.clock ? ` ${c.clock}` : ''}`;
+  // What it meant, when it decided the game: GAME WINNER, GAME TYING TD.
+  const BIG = { winner: 'GAME WINNER', tying: 'GAME TYING', ahead: 'GO AHEAD' };
+  const kindOf = (c) => (/TOUCHDOWN|TD/.test(c.label) ? ' TD' : /FIELD GOAL/.test(c.label) ? ' FG' : c.points === 2 ? ' 2 PTS' : ' KICK');
+  const headOf = (c) => (c.big ? BIG[c.big] + (c.big === 'winner' ? '' : kindOf(c)) : c.label);
+  const leftOf = (c) => (c.big && c.left ? `, ${c.left} LEFT${c.quarter > 4 ? ' IN OT' : ''}` : '');
+  const namesOf = (c) => (c.who || []).map((one) => one.name).join(' TO ');
+  // On a card there is room for one name: who had it last, or on a player's own page who was on the other end.
+  const nameOf = (c) => {
+    const who = c.who || [];
+    if (who.length < 2) return who.length ? who[0].name : '';
+    return !whose ? who[1].name : who[0].id === whose.id ? `TO ${who[1].name}` : `FROM ${who[0].name}`;
+  };
+  const fit = (words, room) => { let out = words; while (out && measure(out, 1) > room) out = out.slice(0, -1); return out; };
+  // What the page says about a player: his career in numbers.
+  const CAREER_STATS = { PASSING: ['YDS', 'TD', 'INT', 'PCT'], RUSHING: ['ATT', 'YDS', 'TD', 'AVG'], RECEIVING: ['REC', 'YDS', 'TD', 'AVG'], KICKING: ['FGM', 'PCT', 'LNG', 'XPM'] };
+  function whoseStats() {
+    const his = window.__brb.bySeason ? window.__brb.bySeason() : null;
+    if (!his) return null;
+    const { heads, total, rows, title } = his.tables[0], of = (head) => total[heads.indexOf(head)];
+    const years = his.facts.find(([what]) => what === 'SEASON'), rating = his.facts.find(([what]) => what === 'RATING');
+    return {
+      id: his.id, first: his.first, last: his.last, name: his.name, awards: his.awards,
+      facts: `SEASONS ${years ? years[1] : rows.length}   GAMES ${of('G')}${rating && rating[1] !== '-' ? `   RATING ${rating[1]}` : ''}`,
+      stats: (CAREER_STATS[title] || []).filter((head) => of(head) !== undefined && of(head) !== '-').map((head) => `${of(head)} ${head}`).join('   '),
+    };
+  }
   function drawClips(g) {
     g.fillStyle = BLUE;
     g.fillRect(0, 0, 960, 540);
     button(g, BACK, RED, '<');
     if (clip) {
-      text(g, clip.label, 150, 26);
-      text(g, `SEASON ${clip.year} ${whenOf(clip)}`, 850, 26, 1);
+      const pair = (left, right, y) => { text(g, right, 850, y, 1); text(g, fit(left, 680 - measure(right, 1)), 150, y); };
+      const names = namesOf(clip), head = headOf(clip) + leftOf(clip), when = `SEASON ${clip.year} ${whenOf(clip)}`;
+      if (whose) { pair(whose.name, whose.stats, 10); pair(clip.big ? head : [clip.label, names].filter(Boolean).join(': '), when, 34); } else { pair(head, when, 10); pair(clip.big ? [clip.label, names].filter(Boolean).join(': ') : names, '', 34); }
       text(g, clip.points && clip.before ? `${clip.before} TO ${clip.score}` : clip.score, 150, 474);
       if (clip.clock) text(g, clip.clock, 150, 500);
+      if (whose && clip.big && run) clip.who.forEach((one, i) => text(g, fit(one.name + (clip.who[i + 1] ? ' TO' : ''), 270), 954, 474 + i * 26, 1));      // the lines on top are full
       g.fillStyle = '#000';
       g.fillRect(...SCREEN);
+      if (run) {
+        if (run.at > 0) button(g, RUN_LESS, RED, '<');
+        button(g, RUN_MORE, RED, '>');
+        text(g, `${run.at + 1} OF ${run.list.length}`, 540, 488, 0.5);
+        return;
+      }
       if (clipNote) text(g, clipNote, 500, 240, 0.5);
       else button(g, KEEP_FILE, making ? BLUE : RED, making ? 'SAVING' : 'SAVE VIDEO');
       button(g, THROW_OUT, sure ? RED : BLUE, sure ? 'SURE?' : 'DELETE');
       return;
     }
-    text(g, 'HIGHLIGHTS', 480, 19, 0.5, 2);
+    text(g, whose ? whose.name : 'HIGHLIGHTS', 480, 19, 0.5, 2);
     if (!clips) { text(g, 'LOADING', 480, 250, 0.5); return; }
     if (!clips.length) {
-      (clipNote ? [clipNote] : !filmType ? ['THIS BROWSER CAN NOT SAVE HIGHLIGHTS.'] : ['NO HIGHLIGHTS YET.', 'TURN ON REPLAYS, THEN PRESS FAVORITE DURING ONE.', 'EACH CAREER HAS ITS OWN.'])
+      (clipNote ? [clipNote] : whose ? ['NO HIGHLIGHTS OF THIS PLAYER.'] : !filmType ? ['THIS BROWSER CAN NOT SAVE HIGHLIGHTS.'] : ['NO HIGHLIGHTS YET.', 'TURN ON REPLAYS, THEN PRESS FAVORITE DURING ONE.', 'EACH CAREER HAS ITS OWN.'])
         .forEach((line, i) => text(g, line, 480, 220 + i * 32, 0.5));
       return;
     }
     const all = seasons(), at = all.indexOf(season);
-    text(g, `SEASON ${season}`, 480, 70, 0.5);
-    if (at > 0) button(g, SEASON_LESS, RED, '<');
-    if (at < all.length - 1) button(g, SEASON_MORE, RED, '>');
+    if (whose) {
+      text(g, whose.facts, 98, 52);
+      text(g, fit(whose.stats, 570), 98, 71);
+      if (whose.awards.length) drawAwards(g, whose.awards, 98, 87, 670);
+    } else {
+      text(g, `SEASON ${season}`, 480, 70, 0.5);
+      if (at > 0) button(g, SEASON_LESS, RED, '<');
+      if (at < all.length - 1) button(g, SEASON_MORE, RED, '>');
+    }
+    if (ofSeason().length > 1) button(g, PLAY_ALL, RED, 'PLAY ALL');
     ofSeason().slice(clipPage * PER_PAGE, (clipPage + 1) * PER_PAGE).forEach((c, i) => {
       const [x, y, w] = clipAt(i), img = pictures.get(c.id);
       panel(g, clipAt(i));
       g.fillStyle = '#000';
-      g.fillRect(x + 6, y + 6, 224, 96);
+      g.fillRect(x + 6, y + 6, 224, 78);
       if (!img) {
         const picture = new Image();
         pictures.set(c.id, picture);
         picture.onload = () => { if (pageOpen && onClips && !clip) drawPage(); };
         picture.src = c.picture;
-      } else if (img.complete && img.naturalWidth) g.drawImage(img, 0, 20, 448, 192, x + 6, y + 6, 224, 96);
-      [c.label, whenOf(c), scoreOf(c)].forEach((line, k) => text(g, line, x + w / 2, y + 106 + k * 20, 0.5));
+      } else if (img.complete && img.naturalWidth) g.drawImage(img, 0, 38, 448, 156, x + 6, y + 6, 224, 78);
+      [headOf(c), nameOf(c), whose ? `S${c.year} ${whenOf(c).replace('WEEK ', 'W')}` : whenOf(c), scoreOf(c)].filter(Boolean).forEach((line, k) => text(g, fit(line, w - 4), x + w / 2, y + 89 + k * 19, 0.5));
     });
     if (pages() > 1) {
       text(g, `${clipPage + 1} OF ${pages()}`, 480, 488, 0.5);
@@ -271,6 +386,7 @@
     if (clip) {
       if (hit(BACK)) return closeClip();
       if (making) return;
+      if (run) { if (hit(RUN_MORE)) step(1); else if (hit(RUN_LESS) && run.at > 0) step(-1); return; }
       if (hit(KEEP_FILE) && reel.src) {
         const c = clip, download = (href) => {
           const link = document.createElement('a');
@@ -296,11 +412,18 @@
       }, (e) => console.warn('[brb] could not delete the highlight', e));
       return;
     }
-    if (hit(BACK)) { onClips = false; pictures.clear(); return; }
+    if (hit(BACK)) {
+      onClips = false;
+      pictures.clear();
+      if (whose) { whose = null; pageOpen = false; update(); }
+      return;
+    }
     if (!clips || !clips.length) return;
     const all = seasons(), at = all.indexOf(season);
+    if (whose && (hit(SEASON_LESS) || hit(SEASON_MORE))) return;
     if (hit(SEASON_LESS) && at > 0) { season = all[at - 1]; clipPage = 0; }
     else if (hit(SEASON_MORE) && at < all.length - 1) { season = all[at + 1]; clipPage = 0; }
+    else if (hit(PLAY_ALL) && ofSeason().length > 1) playAll();
     else if (hit(PAGE_LESS) && clipPage > 0) clipPage--;
     else if (hit(PAGE_MORE) && clipPage < pages() - 1) clipPage++;
     else {

@@ -25,10 +25,10 @@
     for (let i = 0; i < 4; i++) g.fillRect(box[0] + 36 - 4 * (i + 1), box[1] + 22 + (way < 0 ? i : 3 - i) * 4, 8 * (i + 1), 4);
   }
   // His awards on one line: the picture, the name and how many, so this also tells what the pictures in the rows are.
-  function drawAwards(g, awards, left, y) {
+  function drawAwards(g, awards, left, y, right = 954) {
     if (!awards.length) { text(g, 'NONE', left, y + 4); return; }
     const many = (n) => (n > 1 ? `X${n}` : ''), wide = (names) => awards.reduce((sum, { key, name, n }) => sum + awardWide(key) + measure(names ? [name, many(n)].join(' ').trim() : many(n), 1) + 14, 0);
-    const names = left + wide(true) <= 954;                     // without the names if he won everything
+    const names = left + wide(true) <= right;                     // without the names if he won everything
     awards.reduce((x, { key, name, n }) => {
       const words = names ? [name, many(n)].join(' ').trim() : many(n);
       drawAward(g, key, x, y);

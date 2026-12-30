@@ -123,8 +123,9 @@ Don't edit `better-retro-bowl.user.js`, `menu.js`, `qb.js` or `field.js`: the bu
 | `src/field/50-camera.js` | Long throw camera |
 | `src/field/51-stands.js` | More rows of crowd, fading to dark, when the camera pulls back past the stands |
 | `src/field/60-replays.js` | Instant replays |
-| `src/menu/79-highlights.js` | Season highlights: filming a replay, the list, and watching one |
+| `src/menu/79-highlights.js` | Highlights: filming a replay, the list for a season or for one player, and watching one or all of them |
 | `src/field/61-highlights.js` | What a highlight says: the play, week, opponent and score |
+| `src/field/62-story.js` | Who made a play, game winners and ties, and the scoreboard during replays |
 | `src/field/70-cleanup.js` | Fix for the game slowing down over time |
 | `better-retro-bowl.user.js` | The whole mod in one file: the one to install or publish |
 | `tests/` | Tests that run without the game, see [Tests](#tests) |
