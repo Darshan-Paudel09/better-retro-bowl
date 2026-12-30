@@ -2703,7 +2703,7 @@
     1: [['run', 'ON THE RUN', 'FULL POWER THROWS WHILE MOVING. RUNS 15% FASTER'], ['dime', 'DIME', 'SHOWS WHERE THE BALL LANDS. WEATHER NEVER MOVES IT'], ['escape', 'ESCAPE ARTIST', 'ESCAPES 1 IN 3 SACKS']],
     2: [['truck', 'TRUCK', 'RUNS OVER A TACKLER ON HALF OF HIS PLAYS, BUT SLOWS DOWN FOR A SECOND'], ['burst', 'BURST', '25% FASTER ON HANDOFFS FOR THE FIRST 10 YARDS'], ['grip', 'BALL SECURITY', 'NEVER FUMBLES OR DROPS A PASS']],
     3: [['deep', 'DEEP THREAT', 'FASTER THE DEEPER HE RUNS, UNTIL THE CATCH. BEST WITH 7+ SPEED'], ['wreck', 'WRECKING BALL', 'KNOCKS DOWN 1 DEFENDER ON HIS ROUTE, IN THE FIRST 10 YARDS'], ['truck', 'TRUCK', 'RUNS OVER A TACKLER ON HALF OF HIS PLAYS, BUT SLOWS DOWN FOR A SECOND']],
-    4: [['onehand', 'ONE HAND', 'CATCHES BALLS JUST OUT OF REACH'], ['deep', 'DEEP THREAT', 'FASTER THE DEEPER HE RUNS, UNTIL THE CATCH. BEST WITH 7+ SPEED'], ['moss', 'MOSS', 'WINS MORE JUMP BALLS AND STOPS SOME INTERCEPTIONS']],
+    4: [['onehand', 'ONE HAND', 'CATCHES BALLS JUST OUT OF REACH, BUT USUALLY FALLS'], ['deep', 'DEEP THREAT', 'FASTER THE DEEPER HE RUNS, UNTIL THE CATCH. BEST WITH 7+ SPEED'], ['moss', 'MOSS', 'WINS MORE JUMP BALLS AND STOPS SOME INTERCEPTIONS']],
     5: [['wall', 'BRICK WALL', 'HOLDS PASS RUSHERS MUCH LONGER'], ['grader', 'ROAD GRADER', 'ON RUNS: 50% STRONGER, 20% FASTER'], ['pancake', 'PANCAKE', 'FLATTENS HIS MAN ON 1 IN 4 RUNS']],
     10: [['bigleg', 'BIG LEG', 'KICKS 10 YARDS FARTHER. FIELD GOALS FROM 15 YARDS FARTHER BACK'], ['onside', 'ONSIDE KING', 'WINS ABOUT HALF OF ONSIDE KICKS'], ['ice', 'ICE', 'WIND NEVER MOVES HIS KICKS']],
   };
@@ -2720,6 +2720,7 @@
   const DEEP_SETTLE = 25, DEEP_BRAKE = 0.7;       // px before the spot a deep ball comes down where he slows, and how fast
   const DEEP_AFTER = 1;                // his top speed once the ball is up, next to when it was thrown: any faster and he outruns every pass
   const ONE_HAND_REACH = 1.5;
+  const ONE_HAND_FALLS = 0.75;              // how many of those catches take him to the ground, where the play ends
   const FIVE_STARS = 10;                 // in half stars
   const NOBODY = -4;
   const CHANGE_COST = 25;                // coaching credits to take a badge off
@@ -2999,6 +3000,17 @@
         return arc[N.draw_arc] && arc[N.bounce_x] ? { x: arc[N.bounce_x], y: arc[N.bounce_y] } : null;
       } catch (e) { return null; }
     };
+    // He is stretched out for it, so he mostly lands on the ground with it. This is the game's own diving catch: it can't be
+    // fumbled, and the play is over once he is down. The game speeds a dive up, but he only falls the way he was going.
+    const fallsWithIt = (p) => {
+      if (p[N.anim] === DIVING) return true;
+      if (!hooks.setAnim || !(CAN_MOVE.includes(p[N.anim]) || p[N.anim] === LEAP) || Math.random() >= ONE_HAND_FALLS) return false;
+      const vx = p[N.hspeed], vy = p[N.vspeed];
+      window[hooks.setAnim](p, p, DIVING);
+      p[N.hspeed] = vx;
+      p[N.vspeed] = vy;
+      return true;
+    };
     return {
       has,
       say,
@@ -3016,7 +3028,8 @@
           p[N.my_accel] = p.brbPlay.normal;                  // only until he has the ball
         }
         p.brbPlay.caught = true;
-        if (stretch && mod.oneHand) mod.oneHand(p);
+        const falls = stretch && fallsWithIt(p);
+        if (stretch && mod.oneHand) mod.oneHand(p, falls);
         else if (save === 'moss' && mod.moss) mod.moss(p);
       },
       icy: () => !!kicker && has(kicker, 'ice'),
@@ -3385,6 +3398,7 @@
   // time: ms. art: what is drawn at t, 0 to 1. up: how many px he is off the ground. middle: the column that sits on his spot.
   const POSES = {
     reach: { time: 650, art: () => REACH, up: arc(9), middle: 13 },
+    fall: { time: 450, art: () => REACH, up: arc(9), middle: 13 },         // the same catch, and then the game shows him land
     moss: { time: 850, art: (t) => (t < 0.38 ? MOSS_REACH : t < 0.56 ? MOSS_SNAG : t < 0.86 ? MOSS_TUCK : MOSS_LAND), up: (t) => (t < 0.86 ? Math.sin(t / 0.86 * Math.PI) ** 0.7 * 28 : 0), middle: 6 },
     swat: { time: 520, art: (t) => (t < 0.38 ? SWAT_UP : SWAT_DOWN), up: (t) => (t < 0.7 ? Math.sin(t / 0.7 * Math.PI) * 13 : 0), middle: 6 },
     truck: { time: 760, art: (t) => (t < 0.32 ? LOWERED : THROUGH[t < 0.66 ? 0 : 1]), up: () => 0, middle: 7 },
@@ -3468,7 +3482,7 @@
       if (CAN_MOVE.includes(p[N.anim]) || p[N.anim] === LEAP) window[hooks.setAnim](p, p, LEAP);
       strike(p, kind);
     };
-    mod.oneHand = (p) => rise(p, 'reach');
+    mod.oneHand = (p, falls) => (falls ? strike(p, 'fall') : rise(p, 'reach'));
     mod.moss = (p) => rise(p, 'moss');
     mod.swat = (p) => rise(p, 'swat');
     mod.spin = (p) => strike(p, 'spin');
@@ -3513,8 +3527,8 @@
         const found = inksOf(sprite), art = how.art(t), tall = art.length;
         if (!found.g || !found.c) return whole.apply(this, arguments);
         const scale = Math.abs(sx);
-        // He reaches away from the QB. In the rest he looks the way he is going.
-        const face = kind === 'reach' ? (hooks.match()[N.drivedir] > 0 ? -1 : 1) : pose.face || Math.sign(sx) || 1;
+        // He reaches away from the QB, or the way he falls. In the rest he looks the way he is going.
+        const face = kind === 'reach' ? (hooks.match()[N.drivedir] > 0 ? -1 : 1) : kind === 'fall' ? -Math.sign(sx) || 1 : pose.face || Math.sign(sx) || 1;
         const left = x - (pose.dx || 0) * (1 - t), foot = y - (pose.dy || 0) * (1 - t) - how.up(t) + S.feet(sprite) * sy;
         for (const [ink, at, top, wide] of rowsOf(art)) {
           const from = found[ink], px = left + (face > 0 ? at - how.middle : how.middle - at - wide) * scale, py = foot + (top - tall) * sy;
