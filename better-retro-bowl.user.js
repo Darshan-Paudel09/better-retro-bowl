@@ -3666,7 +3666,7 @@
     const moved = new Map();     // player -> his real goal line
     function aimPastGoal(self) {
       const ball = (inst(window.global[N.master_ball]) || NO_BALL), state = ball[N.state];
-      if (!on('longThrow') || (state !== BALL_WITH_QB && state !== 3)) {
+      if (!on('longThrow') || (state !== BALL_WITH_QB && state !== BALL_IN_AIR)) {
         for (const [player, goal] of moved) player[N.goalline_attack] = goal;
         moved.clear();
         return;
@@ -3708,7 +3708,7 @@
         heading.set(self, arrow === DOT ? self[N.jdir] : arrow);
         return;
       }
-      const ball = (inst(window.global[N.master_ball]) || NO_BALL), inAir = ball[N.state] === 3, qb = passer();
+      const ball = (inst(window.global[N.master_ball]) || NO_BALL), inAir = ball[N.state] === BALL_IN_AIR, qb = passer();
       const dir = inst(controllerId)[N.drivedir];
       const reach = qb && qb.__brbThrow ? longest(qb, self) : 0;       // the QB's longest throw to him
       if (drawn.get(self) === DOT && qb && !inAir) {             // a hitch, curl or comeback: he stays where it ends
@@ -4615,7 +4615,7 @@
     window[catching] = function (self) {
       const plan = safe(() => {
         const ball = hooks.ball();
-        if (ball[N.state] !== 3) { if (rolls.size) rolls = new Map(); return null; }
+        if (ball[N.state] !== BALL_IN_AIR) { if (rolls.size) rolls = new Map(); return null; }
         if (!hooks.mine(self) || hooks.match()[N.kicking]) return null;
         const reach = badges.reach(self), far = self[N.balldist], roll = rollOf(self);
         const leaving = far > roll.last;
@@ -4664,7 +4664,7 @@
     const check = window[tipped];
     window[tipped] = function (self, other) {
       const verdict = safe(() => {
-        if (hooks.ball()[N.state] !== 3 || hooks.match()[N.kicking]) return null;
+        if (hooks.ball()[N.state] !== BALL_IN_AIR || hooks.match()[N.kicking]) return null;
         const harder = legend.active();
         if (self[N.offense] === false) {                          // his check can run before the receiver's: a badge gets first go
           for (const man of [...rolls.keys()]) {
@@ -4904,10 +4904,10 @@
       if (now - watched > 700) before = -1;                      // after a sack the next play starts in the same state: it is still a new one
       watched = now;
       if (state === before) return;
-      if (play && before === 3 && play.target !== null) { remember(seen.targets, play.target); seen.throws++; }
+      if (play && before === BALL_IN_AIR && play.target !== null) { remember(seen.targets, play.target); seen.throws++; }
       if (state === BALL_WITH_QB) play = newPlay();
       else if (play && state === BALL_HANDOFF) play.run = true;
-      else if (play && state === 3) play.thrown = true;
+      else if (play && state === BALL_IN_AIR) play.thrown = true;
       if (play && !play.counted && (play.thrown || play.run)) { play.counted = true; remember(seen.calls, play.run ? 'run' : 'pass'); seen.plays++; }
       before = state;
     }
@@ -4917,7 +4917,7 @@
       watch();
       if (!play) return;
       play.men.add(p);
-      if (before === 3 && p[N.bouncedist] < play.near) { play.near = p[N.bouncedist]; play.target = keyOf(p); }
+      if (before === BALL_IN_AIR && p[N.bouncedist] < play.near) { play.near = p[N.bouncedist]; play.target = keyOf(p); }
     }
     // Who covers whom. The game sends each defender to whoever is closest, so two can take the same man and leave another
     // alone. Here every receiver gets a man of his own, the shortest runs in total. Only then does a spare one double your favorite.
@@ -5016,7 +5016,7 @@
     // The game's defenders ease off once they are near their man. Here they stay on him, and break on the ball.
     function cover(d) {
       const state = Number(hooks.ball()[N.state]);
-      if ((state !== BALL_WITH_QB && state !== 3) || !active()) return;
+      if ((state !== BALL_WITH_QB && state !== BALL_IN_AIR) || !active()) return;
       const field = hooks.match(), job = Number(d[N.position]);
       if (field[N.kicking]) return;
       watch();
@@ -5111,7 +5111,7 @@
     });
     // The pass has just left his hand: a wet or frozen ball does not go quite where he aimed.
     function slip(ball) {
-      const thrown = ball[N.state] === 3;
+      const thrown = ball[N.state] === BALL_IN_AIR;
       if (thrown && !flying && !badges.steady() && !hooks.match()[N.kicking]) {
         const much = MISS[kind()] || 0, luck = () => Math.random() + Math.random() - 1;       // mostly near 0
         const skill = clamp(accuracy, 1, 12);
@@ -5135,7 +5135,7 @@
         try { return fly.apply(this, arguments); } finally { sky[N.wind] = wind; }
       }
       const result = fly.apply(this, arguments);
-      const blow = !kick && on('weather') && (arguments[2] || hooks.ball()[N.state] === 3) && push(sky);
+      const blow = !kick && on('weather') && (arguments[2] || hooks.ball()[N.state] === BALL_IN_AIR) && push(sky);
       if (blow) {
         const far = blow(ball[N.height]), angle = sky[N.wind_dir] * Math.PI / 4;
         ball.x += Math.cos(angle) * far;
@@ -5337,7 +5337,7 @@
         kicks: 0, kicked: 0, kickLongest: 0 };
       const sacked = () => {
         const ball = (inst(window.global[N.master_ball]) || NO_BALL);
-        return ball[N.state] !== BALL_WITH_QB && ball[N.state] !== 3 && ball[N.holder] > 0 && inst(ball[N.holder])[N.position] === POS_QB;
+        return ball[N.state] !== BALL_WITH_QB && ball[N.state] !== BALL_IN_AIR && ball[N.holder] > 0 && inst(ball[N.holder])[N.position] === POS_QB;
       };
       let counting = false;                            // one setter may use another
       for (const k of setters) {
@@ -5427,7 +5427,7 @@
       try {
         const ball = (inst(window.global[N.master_ball]) || NO_BALL);
         if (ball[N.state] === BALL_WITH_QB) practice.thrown = null;   // it stays up until the next snap
-        if (ball[N.state] !== 3) { from = null; return; }
+        if (ball[N.state] !== BALL_IN_AIR) { from = null; return; }
         if (from === null) from = ball.x;
         const yards = Math.round(Math.abs(ball.x - from) / 20);
         if (yards !== practice.thrown) { practice.thrown = yards; if (practice.show) practice.show(); }
@@ -5978,7 +5978,7 @@
     hooks.after(hooks.fly, (ball, args) => {                       // the kick is off
       if (args[2] || !kicker || !kicker.brbBadges || kicker.brbPlay.kicked) return;
       const match = hooks.match();
-      if (!match || !match[N.kicking] || hooks.ball()[N.state] !== 3) return;
+      if (!match || !match[N.kicking] || hooks.ball()[N.state] !== BALL_IN_AIR) return;
       kicker.brbPlay.kicked = true;
       const sky = on('weather') && hooks.weather();
       if (has(kicker, 'ice') && sky && sky[N.wind] > 0) helped(kicker, 'ice');
@@ -6081,10 +6081,10 @@
             helped(p, 'wreck');
           }
         }
-        if (play.far && !play.caught && hooks.ball()[N.state] <= 3 && CAN_MOVE.includes(p[N.anim]) && mod.blaze) mod.blaze(p);
-        if (has(p, 'deep') && depth < 0 && !play.caught && (play.deep || hooks.ball()[N.state] !== 3)) {
+        if (play.far && !play.caught && hooks.ball()[N.state] <= BALL_IN_AIR && CAN_MOVE.includes(p[N.anim]) && mod.blaze) mod.blaze(p);
+        if (has(p, 'deep') && depth < 0 && !play.caught && (play.deep || hooks.ball()[N.state] !== BALL_IN_AIR)) {
           if (!play.deep) play.deep = play.normal = p[N.my_accel];
-          if (hooks.ball()[N.state] !== 3) {                          // no faster while a pass is on its way: he would run past it
+          if (hooks.ball()[N.state] !== BALL_IN_AIR) {                // no faster while a pass is on its way: he would run past it
             const more = Math.min(DEEP_MOST, -depth / 20 * (play.te ? DEEP_YARD_TE : DEEP_YARD));
             if (depth < -DEEP_FROM) play.far = true;
             play.deep = Math.max(play.deep, play.normal * (1 + more));
@@ -6096,7 +6096,7 @@
           p[N.my_accel] = play.deep / clamp(p[N.jforce], 1, 1.3);             // some routes already push him harder
         }
         // A deep ball: no faster than when it was thrown, and he settles under it instead of running past.
-        if (play.far && !play.caught && hooks.arc && hooks.ball()[N.state] === 3) {
+        if (play.far && !play.caught && hooks.arc && hooks.ball()[N.state] === BALL_IN_AIR) {
           if (!play.thrownAt) play.thrownAt = Math.max(1, Math.abs(p[N.hspeed]));
           p[N.hspeed] = clamp(p[N.hspeed], -play.thrownAt * DEEP_AFTER, play.thrownAt * DEEP_AFTER);
           const arc = inst(hooks.arc), past = depthOf({ x: arc[N.bounce_x] }) - depth;
@@ -6104,7 +6104,7 @@
         }
         if (Number(p[N.position]) === POS_QB) {
           const ball = hooks.ball();
-          if (ball[N.state] === 3 && !play.thrown) {
+          if (ball[N.state] === BALL_IN_AIR && !play.thrown) {
             play.thrown = true;
             if (has(p, 'run') && performance.now() - (play.moved || -1000) < 200) helped(p, 'run');
           }
@@ -6693,7 +6693,7 @@
     const share = (now, time, i, of) => (now / time + i / of) % 1;       // where one bit is on its way, 0 to 1
     const dot = (self, x, y, size, colour, alpha) => S.fill(self, x - size / 2, y - size / 2, size, size, colour, alpha);
     function onBall(ball, sky, x, y, now) {
-      const type = Number(sky[N.type]), wind = Number(sky[N.wind]), flying = (inReplay() ? mod.replayedBall() === 'flying' : ball[N.state] === 3) && ball[N.height] > 1;
+      const type = Number(sky[N.type]), wind = Number(sky[N.wind]), flying = (inReplay() ? mod.replayedBall() === 'flying' : ball[N.state] === BALL_IN_AIR) && ball[N.height] > 1;
       if (wasUp && !flying && type && !(inReplay() ? mod.replayedBall() === 'held' : ball[N.holder] > 0)) splash = { x: ball.x, y: ball.y, at: now };
       wasUp = flying;
       if (splash) {
@@ -7824,7 +7824,7 @@
             targetZoom = clamp(need / (w * (AHEAD + MAX_SLIDE)), 1, MAX_ZOOM);
             targetSlide = clamp(need - w * targetZoom * AHEAD, 0, w * targetZoom * MAX_SLIDE);
           }
-        } else if (state !== 3) { targetZoom = 1; targetSlide = 0; }   // 3 = ball in the air: keep the view
+        } else if (state !== BALL_IN_AIR) { targetZoom = 1; targetSlide = 0; }   // ball in the air: keep the view
         // Slow on purpose: a glide, not a jump. Quicker with the DIME badge, whose circle is no use off the screen.
         const ease = state === BALL_WITH_QB && targetSlide > slide && window.__brb.dime && window.__brb.dime() ? 0.07 : 0.025;
         zoom += (targetZoom - zoom) * ease;
@@ -7957,7 +7957,7 @@
       recorded++;
       if (self === inst(world[N.master_ball])) {               // what the weather draws on the ball, and the signs that came up
         const result = rec.apply(this, arguments), frame = window[list](self[N.my_replay], window[count](self[N.my_replay]) - 1);
-        if (frame) { frame[FLYING] = Number(self[N.state]) === 3 ? 'flying' : self[N.holder] > 0 ? 'held' : ''; if (signs.length) frame[SIGNS] = signs.splice(0); }
+        if (frame) { frame[FLYING] = Number(self[N.state]) === BALL_IN_AIR ? 'flying' : self[N.holder] > 0 ? 'held' : ''; if (signs.length) frame[SIGNS] = signs.splice(0); }
         return result;
       }
       const mod = window.__brb, pose = mod.poseOf && mod.poseOf(self), reach = mod.reachOf && mod.reachOf(self);

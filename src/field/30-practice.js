@@ -133,7 +133,7 @@
         kicks: 0, kicked: 0, kickLongest: 0 };
       const sacked = () => {
         const ball = (inst(window.global[N.master_ball]) || NO_BALL);
-        return ball[N.state] !== BALL_WITH_QB && ball[N.state] !== 3 && ball[N.holder] > 0 && inst(ball[N.holder])[N.position] === POS_QB;
+        return ball[N.state] !== BALL_WITH_QB && ball[N.state] !== BALL_IN_AIR && ball[N.holder] > 0 && inst(ball[N.holder])[N.position] === POS_QB;
       };
       let counting = false;                            // one setter may use another
       for (const k of setters) {
@@ -223,7 +223,7 @@
       try {
         const ball = (inst(window.global[N.master_ball]) || NO_BALL);
         if (ball[N.state] === BALL_WITH_QB) practice.thrown = null;   // it stays up until the next snap
-        if (ball[N.state] !== 3) { from = null; return; }
+        if (ball[N.state] !== BALL_IN_AIR) { from = null; return; }
         if (from === null) from = ball.x;
         const yards = Math.round(Math.abs(ball.x - from) / 20);
         if (yards !== practice.thrown) { practice.thrown = yards; if (practice.show) practice.show(); }

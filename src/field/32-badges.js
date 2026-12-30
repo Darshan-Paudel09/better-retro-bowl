@@ -238,7 +238,7 @@
     hooks.after(hooks.fly, (ball, args) => {                       // the kick is off
       if (args[2] || !kicker || !kicker.brbBadges || kicker.brbPlay.kicked) return;
       const match = hooks.match();
-      if (!match || !match[N.kicking] || hooks.ball()[N.state] !== 3) return;
+      if (!match || !match[N.kicking] || hooks.ball()[N.state] !== BALL_IN_AIR) return;
       kicker.brbPlay.kicked = true;
       const sky = on('weather') && hooks.weather();
       if (has(kicker, 'ice') && sky && sky[N.wind] > 0) helped(kicker, 'ice');
@@ -341,10 +341,10 @@
             helped(p, 'wreck');
           }
         }
-        if (play.far && !play.caught && hooks.ball()[N.state] <= 3 && CAN_MOVE.includes(p[N.anim]) && mod.blaze) mod.blaze(p);
-        if (has(p, 'deep') && depth < 0 && !play.caught && (play.deep || hooks.ball()[N.state] !== 3)) {
+        if (play.far && !play.caught && hooks.ball()[N.state] <= BALL_IN_AIR && CAN_MOVE.includes(p[N.anim]) && mod.blaze) mod.blaze(p);
+        if (has(p, 'deep') && depth < 0 && !play.caught && (play.deep || hooks.ball()[N.state] !== BALL_IN_AIR)) {
           if (!play.deep) play.deep = play.normal = p[N.my_accel];
-          if (hooks.ball()[N.state] !== 3) {                          // no faster while a pass is on its way: he would run past it
+          if (hooks.ball()[N.state] !== BALL_IN_AIR) {                // no faster while a pass is on its way: he would run past it
             const more = Math.min(DEEP_MOST, -depth / 20 * (play.te ? DEEP_YARD_TE : DEEP_YARD));
             if (depth < -DEEP_FROM) play.far = true;
             play.deep = Math.max(play.deep, play.normal * (1 + more));
@@ -356,7 +356,7 @@
           p[N.my_accel] = play.deep / clamp(p[N.jforce], 1, 1.3);             // some routes already push him harder
         }
         // A deep ball: no faster than when it was thrown, and he settles under it instead of running past.
-        if (play.far && !play.caught && hooks.arc && hooks.ball()[N.state] === 3) {
+        if (play.far && !play.caught && hooks.arc && hooks.ball()[N.state] === BALL_IN_AIR) {
           if (!play.thrownAt) play.thrownAt = Math.max(1, Math.abs(p[N.hspeed]));
           p[N.hspeed] = clamp(p[N.hspeed], -play.thrownAt * DEEP_AFTER, play.thrownAt * DEEP_AFTER);
           const arc = inst(hooks.arc), past = depthOf({ x: arc[N.bounce_x] }) - depth;
@@ -364,7 +364,7 @@
         }
         if (Number(p[N.position]) === POS_QB) {
           const ball = hooks.ball();
-          if (ball[N.state] === 3 && !play.thrown) {
+          if (ball[N.state] === BALL_IN_AIR && !play.thrown) {
             play.thrown = true;
             if (has(p, 'run') && performance.now() - (play.moved || -1000) < 200) helped(p, 'run');
           }
