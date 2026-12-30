@@ -40,8 +40,8 @@
       return true;
     };
     const put = (map, [key, , low, high], value) => {
-      const top = `max_${key}`, rated = RATINGS.includes(key);            // with BADGES on, ratings go to 12 on offense
-      const v = clamp(Math.round(value), low, rated ? six.limit(map) : high);
+      const top = `max_${key}`, rated = RATINGS.includes(key);            // above 10 only with 6 star potential
+      const v = clamp(Math.round(value), low, rated ? (potential(map) >= 12 ? six.limit(map) : 10) : high);
       window[hooks.set](map, key, v);
       if (get(map, top) !== undefined && get(map, top) < v) window[hooks.set](map, top, v);      // his potential goes up with him
     };
@@ -80,6 +80,7 @@
         players: list('players').map((map) => ({
           id: playerId(map), name: nameOf(map), position: get(map, 'position'),
           ...numbers(map, [...LIMITS, 'attitude', 'condition', 'xp_level', ...Object.keys(LOOKS), ...Object.keys(DEAL), ...HISTORY]),
+          ...(six.ownLimit ? Object.fromEntries(RATINGS.map((key) => [`max_${key}`, six.ownLimit(map, key)])) : {}),       // his next coach lends it again
           badges: ((mod.careers()[playerId(map)] || {}).badges || []).slice(),
         })),
         coaches: list('coaches').map((map) => ({ id: playerId(map), name: nameOf(map), position: get(map, 'position'), ...numbers(map, Object.keys(STAFF)) })),
@@ -219,6 +220,7 @@
       max: (kind, person) => change(() => {
         const map = list(kind)[person];
         if (!isOn() || map === undefined) return;
+        if (kind === 'players') for (const key of RATINGS) window[hooks.set](map, `max_${key}`, six.limit(map));
         for (const f of fields(kind)) if (!['trait', 'age', 'potential'].includes(f[0])) put(map, f, RATINGS.includes(f[0]) ? TOP_RATING : f[3]);
         saveNow(loaded());
       }),

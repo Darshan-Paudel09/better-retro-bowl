@@ -2464,7 +2464,7 @@
     };
     wrap(team.stars, '');
     wrap(hooks.potentialStars, 'max_');
-    const reaches = (map) => !!lists[get(map, 'position')];                // with BADGES on or off, so switching it off loses nothing
+    const reaches = (map) => !!lists[get(map, 'position')] && get(map, 'randnum') >= 0;      // numbered, or he'd share an id with every other new player. with BADGES on or off, so switching it off loses nothing
     const LIMITS = [...RATINGS, ...RATINGS.map((key) => `max_${key}`)];
 
     // Loading a career cuts every rating to 10, so put back what he had. If the game was saved without the mod in between,
@@ -2591,7 +2591,7 @@
       }
       const done = coach ? spotter.raised[coachId(coach)] || [] : [];
       for (const map of hooks.team()) {
-        if (!canReach(map)) continue;
+        if (!canReach(map) || !reaches(map)) continue;
         const id = idOf(map), potential = potentialOf(map);
         if (spotter.lent[id] === true && !spotter.base[id]) {       // from when every limit went to 12
           const limits = starsOf(map) < 12 && oldLimits(id);
@@ -2611,6 +2611,11 @@
           limitTo(map, base);
           delete spotter.lent[id];
           changed = true;
+        }
+        // Limits above 10 are only for 6 star potential. Others can have them from a team file or the cheats.
+        if (S && potentialOf(map) < 12 && RATINGS.some((key) => get(map, `max_${key}`) > Math.max(10, get(map, key)))) {
+          if (!mod.backUp(true)) return;
+          limitTo(map, RATINGS.map((key) => Math.min(10, get(map, `max_${key}`))));
         }
       }
       if (changed) mod.keepSpotter();
@@ -2686,7 +2691,9 @@
         return draw.call(this, self, sprite, frame - 10, left + (five.x + Math.round(step * 5) - one.x) * sx, y, sx, sy, angle, STAR_RED, alpha);
       };
     }
-    return { limit: (map) => (canReach(map) ? TOP_RATING : 10), stars: starsOf, potential: potentialOf, grow };
+    // His own limits, without what a talent spotter lent him.
+    const ownLimit = (map, key) => { const id = idOf(map), base = spotter.lent[id] === true && spotter.base[id]; return base ? Math.max(base[RATINGS.indexOf(key)], get(map, key)) : get(map, `max_${key}`); };
+    return { ownLimit, limit: (map) => (canReach(map) ? TOP_RATING : 10), stars: starsOf, potential: potentialOf, grow };
   }
 
   // BADGES, for your own offense and kicker: one at 5 stars, a second at 6 (31-six-stars.js). The picks are kept in the mod's
@@ -3127,8 +3134,8 @@
       return true;
     };
     const put = (map, [key, , low, high], value) => {
-      const top = `max_${key}`, rated = RATINGS.includes(key);            // with BADGES on, ratings go to 12 on offense
-      const v = clamp(Math.round(value), low, rated ? six.limit(map) : high);
+      const top = `max_${key}`, rated = RATINGS.includes(key);            // above 10 only with 6 star potential
+      const v = clamp(Math.round(value), low, rated ? (potential(map) >= 12 ? six.limit(map) : 10) : high);
       window[hooks.set](map, key, v);
       if (get(map, top) !== undefined && get(map, top) < v) window[hooks.set](map, top, v);      // his potential goes up with him
     };
@@ -3167,6 +3174,7 @@
         players: list('players').map((map) => ({
           id: playerId(map), name: nameOf(map), position: get(map, 'position'),
           ...numbers(map, [...LIMITS, 'attitude', 'condition', 'xp_level', ...Object.keys(LOOKS), ...Object.keys(DEAL), ...HISTORY]),
+          ...(six.ownLimit ? Object.fromEntries(RATINGS.map((key) => [`max_${key}`, six.ownLimit(map, key)])) : {}),       // his next coach lends it again
           badges: ((mod.careers()[playerId(map)] || {}).badges || []).slice(),
         })),
         coaches: list('coaches').map((map) => ({ id: playerId(map), name: nameOf(map), position: get(map, 'position'), ...numbers(map, Object.keys(STAFF)) })),
@@ -3306,6 +3314,7 @@
       max: (kind, person) => change(() => {
         const map = list(kind)[person];
         if (!isOn() || map === undefined) return;
+        if (kind === 'players') for (const key of RATINGS) window[hooks.set](map, `max_${key}`, six.limit(map));
         for (const f of fields(kind)) if (!['trait', 'age', 'potential'].includes(f[0])) put(map, f, RATINGS.includes(f[0]) ? TOP_RATING : f[3]);
         saveNow(loaded());
       }),

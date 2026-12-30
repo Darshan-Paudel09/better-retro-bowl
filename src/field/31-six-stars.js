@@ -67,7 +67,7 @@
     };
     wrap(team.stars, '');
     wrap(hooks.potentialStars, 'max_');
-    const reaches = (map) => !!lists[get(map, 'position')];                // with BADGES on or off, so switching it off loses nothing
+    const reaches = (map) => !!lists[get(map, 'position')] && get(map, 'randnum') >= 0;      // numbered, or he'd share an id with every other new player. with BADGES on or off, so switching it off loses nothing
     const LIMITS = [...RATINGS, ...RATINGS.map((key) => `max_${key}`)];
 
     // Loading a career cuts every rating to 10, so put back what he had. If the game was saved without the mod in between,
@@ -194,7 +194,7 @@
       }
       const done = coach ? spotter.raised[coachId(coach)] || [] : [];
       for (const map of hooks.team()) {
-        if (!canReach(map)) continue;
+        if (!canReach(map) || !reaches(map)) continue;
         const id = idOf(map), potential = potentialOf(map);
         if (spotter.lent[id] === true && !spotter.base[id]) {       // from when every limit went to 12
           const limits = starsOf(map) < 12 && oldLimits(id);
@@ -214,6 +214,11 @@
           limitTo(map, base);
           delete spotter.lent[id];
           changed = true;
+        }
+        // Limits above 10 are only for 6 star potential. Others can have them from a team file or the cheats.
+        if (S && potentialOf(map) < 12 && RATINGS.some((key) => get(map, `max_${key}`) > Math.max(10, get(map, key)))) {
+          if (!mod.backUp(true)) return;
+          limitTo(map, RATINGS.map((key) => Math.min(10, get(map, `max_${key}`))));
         }
       }
       if (changed) mod.keepSpotter();
@@ -289,5 +294,7 @@
         return draw.call(this, self, sprite, frame - 10, left + (five.x + Math.round(step * 5) - one.x) * sx, y, sx, sy, angle, STAR_RED, alpha);
       };
     }
-    return { limit: (map) => (canReach(map) ? TOP_RATING : 10), stars: starsOf, potential: potentialOf, grow };
+    // His own limits, without what a talent spotter lent him.
+    const ownLimit = (map, key) => { const id = idOf(map), base = spotter.lent[id] === true && spotter.base[id]; return base ? Math.max(base[RATINGS.indexOf(key)], get(map, key)) : get(map, `max_${key}`); };
+    return { ownLimit, limit: (map) => (canReach(map) ? TOP_RATING : 10), stars: starsOf, potential: potentialOf, grow };
   }
