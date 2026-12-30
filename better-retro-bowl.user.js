@@ -1,7 +1,7 @@
 // ==UserScript==
 // @name         Better Retro Bowl
 // @namespace    https://github.com/Darshan-Paudel09
-// @version      1.0.4
+// @version      1.0.5
 // @description  Unofficial mod for Retro Bowl on the web: new plays, badges, weather, a harder difficulty, longer throws, replays and practice.
 // @author       Darshan Paudel
 // @license      MIT
