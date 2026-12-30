@@ -129,7 +129,9 @@
       H.gml[N.flickVelX] = 0;                                // drop swipes; new key presses are read by the original
       H.gml[N.flickVelY] = 0;
     }
-    return steering ? undefined : original.apply(thisArg, args);
+    if (steering) return undefined;
+    safely(() => { if (N.flickVelX && holds(ballOf(self), self)) stickToSwipe(self); });
+    return original.apply(thisArg, args);
   }
 
   // Older builds only: mark the QB when the game (or the mod) makes him a runner.

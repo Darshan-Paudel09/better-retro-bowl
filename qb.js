@@ -18,7 +18,10 @@
   };
 
   // GML enum values used by the game's ball/player state machines.
+  const STATE_LINED_UP = 0;
+  const STATE_SNAPPED = 1;       // on its way to the QB
   const STATE_AIMING = 2;        // ball held by QB, dropback / aiming
+  const STATE_THROWN = 3;
   const STATE_CARRIED = 5;       // ball carried by a runner (QB scramble)
   const POS_QB = 1;
   const ANIM_RUN = 2;
@@ -41,8 +44,8 @@
   ];
 
   // Fine if absent: flicks hold back the game's own keyboard moves (see onNativeKeys), my_route is
-  // the dropback path (see cancelDropback).
-  const OPTIONAL_NAMES = ['flickVelX', 'flickVelY', 'my_route', 'dragdist', 'kicking'];
+  // the dropback path (see cancelDropback), facing is for the joystick (see stickToSwipe).
+  const OPTIONAL_NAMES = ['flickVelX', 'flickVelY', 'my_route', 'dragdist', 'kicking', 'facing'];
   const NO_ROUTE = -4;           // the game's own "no route" value (GML noone)
 
   // Marks a QB who became a runner. Older builds (rbmod.tech) lack it, so the mod keeps its own.
@@ -255,16 +258,47 @@
     },
   };
 
-  // GML direction in degrees (0 = right, 90 = up), or null when no key is held.
+  // The joystick on phones and tablets (src/menu/81-joystick.js). Fingers on it are not drags on the game.
+  const brb = () => window.__brb || {};
+  const onStick = (e) => !!(e.target && e.target.brbStick);
+  const stickPush = () => (brb().stick ? brb().stick() : null);
+
+  // GML direction in degrees (0 = right, 90 = up), or null when no key is held and the joystick is let go.
   function inputDirection() {
     const dx = (held.right ? 1 : 0) - (held.left ? 1 : 0);
     const dy = (held.down ? 1 : 0) - (held.up ? 1 : 0);
-    return dx || dy ? Math.atan2(-dy, dx) * 180 / Math.PI : null;
+    const by = dx || dy ? { x: dx, y: dy } : stickPush();
+    return by ? Math.atan2(-by.y, by.x) * 180 / Math.PI : null;
   }
 
   // On a kick the game gives the kicker the quarterback's position. Leave him alone.
   const isKick = (self) => !!N.kicking && !!inst(self, H.controllerId)[N.kicking];
   const holdingForward = (qb) => (inst(qb, H.controllerId)[N.drivedir] === 1 ? held.right && !held.left : held.left && !held.right);
+
+  // When the joystick is up: your quarterback is lined up, or the play is on. Not for kicks, or between plays.
+  if (window.__brb) window.__brb.stickWanted = () => safely(() => {
+    if (!N) return false;
+    const ball = ballOf(null), state = ball ? ball[N.state] : -1;
+    if (state === STATE_LINED_UP) {
+      const holder = ball[N.holder], qb = holder > 0 || (holder && typeof holder === 'object') ? inst(null, holder) : null;
+      return !!qb && qb[N.position] === POS_QB && !isKick(null);
+    }
+    return [STATE_SNAPPED, STATE_AIMING, STATE_THROWN, STATE_CARRIED].includes(state) && !isKick(null);
+  }, false);
+
+  // Past the line a push is the game's own swipe: up or down sidesteps, back is a stutter step. Forward does nothing, because
+  // that is a dive and he runs forward by himself. A dive is still a swipe on the field.
+  function stickToSwipe(self) {
+    const way = brb().stickSwipe ? brb().stickSwipe() : null;
+    if (!way) return;
+    if (way === 'up' || way === 'down') H.gml[N.flickVelY] = way === 'up' ? -2 : 2;
+    else {
+      const side = way === 'left' ? -1 : 1;
+      if (!N.facing || self[N.facing] !== -side) return;
+      H.gml[N.flickVelX] = 2 * side;
+    }
+    brb().swipedAt = performance.now();
+  }
 
   // ===== movement ==================================================================
   const manual = { vx: 0, vy: 0 };
@@ -493,7 +527,9 @@
       H.gml[N.flickVelX] = 0;                                // drop swipes; new key presses are read by the original
       H.gml[N.flickVelY] = 0;
     }
-    return steering ? undefined : original.apply(thisArg, args);
+    if (steering) return undefined;
+    safely(() => { if (N.flickVelX && holds(ballOf(self), self)) stickToSwipe(self); });
+    return original.apply(thisArg, args);
   }
 
   // Older builds only: mark the QB when the game (or the mod) makes him a runner.
@@ -570,8 +606,8 @@
     runSprite = safely(findRunSprite, null);
     window.addEventListener('keydown', setKey(true), true);
     window.addEventListener('keyup', setKey(false), true);
-    window.addEventListener('pointerdown', () => pointer.press(), true);
-    for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, () => pointer.release(), true);
+    window.addEventListener('pointerdown', (e) => { if (!onStick(e)) pointer.press(); }, true);
+    for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, (e) => { if (!onStick(e)) pointer.release(); }, true);
     window.addEventListener('blur', () => { for (const k in held) held[k] = false; });
 
     status.hooks.physics = patchFunction('physics', found.physics, onPlayerPhysics);

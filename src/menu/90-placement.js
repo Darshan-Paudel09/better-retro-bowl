@@ -71,6 +71,7 @@
     place(favorite, canvas, 8, 42, 88, 20, onReplay && favoriteUp());          // top left, under the replay mark and the weather: the level's name is at the bottom right
     place(nextSign, canvas, 100, 42, 50, 20, onReplay && nextUp());
     drawCalls(canvas, inMatch && !boxed);
+    placeStick(canvas, inMatch && !paused && !boxed && !replayUp());
     drawSky(canvas, inMatch && !paused && !boxed);
     if (!inMatch) clearPops();
     if (window.__brb.statTabs) window.__brb.statTabs(name === 'rm_stats_player');
@@ -108,7 +109,7 @@
   afterGame = () => {
     if (!room) return;
     followFilm();
-    const now = `${room()}|${pageOpen}|${badgesOpen}|${spotsUp}|${seasonsUp}|${boxUp()}|${favoriteUp()}|${replayUp()}|${nextUp()}|${ready.length > 0 && bookOf().snapped()}`;
+    const now = `${room()}|${pageOpen}|${badgesOpen}|${spotsUp}|${seasonsUp}|${boxUp()}|${favoriteUp()}|${replayUp()}|${nextUp()}|${ready.length > 0 && bookOf().snapped()}|${BY_TOUCH && !!window.__brb.stickWanted && window.__brb.stickWanted()}`;
     if (now !== before) { before = now; update(); }
   };
   gateFrames();                                      // from the start: without it the buttons only follow the timer above

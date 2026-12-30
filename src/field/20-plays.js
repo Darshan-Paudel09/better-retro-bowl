@@ -139,7 +139,7 @@
         }
         trip = { noted, points, next, from: now };
       }
-      if (pressed > trip.from) trip.next = trip.points.length;
+      if (Math.max(pressed, window.__brb.swipedAt || 0) > trip.from) trip.next = trip.points.length;
       while (trip.next < trip.points.length && Math.hypot(trip.points[trip.next].x - rb.x, trip.points[trip.next].y - rb.y) < 14) trip.next++;
       const to = trip.points[trip.next];
       if (!to || !CAN_MOVE.includes(rb[N.anim])) return;

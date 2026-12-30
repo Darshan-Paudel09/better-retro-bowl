@@ -1,7 +1,9 @@
   if (window.__brb) return;
   const KEY = 'brb.settings';        // the mod's own storage; the game save is never touched
   const FEATURES = [
-    ['qbMove', 'KEYS QB', 'MOVE YOUR QB WITH WASD OR THE ARROW KEYS, EVEN WHILE AIMING.'],
+    matchMedia('(pointer: coarse)').matches
+      ? ['qbMove', 'MOVE QB', 'MOVE YOUR QB WITH A JOYSTICK, EVEN WHILE AIMING. WITH A RUNNER, PUSH UP OR DOWN TO SIDESTEP AND BACK TO STUTTER STEP.']
+      : ['qbMove', 'KEYS QB', 'MOVE YOUR QB WITH WASD OR THE ARROW KEYS, EVEN WHILE AIMING.'],
     ['pocket', 'POCKET', 'YOUR LINE FORMS A POCKET AND HOLDS IT FOR ABOUT 3.5 SECONDS.'],
     ['runBlock', 'RUN BLOCK', 'LINEMEN, TIGHT ENDS AND RECEIVERS OPEN LANES ON RUNS.'],
     ['longThrow', 'LONG PASS', 'THROW UP TO 50 YARDS WITH A 10 ARM. LESS WHEN MOVING BACK OR SIDEWAYS.'],

@@ -15,7 +15,10 @@
   };
 
   // GML enum values used by the game's ball/player state machines.
+  const STATE_LINED_UP = 0;
+  const STATE_SNAPPED = 1;       // on its way to the QB
   const STATE_AIMING = 2;        // ball held by QB, dropback / aiming
+  const STATE_THROWN = 3;
   const STATE_CARRIED = 5;       // ball carried by a runner (QB scramble)
   const POS_QB = 1;
   const ANIM_RUN = 2;
@@ -38,8 +41,8 @@
   ];
 
   // Fine if absent: flicks hold back the game's own keyboard moves (see onNativeKeys), my_route is
-  // the dropback path (see cancelDropback).
-  const OPTIONAL_NAMES = ['flickVelX', 'flickVelY', 'my_route', 'dragdist', 'kicking'];
+  // the dropback path (see cancelDropback), facing is for the joystick (see stickToSwipe).
+  const OPTIONAL_NAMES = ['flickVelX', 'flickVelY', 'my_route', 'dragdist', 'kicking', 'facing'];
   const NO_ROUTE = -4;           // the game's own "no route" value (GML noone)
 
   // Marks a QB who became a runner. Older builds (rbmod.tech) lack it, so the mod keeps its own.

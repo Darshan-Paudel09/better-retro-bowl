@@ -5,8 +5,8 @@
     runSprite = safely(findRunSprite, null);
     window.addEventListener('keydown', setKey(true), true);
     window.addEventListener('keyup', setKey(false), true);
-    window.addEventListener('pointerdown', () => pointer.press(), true);
-    for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, () => pointer.release(), true);
+    window.addEventListener('pointerdown', (e) => { if (!onStick(e)) pointer.press(); }, true);
+    for (const type of ['pointerup', 'pointercancel']) window.addEventListener(type, (e) => { if (!onStick(e)) pointer.release(); }, true);
     window.addEventListener('blur', () => { for (const k in held) held[k] = false; });
 
     status.hooks.physics = patchFunction('physics', found.physics, onPlayerPhysics);
