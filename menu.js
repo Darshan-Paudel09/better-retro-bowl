@@ -2129,7 +2129,8 @@
   }
 
   // SWITCH, on the roster: the five starters as cards, the bench under them. Drag a player to the spot he should play,
-  // or tap him and then the spot. Dropped on the bench, he sits. Only one man can be out of position. The lineup itself is in src/field/45-out-of-position.js.
+  // or tap him and then the spot. Dropped on the bench, he sits. Only one man can be out of position; he can
+  // swap with a starter if that leaves one out of position. The lineup itself is in src/field/45-out-of-position.js.
   const spotOpen = surface(120, 36, 'cursor:pointer;'), SWITCH_AT = [386, 7, 60, 18];
   const spotPage = surface(960, 540, 'cursor:pointer;');
   const spotAt = (i) => [26 + i * 184, 112, 172, 170], actOf = ([x, y, w, h]) => [x + 10, y + h - 54, w - 20, 44];
@@ -2147,15 +2148,17 @@
     const spot = all.spots[i], out = all.men.find((one) => one.id === all.moved);
     if (!man || spot.id === man.id) return {};
     if (man.out && man.out !== 'BENCHED') return { no: `${man.name} IS ${man.out}.` };
+    const who = all.men.find((one) => one.id === spot.id);
+    if (out && who && man.now && (man === out || who === out) && (man.home === who.home || man.now === spot.label)) return { act: 'SWAP' };
     const act = spot.who ? 'REPLACE' : 'PLAY HERE';
     if (man.home === spot.label) return man.now === man.home ? { no: `${man.name} ALREADY STARTS AT ${man.home}.` } : { act };
-    if (out && out !== man) return { no: `ONLY ONE PLAYER CAN BE OUT OF POSITION, AND ${out.name} ALREADY IS.` };
+    if (out && out !== man && out !== who) return { no: `ONLY ONE PLAYER CAN BE OUT OF POSITION, AND ${out.name} ALREADY IS.` };
     if (spot.who && !man.spare) return { no: `NO OTHER ${man.home} CAN START FOR ${man.name}, SO HE CAN ONLY FILL AN OPEN SPOT.` };
     return { act };
   }
   function move(man, i, all) {
     const { act, no } = moveTo(man, i, all), P = window.__brb.positions;
-    if (act && (man.home === all.spots[i].label ? P.start(man.id, i) : P.put(man.id, i))) changed = true;
+    if (act && (act === 'SWAP' ? P.trade(man.id, i) : man.home === all.spots[i].label ? P.start(man.id, i) : P.put(man.id, i))) changed = true;
     else if (act) note = 'THAT MOVE DID NOT WORK.';
     if (no) note = no;
   }
