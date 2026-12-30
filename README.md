@@ -111,9 +111,29 @@ Don't edit `better-retro-bowl.user.js`, `menu.js`, `qb.js` or `field.js`: the bu
 | `src/field/61-highlights.js` | What a highlight says: the play, week, opponent and score |
 | `src/field/70-cleanup.js` | Fix for the game slowing down over time |
 | `better-retro-bowl.user.js` | The whole mod in one file: the one to install or publish |
+| `tests/` | Tests that run without the game, see [Tests](#tests) |
 | `tools/test-harness.js` | Console helpers for testing on the game page |
 
 Files in one `src/` folder are joined in name order into one script and share variables. The numbers set the order.
+
+## Tests
+
+With [Node.js](https://nodejs.org/) 22 or newer, from this folder:
+
+```
+node --test "tests/*.test.js"
+```
+
+They need no browser, no copy of the game and nothing to install. They read the files in `src/` directly, so you don't have to build first.
+
+| File | What it checks |
+| --- | --- |
+| `tests/lineup.test.js` | The SWITCH page's lineup: who starts, who sits, and that only one player is out of position |
+| `tests/route.test.js` | A running back stays on the path of the mod's plays until you steer him |
+| `tests/wind.test.js` | What wind does to passes, kicks and the aiming dots, and how a windy day is made |
+| `tests/load.js` | Loads `src/field/` with small fakes for the browser and the game |
+
+The fakes only do what these tests need, so passing tests don't replace playing a match.
 
 ## Adding a site
 
