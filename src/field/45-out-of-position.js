@@ -24,6 +24,7 @@
     const idOf = (map) => ['randnum', 'position', 'skin'].map((key) => field(map, key)).join('|');           // his number for life, as for badges
     const starsOf = (map) => Number(window[team.stars](null, null, map)) || 0;
     const fit = (map) => !(Number(field(map, 'condition')) < 0) && !Number(field(map, 'resting')) && !Number(field(map, 'suspended'));
+    const ready = (map) => !!Number(field(map, 'resting')) && !(Number(field(map, 'condition')) < 0) && !Number(field(map, 'suspended'));      // benched, but could play
     const saved = () => { const career = mod.careerNow(); return (career && mod.lineups()[career]) || null; };
 
     // Who starts at each of the five spots: a record, or null for nobody. own: without the switch. While the man who was switched
@@ -31,7 +32,7 @@
     function lineup(move = saved()) {
       const men = hooks.team().filter((map) => MOVABLE.includes(homeOf(map)) && fit(map));
       const best = new Map(men.map((map) => [map, starsOf(map)]));
-      const at = (job) => men.filter((map) => homeOf(map) === job).sort((a, b) => best.get(b) - best.get(a) || (idOf(a) < idOf(b) ? -1 : 1));
+      const at = (job) => men.filter((map) => homeOf(map) === job).sort((a, b) => best.get(b) - best.get(a) || field(b, 'randnum') - field(a, 'randnum'));      // a tie goes to the higher number, as in the game
       const own = LINEUP.map(([, job, nth]) => at(job)[nth] || null), man = move && men.find((map) => idOf(map) === move.id);
       if (!man) return { start: own, own, moved: null };
       const start = own.map(() => null);
@@ -117,15 +118,36 @@
       // Puts a man at a spot of another position, in place of any switch before. Whoever had the spot sits.
       // Only one man is ever out of position, so two starters can't trade places.
       put(map, i) {
-        const spot = LINEUP[i];
-        if (!movable().includes(map) || !fit(map) || !spot || homeOf(map) === spot[1]) return false;
-        const { own } = lineup(null);
+        const spot = LINEUP[i], sat = !!Number(field(map, 'resting'));
+        if (!movable().includes(map) || !(fit(map) || ready(map)) || !spot || homeOf(map) === spot[1]) return false;
+        const { own } = lineup(null);                                // while he is benched his own spot does without him already
         if (own[i] !== null && !spare(map, own)) return false;
-        for (const one of [map, own[i]]) if (one !== null && !(Number(field(one, 'randnum')) >= 0)) window[hooks.set](one, 'randnum', Math.floor(Math.random() * 1000));    // the game gives it to him on his first play
-        keep({ id: idOf(map), at: i, sits: own[i] === null ? '' : idOf(own[i]) });
+        const there = lineup().start[i];                             // the man on the card he was dropped on is the one who sits
+        if (sat) this.bench(map, false);
+        for (const one of [map, there]) if (one !== null && !(Number(field(one, 'randnum')) >= 0)) window[hooks.set](one, 'randnum', Math.floor(Math.random() * 1000));    // the game gives it to him on his first play
+        keep({ id: idOf(map), at: i, sits: there === null || there === map ? '' : idOf(there) });
         return true;
       },
       reset: () => keep(null),
+      // Starts a man at his own position, in place of whoever has that spot, who is benched. So is anyone better who would come in for him.
+      start(map, i) {
+        const spot = LINEUP[i];
+        if (!movable().includes(map) || !(fit(map) || ready(map)) || !spot || homeOf(map) !== spot[1]) return false;
+        const first = lineup();
+        if (first.start.includes(map) && first.moved !== map) return false;
+        const theirs = first.start[i];
+        if (first.moved === map || (theirs !== null && theirs === first.moved)) keep(null);
+        const kept = first.start.filter((man, at) => man !== null && at !== i && man !== map);       // the other cards stay as they are
+        if (theirs !== null && theirs !== first.moved && theirs !== map) this.bench(theirs, true);   // the man he was dropped on sits
+        if (Number(field(map, 'resting'))) this.bench(map, false);
+        for (let n = 0; n < 8; n++) {
+          const { start } = lineup();
+          if (start.includes(map)) return true;
+          const next = start.find((man, at) => man !== null && LINEUP[at][1] === spot[1] && !kept.includes(man));
+          if (next === undefined || !this.bench(next, true)) break;
+        }
+        return lineup().start.includes(map);
+      },
       // To the bench or off it, like BENCH on his page: a tired player (condition under 40) gains or loses 15 morale for it.
       bench(map, sit) {
         if (!movable().includes(map) || !!Number(field(map, 'resting')) === sit) return false;
